@@ -217,6 +217,19 @@ def no_real_side_reader(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_real_claude_code(monkeypatch):
+    """A digest asks a small model through the owner's own Claude Code: slow, and a real model
+    call on the owner's account. The suite answers it itself, with a fixed digest. A test that
+    wants another answer passes its own to the bridge."""
+    from claude_voice import transcripts
+
+    async def a_fixed_digest(text, question, language=None):
+        return "The suite's own digest."
+
+    monkeypatch.setattr(transcripts, "summarize", a_fixed_digest)
+
+
+@pytest.fixture(autouse=True)
 def helpers_in_a_folder_of_their_own(tmp_path_factory, monkeypatch):
     """The bridge's message helpers make their folders here, and its start sweeps only here,
     so the suite never touches what a real bridge keeps in the machine's temporary folder."""

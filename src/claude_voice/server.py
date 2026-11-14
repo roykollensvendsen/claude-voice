@@ -815,7 +815,7 @@ def build_server(
     start_seconds: float = 20.0,
     list_prs: Callable[[str], list[dict[str, Any]]] | None = None,
     ui_origins: list[str] | None = None,
-    summarize: Callable[[str, str | None, str | None], Awaitable[str]] = transcripts.summarize,
+    summarize: Callable[[str, str | None, str | None], Awaitable[str]] | None = None,
     digest_chars: int = 150_000,
     side_answer: Callable[[str, str, str | None], Awaitable[str]] | None = None,
     side_chars: int = 8_000,
@@ -931,6 +931,9 @@ def build_server(
         manager.store, live_dir, manager.root, projects_dir=projects_dir, clock=manager.clock, rename=renamed
     )
     side_answer = side_answer or transcripts.shared_reader()
+    # The helper that runs Claude Code is looked up when the bridge is built, not when this
+    # module loads, so a stand-in put in its place before then is the one used.
+    summarize = summarize or transcripts.summarize
     host: doctor.Host = doctor_host or doctor.RealHost()
     repos = _repos(repo_config, proof)
     start_settings = launch.Settings(manager.store, repos.sessions)
