@@ -2972,6 +2972,8 @@ def build_server(
             route=_router(route, across),
             activity=activity_view,
             triage=triage,
+            calls=lambda: CALLS[0] if CALLS else None,
+            offered=lambda: sorted(mcp._tool_manager._tools),
         ).routes(mcp)
 
     mcp.prompt_book = prompt_book  # type: ignore[attr-defined]  # for tests
@@ -3093,7 +3095,12 @@ def serve_forever(cfg: Config) -> None:
     app = build_app(server, cfg.public_hosts, ui_origins=cfg.ui_origins, ui_dir=cfg.ui_dir)
     configure_logging(cfg.db.parent / LOG_FILE)
     envfile.warn(log)
-    calls = calllog.CallLog(config.STATE_DIR / calllog.FILE, store, machines=server.machine_names)  # type: ignore[attr-defined]
+    calls = calllog.CallLog(
+        config.STATE_DIR / calllog.FILE,
+        store,
+        machines=server.machine_names,  # type: ignore[attr-defined]
+        publish=api.HUB.publish,
+    )
     try:
         calls.start_up()
         CALLS[:] = [calls]
