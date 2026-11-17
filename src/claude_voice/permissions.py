@@ -188,6 +188,9 @@ def load(table: Path = TABLE, machines: Iterable[str] = ()) -> Rules:
     # RULE: a tool that moves something in the house asks first, by every name it is seen under
     ask += [f"mcp__{server}__{tool}" for server in devices["servers"] for tool in devices["tools"]]
     deny += _voice_only(raw.get("voice only", {"servers": [], "tools": []}), machines)
+    owners = devices.get("acting in the owner's name", [])
+    # RULE: a session can never answer or confirm for the owner through the connector
+    deny += [f"mcp__{server}__{tool}" for server in devices["servers"] for tool in owners]
     _refuse_prefix_rules(allow + ask + deny)
     waivable = _waivable(raw.get("waivable asks", []), ask)
     retired = raw.get("retired", {})
