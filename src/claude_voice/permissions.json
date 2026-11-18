@@ -333,7 +333,8 @@
       ".config/claude-voice/machines/**", ".config/claude-voice/plugins/**",
       ".config/claude-voice/orgs/**", ".config/claude-voice/ask-waivers.toml",
       ".config/gh/config.yml",
-      ".config/messages-mcp/door.toml", ".config/messages-mcp/send.toml", ".config/ntfy/server.yml",
+      ".config/messages-mcp/door.toml", ".config/messages-mcp/send.toml", ".config/messages-mcp/matrix-login.json",
+      ".config/ntfy/server.yml",
       ".config/uv/**", ".config/pip/**", ".pip/**", ".npmrc",
       ".vimrc", ".config/nvim/**", ".emacs", ".emacs.d/**"
     ],
