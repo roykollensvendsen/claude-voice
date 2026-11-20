@@ -487,9 +487,31 @@ def install(settings: Path, python: str) -> None:
 def _install_here() -> int:
     """`--install [settings file]`: the hook in the owner's settings, or in the file named."""
     target = Path(sys.argv[2]) if len(sys.argv) > 2 else Path("~/.claude/settings.json").expanduser()
+    # RULE: the phone hook is installed only from a main checkout
+    if why := _not_from_a_main_checkout(Path(__file__).resolve()):
+        raise SystemExit(why)
     install(target, "python3")
     print(f"Installed the phone hook in {target}")
     return 0
+
+
+def _not_from_a_main_checkout(hook: Path) -> str | None:
+    """Why the hook may not be installed from where it lies, or None from a main checkout.
+
+    The owner's rules guard the hook in a clone's own folder, not in a linked worktree, which a
+    session may change; the hook then runs as the owner. So a linked worktree names the command
+    for its main checkout instead."""
+    root = hook.parents[2]
+    git = root / ".git"
+    if git.is_dir():
+        return None
+    if git.is_file():
+        line = git.read_text(encoding="utf-8").strip()
+        if line.startswith("gitdir:"):
+            main = Path(line.removeprefix("gitdir:").strip()).parents[2]
+            again = shlex.join(["python3", "-I", "-S", str(main / hook.relative_to(root)), "--install"])
+            return f"{hook} is in a linked worktree, which a session may change; run instead:\n  {again}"
+    return f"{hook} is not in a git checkout; install it from your clone of claude-voice"
 
 
 def main() -> int:
