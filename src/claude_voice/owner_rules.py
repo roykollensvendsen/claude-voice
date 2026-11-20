@@ -1,7 +1,7 @@
 """The deny rules for what later runs as the owner (runs-as-owner v1.3).
 
 permissions.json lists the paths in three kinds: under the home folder, in any clone, and in
-the owner's own checkout. Each becomes Edit and Write rules, and a rule for each command
+the owner's own checkout. Each becomes an Edit rule, and a rule for each command
 that writes a file there. A folder under home also gets a rule for each way of moving into
 it. The commands that install code are listed as they are.
 """
@@ -13,8 +13,10 @@ HOME_SPELLINGS = ("~/", "{home}/", "$HOME/")
 
 
 def _edits(paths: list[str]) -> list[str]:
-    """Edit and Write rules for each path pattern, as Claude Code reads a path rule."""
-    return [f"{tool}({path})" for path in paths for tool in ("Edit", "Write")]
+    """An Edit rule for each path pattern. Claude Code checks the Write tool against Edit rules,
+    and a Write rule of its own never applies."""
+    # RULE: a path that later runs as the owner gets an Edit rule and no Write rule
+    return [f"Edit({path})" for path in paths]
 
 
 def _writes(targets: list[str], writers: list[str]) -> list[str]:

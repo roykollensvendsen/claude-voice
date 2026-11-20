@@ -366,10 +366,19 @@ def matches_nothing(rule: str) -> bool:
     return rule.endswith(":*)") and "*" in rule[: -len(":*)")]
 
 
-def _can_match(rules: list[str]) -> list[str]:
-    """The rules that can apply at all, in their order."""
+def _can_match(rules: list[str], beside: list[str]) -> list[str]:
+    """The rules that can apply at all, in their order, where `beside` are written with them."""
     # RULE: a rule in the settings that can never match is dropped
-    return [rule for rule in rules if not matches_nothing(rule)]
+    return [rule for rule in rules if not _dead_among(rule, beside)]
+
+
+def _dead_among(rule: str, rules: list[str]) -> bool:
+    """Whether a rule can never apply where `rules` are written beside it. A Write rule never
+    does, since Claude Code checks a write against Edit rules; it is only dropped when the same
+    Edit rule is there to hold."""
+    # RULE: a Write rule beside the same Edit rule is dropped as matching nothing
+    twin = rule.startswith("Write(") and "Edit(" + rule[len("Write(") :] in rules
+    return twin or matches_nothing(rule)
 
 
 def _merged_list(have: dict[str, Any], key: str, wanted: list[str], rules: Rules) -> list[str]:
@@ -377,7 +386,7 @@ def _merged_list(have: dict[str, Any], key: str, wanted: list[str], rules: Rules
     then each wanted rule once."""
     # RULE: rules already in the settings are kept
     kept = list(have.get(key) or [])
-    kept = _can_match(kept)
+    kept = _can_match(kept, [*kept, *wanted])
     # RULE: a retired allow or ask rule is removed
     kept = [rule for rule in kept if rule not in rules.retired_from(key)]
     for rule in wanted:
@@ -471,8 +480,9 @@ def _write(file: Path, settings: dict[str, Any]) -> None:
 def _missing(rules: dict[str, Any], others: dict[str, Any], key: str, dead: bool = False) -> int:
     """How many of one kind of rule the first table has and the second has not: those that can
     never match when `dead`, else the others."""
-    gone = [rule for rule in rules.get(key) or [] if rule not in (others.get(key) or [])]
-    return len([rule for rule in gone if matches_nothing(rule) == dead])
+    there = others.get(key) or []
+    gone = [rule for rule in rules.get(key) or [] if rule not in there]
+    return len([rule for rule in gone if _dead_among(rule, there) == dead])
 
 
 def _changes(folder: Path, before: dict[str, Any], after: dict[str, Any]) -> Outcome:

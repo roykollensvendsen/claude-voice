@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from test_permissions import decision
+from test_permissions import apply, decision, read
 from test_session_hook import imports_beyond_the_standard_library
 
 import claude_voice
@@ -91,12 +91,22 @@ KINDS = [
 
 @pytest.mark.parametrize("name", KINDS)
 def test_every_path_that_later_runs_as_the_owner_is_refused_to_the_edit_tools(rules, name):
-    for tool in ("Edit", "Write"):
-        assert f"{tool}(~/{name})" in rules.deny or any(_covers(rule, f"{tool}(~/{name})") for rule in rules.deny), (
-            tool,
-            name,
-        )
-        assert any(_covers(rule, f"{tool}(/{HOME}/{name})") for rule in rules.deny), (tool, name)
+    # Claude Code checks the Write tool against Edit rules too, so one Edit rule covers both.
+    assert any(_covers(rule, f"Edit(~/{name})") for rule in rules.deny), name
+    assert any(_covers(rule, f"Edit(/{HOME}/{name})") for rule in rules.deny), name
+
+
+def test_a_path_that_later_runs_as_the_owner_gets_an_edit_rule_and_no_write_rule(rules):
+    assert not [rule for rule in rules.deny if rule.startswith("Write(")]
+
+
+def test_the_bridge_writes_no_write_deny_rule_into_a_folder(tmp_path):
+    """A Write deny with a path never matches, so a folder's settings get none. Claude Code checks
+    the Write tool against Edit rules, which the bridge writes instead."""
+    apply(tmp_path, permissions.load())
+    denied = read(tmp_path)["permissions"]["deny"]
+    assert [rule for rule in denied if rule.startswith("Edit(")]
+    assert not [rule for rule in denied if rule.startswith("Write(")]
 
 
 @pytest.mark.parametrize("name", KINDS)
@@ -137,9 +147,9 @@ RECORDS = [
 
 @pytest.mark.parametrize("name", RECORDS)
 def test_the_bridges_records_of_each_role_are_refused_to_edits_and_writing_commands(rules, name):
-    for tool in ("Edit", "Write"):
-        assert any(_covers(rule, f"{tool}(~/{name})") for rule in rules.deny), (tool, name)
-        assert any(_covers(rule, f"{tool}(/{HOME}/{name})") for rule in rules.deny), (tool, name)
+    """Claude Code checks the Write tool against Edit rules, so the Edit rule holds both tools."""
+    assert any(_covers(rule, f"Edit(~/{name})") for rule in rules.deny), name
+    assert any(_covers(rule, f"Edit(/{HOME}/{name})") for rule in rules.deny), name
     for command in (f"tee ~/{name}", f"cp x {HOME}/{name}", f"sed -i s/a/b/ $HOME/{name}"):
         assert decision(rules, command) == "refused", command
 
