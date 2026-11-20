@@ -291,6 +291,14 @@ async def test_only_a_clean_checkout_level_with_its_followed_branch_is_approved_
         assert not out["ok"], git
 
 
+async def test_a_refusal_for_unsaved_changes_names_the_files_at_most_five(tmp_path):
+    files = [f"f{n}.py" for n in range(7)]
+    git = {**LEVEL, "dirty": True, "changed_paths": files, "changed_files": 9}
+    made, *_ = await changed_desk(tmp_path, git=git)
+    said = (await made.approve_request("claude_app", "garage"))["say"]
+    assert all(f in said for f in files[:5]) and "f5.py" not in said and "and 4 more" in said
+
+
 async def test_code_that_moved_after_the_question_is_not_approved(tmp_path):
     made, *_ = await changed_desk(tmp_path)
     asked = await made.approve_request("claude_app", "garage")

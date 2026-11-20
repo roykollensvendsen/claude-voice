@@ -40,6 +40,9 @@ def _ahead_behind(folder: Path, other: str | None) -> dict[str, Any] | None:
     return {"name": other, "ahead": ahead, "behind": behind}
 
 
+NAMED = 5  # changed files named by path; the rest are only counted
+
+
 def _default_branch(folder: Path, remote: str) -> str | None:
     """The remote's main branch: what its HEAD points at, else main, else master."""
     head = _git(folder, "symbolic-ref", "--short", "-q", f"refs/remotes/{remote}/HEAD")
@@ -71,6 +74,9 @@ def read(folder: str | Path) -> dict[str, Any] | None:
         "commit": {"hash": hash_, "subject": subject} if hash_ else None,
         "dirty": bool(changed),
         "changed_files": len(changed),
+        # A line is two status letters, a space and the path; a rename ends in its new path.
+        # Only the first few, so a folder full of loose files keeps every answer short.
+        "changed_paths": [x[3:].split(" -> ")[-1] for x in changed[:NAMED]],
         "tracking": _ahead_behind(path, _git(path, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}")),
         "main": _ahead_behind(path, main),
         "parent": _ahead_behind(path, parent),
