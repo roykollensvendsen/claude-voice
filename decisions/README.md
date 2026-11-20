@@ -48,6 +48,7 @@ decision nobody writes down.
 | [ADR-CV-017](ADR-CV-017-a-profile-is-an-allow-listed-shape-without-values.md) | A profile is an allow-listed shape, and the values stay with the user | Accepted |
 | [ADR-CV-018](ADR-CV-018-a-paired-machine-powers-off-only-on-a-yes-the-hub-signed.md) | A paired machine powers off only on a yes the hub signed, through a helper of its own | Accepted |
 | [ADR-CV-019](ADR-CV-019-sessions-live-in-tmux-and-a-private-file-lists-them.md) | Sessions live in tmux, and a private file lists them for recovery | Accepted |
+| [ADR-CV-020](ADR-CV-020-a-plugins-tools-come-from-its-manifest-and-wait-alone.md) | A plugin's tools come from its manifest, and a new or changed tool waits alone | Proposed |
 | [ADR-CV-021](ADR-CV-021-the-test-suite-has-no-time-cap.md) | The test suite has no time cap: its time is shown, never judged | Proposed |
 | [ADR-CV-022](ADR-CV-022-a-recorded-yes-is-checked-against-the-owners-own-turn.md) | A yes the support session recorded is checked against the owner's own turn | Accepted |
 | [ADR-CV-023](ADR-CV-023-the-mutation-run-and-ratchet-run-once-per-batch.md) | The mutation run and the ratchet run once per batch | Proposed |
