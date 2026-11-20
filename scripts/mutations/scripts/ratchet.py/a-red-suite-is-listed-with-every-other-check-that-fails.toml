@@ -1,0 +1,5 @@
+[[rule]]
+name = "a red suite is listed with every other check that fails"
+file = "scripts/ratchet.py"
+find = '^    if failed is None or recorded is None:$'
+replace = '    if True:'

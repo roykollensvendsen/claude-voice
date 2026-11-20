@@ -517,3 +517,56 @@ def test_the_base_may_be_a_commit_no_branch_points_at(monkeypatch, tmp_path):
     copy = tmp_path / "copy"
     ratchet.copy_of(behind, copy)
     assert _git(copy, "rev-parse", "HEAD") == behind
+
+
+def red_check(monkeypatch, tmp_path, *extra):
+    """A check whose suite is red and whose lint finds one error; returns the commands it ran."""
+    base = {
+        "coverage": 90.0,
+        "mutation": {"killed": 10, "total": 10},
+        "tests": 100,
+        "lint_errors": 0,
+        "type_errors": 0,
+        "cycles": 0,
+        "layer_violations": 0,
+        "duplication": 0.0,
+        "complexity": {},
+        "test_seconds": 60.0,
+        "test_budget": None,
+    }
+    kept = tmp_path / "levels.json"
+    kept.write_text(json.dumps(base), encoding="utf-8")
+    ran = []
+
+    def run(*args, **kwargs):
+        ran.append(args)
+        if "pytest" in args:
+            return ratchet.subprocess.CompletedProcess(args, 1, "FAILED tests/test_x.py::test_flaky\n1 failed", "")
+        if "ruff" in args:
+            return ratchet.subprocess.CompletedProcess(args, 1, json.dumps([{"code": "F401"}]), "")
+        return ratchet.subprocess.CompletedProcess(args, 0, "Success: no issues found", "")
+
+    monkeypatch.setattr(ratchet, "_run", run)
+    monkeypatch.setattr(ratchet, "sweep", lambda: None)
+    monkeypatch.setattr(ratchet, "stop_cleanly", lambda: None)
+    monkeypatch.setattr(ratchet, "cycles", lambda _: 0)
+    monkeypatch.setattr(ratchet, "layer_breaches", lambda *_: [])
+    monkeypatch.setattr(ratchet, "duplication", lambda _: 0.0)
+    monkeypatch.setattr(ratchet, "complexity", lambda _: {})
+    monkeypatch.setattr(sys, "argv", ["ratchet.py", "check", "--base", "main", "--levels", str(kept), *extra])
+    assert ratchet.main() == 1
+    return ran
+
+
+def test_a_red_suite_is_listed_with_every_other_check_that_fails(monkeypatch, tmp_path, capsys):
+    """One flaky test must not hide a lint error behind it: the check goes on and lists both."""
+    ran = red_check(monkeypatch, tmp_path)
+    said = capsys.readouterr().err
+    assert "test_flaky" in said and "lint_errors" in said, said
+    assert not any("mutate.py" in " ".join(a) for a in ran)  # a red suite would let every mutant look killed
+
+
+def test_a_red_suite_never_writes_new_levels(monkeypatch, tmp_path):
+    out = tmp_path / "new-levels.json"
+    red_check(monkeypatch, tmp_path, "--out", str(out))
+    assert not out.exists()
