@@ -586,6 +586,8 @@ def test_a_shipped_rules_step_that_runs_too_long_is_stopped_with_everything_it_s
 
 def _state(pid):
     try:
-        return open(f"/proc/{pid}/stat", encoding="utf-8").read().split()[2]
+        # A process's name sits in this line as raw bytes, in whatever encoding it was given.
+        with open(f"/proc/{pid}/stat", encoding="utf-8", errors="replace") as stat:
+            return stat.read().split()[2]
     except OSError:
         return "Z"
