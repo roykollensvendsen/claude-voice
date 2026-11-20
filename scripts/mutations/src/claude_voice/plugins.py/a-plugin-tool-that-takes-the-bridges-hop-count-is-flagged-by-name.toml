@@ -1,0 +1,5 @@
+[[rule]]
+name = "a plugin tool that takes the bridges hop count is flagged by name"
+file = "src/claude_voice/plugins.py"
+find = '^\s*if HOP in \(\(known\.get\("schema"\) or \{\}\)\.get\("properties"\) or \{\}\):$'
+replace = 'if False:'
