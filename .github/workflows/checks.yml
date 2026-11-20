@@ -125,7 +125,7 @@ jobs:
           python-version: "3.12"
       - run: uv sync --locked --all-extras
       - name: Types
-        run: uv run mypy src
+        run: uv run mypy src scripts
       - name: The suite
         run: uv run pytest -q -p no:cacheprovider --strict-markers
 
@@ -302,7 +302,7 @@ jobs:
         run: uv run ruff check . && uv run ruff format --check .
       - name: Types
         if: env.NEEDED == 'true'
-        run: uv run mypy src
+        run: uv run mypy src scripts
       - name: The rules that guard the rules
         if: env.NEEDED == 'true'
         # Coverage is measured and printed, with no threshold yet: a number
