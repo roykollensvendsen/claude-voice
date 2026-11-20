@@ -334,6 +334,15 @@ def test_a_file_imported_beside_the_hook_by_its_own_name_is_read_too(tmp_path):
     assert outside == ["helper: requests"]
 
 
+def test_a_file_imported_from_a_subfolder_beside_the_hook_is_read_too(tmp_path):
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "hook.py").write_text("from .pkg.helper import go\n", encoding="utf-8")
+    (tmp_path / "pkg" / "helper.py").write_text("import requests\n\ndef go(): ...\n", encoding="utf-8")
+    seen, outside = imports_beyond_the_standard_library(tmp_path, "hook")
+    assert seen == {"hook", "pkg.helper"}
+    assert outside == ["pkg.helper: requests"]
+
+
 def imports_beyond_the_standard_library(folder, start):
     """Each file the hook loads beside it, from `start`, and every import of theirs that is
     not in the standard library."""
@@ -343,7 +352,8 @@ def imports_beyond_the_standard_library(folder, start):
         if name in seen:
             continue
         seen.add(name)
-        tree = ast.parse((folder / f"{name}.py").read_text(encoding="utf-8"))
+        path = folder / f"{name.replace('.', '/')}.py"  # from .a.b import c loads a/b.py
+        tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom) and node.level:
                 # from .x import y loads x.py; from . import x loads x.py
