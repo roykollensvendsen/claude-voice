@@ -1,0 +1,5 @@
+[[rule]]
+name = "a git command inside a shells -c string or an eval is read like any other"
+file = "src/claude_voice/session_hook.py"
+find = 'if inner is not None and depth < 3:'
+replace = '        if False:'

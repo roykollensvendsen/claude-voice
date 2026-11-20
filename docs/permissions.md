@@ -717,6 +717,10 @@ settings given with `git -c` for that one push. A branch is deleted only on the
 owner's yes, asked through the manager. `--force-with-lease` and `HEAD:<branch>`
 keep the rules they had.
 
+Both git checks read a git command wherever it stands in the line, including one
+that another command runs. They also refuse git settings handed in through the
+environment, and settings that decide what a push sends.
+
 The bridge runs git itself too, in folders a session can write to: to sort a
 prompt, for the live view's git status, for the work cards, in the session hook
 and in the updater. Every such git runs with `core.fsmonitor` and hooks switched

@@ -482,6 +482,9 @@ CONFIG_READS = frozenset({"--get", "--get-all", "--get-regexp", "--get-urlmatch"
 
 
 def _sets_code(key: str, value: str | None) -> bool:
+    # RULE: a setting that gives a push its branches or makes it a mirror is refused
+    if PUSH_SETTINGS.fullmatch(key) and value is not None:
+        return True
     if not RUNS_CODE.fullmatch(key) or value is None:
         return False
     # RULE: the session hook lets the contributing setup line through
@@ -520,19 +523,18 @@ def _git_sets_code(words: list[str]) -> bool:
     # RULE: a setting taken from the environment is refused for every key that runs code
     if any(RUNS_CODE.fullmatch(key) for key in _from_environment(words)):
         return True
+    if "remote" in words and "add" in words and any(w.startswith("--mirror") for w in words):
+        return True
     return "config" in words and _config_sets_code(words)
 
 
 def runs_code(command: str) -> bool:
-    """Whether any git command in `command` sets, for good or for one run, a setting git runs."""
-    for part in SEPARATORS.split(command):
-        try:
-            words = shlex.split(part)
-        except ValueError:  # unbalanced quotes: judged on the raw text, never asked about
-            words = part.split()
-        if words and os.path.basename(words[0]) == "git" and _git_sets_code(words):
-            return True
-    return False
+    """Whether any git command in `command` sets, for good or for one run, a setting git runs,
+    or the command hands git its settings through the environment."""
+    # RULE: git settings handed through the environment are refused
+    if GIT_CONFIG_VARIABLES.search(command):
+        return True
+    return any(_git_sets_code(["git", *words]) for words in _git_commands(command))
 
 
 def _code_setting(command: str) -> str | None:
@@ -550,14 +552,44 @@ GIT_VALUES = frozenset({"-C", "-c", "--git-dir", "--work-tree", "--namespace", "
 PUSH_SETTINGS = re.compile(r"remote\..+\.(push|mirror)", re.IGNORECASE)
 
 
-def _git_commands(command: str) -> list[list[str]]:
-    """The words after `git` in every git command, whatever runs it: env, VAR=value, timeout and the like."""
+#: Shells whose -c string is a command line of its own.
+SHELLS = frozenset({"sh", "bash", "dash", "zsh", "ksh"})
+#: Environment variables that hand git settings or a settings file, like -c does.
+GIT_CONFIG_VARIABLES = re.compile(r"\bGIT_CONFIG(?:_[A-Z0-9_]+)?\s*=")
+
+
+def _words(part: str) -> list[str]:
+    try:
+        return shlex.split(part)
+    except ValueError:  # unbalanced quotes: read plainly, never asked about for that alone
+        return part.split()
+
+
+def _inner(words: list[str]) -> str | None:
+    """The command line a shell's -c or an eval runs, or None when `words` runs none."""
+    names = [os.path.basename(w) for w in words]
+    if "eval" in names:
+        return " ".join(words[names.index("eval") + 1 :])
+    shell = next((i for i, name in enumerate(names) if name in SHELLS), None)
+    if shell is None:
+        return None
+    for i in range(shell + 1, len(words) - 1):
+        if words[i].startswith("-") and not words[i].startswith("--") and "c" in words[i]:
+            return words[i + 1]
+    return None
+
+
+def _git_commands(command: str, depth: int = 0) -> list[list[str]]:
+    """The words after `git` in every git command, whatever runs it: env, VAR=value, timeout and
+    the like, a shell's -c string or an eval."""
     found = []
     for part in SEPARATORS.split(command):
-        try:
-            words = shlex.split(part)
-        except ValueError:  # unbalanced quotes: read plainly, never asked about for that alone
-            words = part.split()
+        words = _words(part)
+        inner = _inner(words)
+        # RULE: a git command inside a shells -c string or an eval is read like any other
+        if inner is not None and depth < 3:
+            found += _git_commands(inner, depth + 1)
+            continue
         at = next((i for i, w in enumerate(words) if os.path.basename(w) == "git"), None)
         if at is not None:
             found.append(words[at + 1 :])

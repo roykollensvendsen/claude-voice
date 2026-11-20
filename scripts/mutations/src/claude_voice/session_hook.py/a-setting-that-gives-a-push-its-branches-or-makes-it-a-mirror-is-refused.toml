@@ -1,0 +1,5 @@
+[[rule]]
+name = "a setting that gives a push its branches or makes it a mirror is refused"
+file = "src/claude_voice/session_hook.py"
+find = 'if PUSH_SETTINGS\.fullmatch\(key\) and value is not None:'
+replace = '    if False:'

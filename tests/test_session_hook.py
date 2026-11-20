@@ -764,3 +764,57 @@ def test_a_refused_push_says_who_deletes_a_branch(tmp_root):
     hook_input = {"tool_name": "Bash", "session_id": SID, "cwd": "/", "tool_input": {"command": "git push origin :b"}}
     out = session_hook.answer(hook_input, tmp_root=tmp_root, repos=OWN, terms=None)["hookSpecificOutput"]
     assert out["permissionDecision"] == "deny" and "manager" in out["permissionDecisionReason"]
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "bash -c 'git push origin :b'",
+        'sh -c "git push --delete origin b"',
+        "bash -lc 'git push origin +b'",
+        "eval git push origin :b",
+        "env X=1 git -c alias.p='push --delete' p origin b",
+        "X=1 git -c core.pager=less log",
+    ],
+)
+def test_a_git_command_inside_a_shells_c_string_or_an_eval_is_read_like_any_other(tmp_root, command):
+    assert decide(command, tmp_root) == "deny"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=remote.origin.mirror GIT_CONFIG_VALUE_0=true git push origin",
+        "GIT_CONFIG_PARAMETERS=\"'remote.origin.mirror'='true'\" git push origin",
+        "GIT_CONFIG_GLOBAL=/tmp/other git push origin b",
+        "export GIT_CONFIG_COUNT=1",
+    ],
+)
+def test_git_settings_handed_through_the_environment_are_refused(tmp_root, command):
+    assert decide(command, tmp_root) == "deny"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git config remote.origin.mirror true",
+        "git config remote.origin.push :b",
+        "git remote add --mirror=push copy https://example.com/a.git",
+    ],
+)
+def test_a_setting_that_gives_a_push_its_branches_or_makes_it_a_mirror_is_refused(tmp_root, command):
+    assert decide(command, tmp_root) == "deny"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "bash -c 'git push origin b'",
+        "eval git status",
+        "echo $GIT_CONFIG_COUNT",
+        "git config --get remote.origin.mirror",
+        "git remote add fork https://example.com/a.git",
+    ],
+)
+def test_a_wrapped_plain_command_is_still_left_alone(tmp_root, command):
+    assert decide(command, tmp_root) is None
