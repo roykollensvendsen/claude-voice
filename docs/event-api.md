@@ -108,7 +108,9 @@ ran in the last day, with the session the owner talks to:
 - `git`: where the session's folder stands in git, or `null` when it is not a
   repository:
   `{"branch": "feat/x" or null when detached, "commit": {"hash", "subject"},
-  "dirty", "changed_files", "tracking", "main", "parent", "checked_at"}`.
+  "dirty", "changed_files", "changed_paths", "tracking", "main", "parent",
+  "checked_at"}`. `changed_paths` names the first five changed files, and
+  `changed_files` counts them all.
   `tracking`, `main` and `parent` are each `{"name", "ahead", "behind"}` or
   `null`. They compare against the branch it tracks, the remote's main branch,
   and for a fork the `upstream` remote's main branch. Only local refs are read

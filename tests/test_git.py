@@ -47,10 +47,18 @@ def test_the_branch_commit_and_uncommitted_changes_are_read(repos):
     (clone / "loose").write_text("y", encoding="utf-8")
     out = gitstatus.read(clone)
     assert out["branch"] == "feat/x" and out["commit"]["subject"] == "Add b" and len(out["commit"]["hash"]) >= 7
-    assert out["dirty"] is True and out["changed_files"] == 1
+    assert out["dirty"] is True and out["changed_files"] == 1 and out["changed_paths"] == ["loose"]
     assert out["tracking"] is None  # never pushed
     assert out["main"] == {"name": "origin/main", "ahead": 1, "behind": 0}
     assert out["parent"] is None
+
+
+def test_only_the_first_few_changed_files_are_named_and_all_are_counted(repos):
+    _, clone = repos
+    for n in range(gitstatus.NAMED + 2):
+        (clone / f"loose{n}").write_text("y")
+    out = gitstatus.read(clone)
+    assert len(out["changed_paths"]) == gitstatus.NAMED and out["changed_files"] == gitstatus.NAMED + 2
 
 
 def test_ahead_and_behind_are_counted_against_the_tracked_branch_and_main(repos):

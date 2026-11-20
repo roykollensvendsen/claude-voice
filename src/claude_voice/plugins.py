@@ -28,7 +28,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import invocation
+from . import gitstatus, invocation
 from .config import PluginSpec
 
 log = logging.getLogger("claude_voice")
@@ -249,12 +249,23 @@ def checkout_refusal(status: dict[str, Any] | None, branch: str) -> str | None:
     tracking = status.get("tracking") or {}
     # RULE: only a clean checkout level with its followed branch is approved by voice
     if status.get("dirty"):
-        return "its checkout has changes that are not committed"
+        named = status.get("changed_paths") or []
+        return "its checkout has changes that are not committed" + _named(named, status.get("changed_files", 0))
     if status.get("branch") != branch or not str(tracking.get("name", "")).endswith(f"/{branch}"):
         return f"its checkout is not on {branch}"
     if tracking.get("ahead") or tracking.get("behind"):
         return f"its checkout is not level with {tracking.get('name')}"
     return None
+
+
+def _named(paths: list[str], count: int) -> str:
+    """The changed files for the voice to read out: the first five, then how many more."""
+    # RULE: a refusal for unsaved changes names the files at most five
+    if not paths:
+        return ""
+    shown = paths[: gitstatus.NAMED]
+    more = f", and {count - len(shown)} more" if count > len(shown) else ""
+    return ": " + ", ".join(shown) + more
 
 
 def takes(schema: Any) -> str:
