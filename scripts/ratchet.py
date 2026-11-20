@@ -427,7 +427,7 @@ def measure(
         else:
             coverage = round(json.loads(report.read_text(encoding="utf-8"))["totals"]["percent_covered"], 2)
     lint = _run("uv", "run", "ruff", "check", ".", "--output-format", "json")
-    types = _run("uv", "run", "mypy", "src")
+    types = _run("uv", "run", "mypy", "src", "scripts")
     type_errors = re.search(r"Found (\d+) errors?", types.stdout)
     return {
         "coverage": coverage,

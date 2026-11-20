@@ -34,7 +34,7 @@ because they are the same lines:
 <!-- not run: these are the gates; running them from inside a gate would recurse -->
 ```
 uv run ruff check . && uv run ruff format --check .
-uv run mypy src
+uv run mypy src scripts
 uv run pytest -q --cov
 committed --no-merge-commit origin/main..HEAD
 uv run python scripts/ratchet.py check --base origin/main
