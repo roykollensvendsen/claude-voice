@@ -13,7 +13,9 @@ from pathlib import Path
 
 import pytest
 from test_permissions import decision
+from test_session_hook import imports_beyond_the_standard_library
 
+import claude_voice
 from claude_voice import permissions
 
 HOME = Path("/home/someone")
@@ -170,34 +172,41 @@ def test_hooks_and_config_of_any_clone_are_refused(rules, name):
         assert any(_covers(rule, f"Edit(/{where})") for rule in rules.deny), where
 
 
-@pytest.mark.parametrize(
-    "name",
-    # literal_gh.py runs before every shell call of every session, as the owner (gh-literal-deny v1.1);
-    # org_rules.py, and the package's __init__.py it imports, run in every role's start hook,
-    # as the owner (org-rules install plan, f2); session_hook.py, the safe_git.py, steering.py and
-    # shell_text.py it loads, and phone_hook.py run in every session's hooks, as the owner
-    [
-        ".githooks/pre-commit",
-        ".npmrc",
-        "uv.toml",
-        "pip.conf",
-        ".envrc",
-        "src/claude_voice/literal_gh.py",
-        "src/claude_voice/org_rules.py",
-        "src/claude_voice/__init__.py",
-        "src/claude_voice/session_hook.py",
-        "src/claude_voice/safe_git.py",
-        "src/claude_voice/steering.py",
-        "src/claude_voice/shell_text.py",
-        "src/claude_voice/phone_hook.py",
-    ],
-)
+# literal_gh.py runs before every shell call of every session, as the owner (gh-literal-deny v1.1);
+# org_rules.py, and the package's __init__.py it imports, run in every role's start hook,
+# as the owner (org-rules install plan, f2); session_hook.py, the safe_git.py, steering.py and
+# shell_text.py it loads, and phone_hook.py run in every session's hooks, as the owner
+OWNER_RUN = [
+    ".githooks/pre-commit",
+    ".npmrc",
+    "uv.toml",
+    "pip.conf",
+    ".envrc",
+    "src/claude_voice/literal_gh.py",
+    "src/claude_voice/org_rules.py",
+    "src/claude_voice/__init__.py",
+    "src/claude_voice/session_hook.py",
+    "src/claude_voice/safe_git.py",
+    "src/claude_voice/steering.py",
+    "src/claude_voice/shell_text.py",
+    "src/claude_voice/phone_hook.py",
+]
+
+
+@pytest.mark.parametrize("name", OWNER_RUN)
 def test_what_runs_from_the_owners_own_checkout_is_refused_there_but_not_in_a_worktree(rules, name):
     assert decision(rules, f"tee {REPO}/{name}") == "refused"
     assert any(_covers(rule, f"Edit(/{REPO}/{name})") for rule in rules.deny)
     worktree = f"{REPO}/.claude/worktrees/w/{name}"
     assert decision(rules, f"tee {worktree}") != "refused"
     assert not any(_covers(rule, f"Edit(/{worktree})") for rule in rules.deny)
+
+
+@pytest.mark.parametrize("hook", ["session_hook", "phone_hook", "literal_gh", "org_rules"])
+def test_every_bridge_file_a_hook_loads_is_refused_in_the_owners_own_checkout(hook):
+    """A hook runs as the owner, so each file it loads beside it is as much the owner's as the hook."""
+    loaded, _ = imports_beyond_the_standard_library(Path(claude_voice.__file__).parent, hook)
+    assert {f"src/claude_voice/{name.replace('.', '/')}.py" for name in loaded} <= set(OWNER_RUN)
 
 
 @pytest.mark.parametrize("command", ["crontab", "crontab -l", "crontab -e", "crontab -r", "crontab x", "crontab -"])
