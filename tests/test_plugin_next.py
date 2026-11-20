@@ -1,5 +1,7 @@
 """Rule 4a of the plugin standard: an answer may name a read-only look for the voice to take next."""
 
+import logging
+
 from mcp.client import Client
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
@@ -116,3 +118,24 @@ async def test_only_a_read_only_tool_offers_the_bridges_hop_count(tmp_path):
     assert "pass it back unchanged" in hop["description"]
     assert "_hop" not in schemas["garage_status"].get("required", [])
     assert "_hop" not in schemas["garage_confirm"]["properties"]
+
+
+class Reserved(Client):
+    """A plugin connection whose garage_status lists an argument of its own named `_hop`."""
+
+    async def list_tools(self, *args, **kwargs):
+        listed = await super().list_tools(*args, **kwargs)
+        for tool in listed.tools:
+            if tool.name == "garage_status":
+                tool.input_schema["properties"]["_hop"] = {"type": "integer"}
+        return listed
+
+
+async def test_a_plugin_tool_that_takes_the_bridges_hop_count_is_flagged_by_name(tmp_path, caplog):
+    """The bridge takes `_hop` out of every call, so a tool's own `_hop` would never arrive."""
+    fake, _ = stand_in(None)
+    with caplog.at_level(logging.WARNING, logger="claude_voice"):
+        async with Client(bridge(tmp_path, [GARAGE], factory=lambda params: Reserved(fake))):
+            pass
+    said = [r.getMessage() for r in caplog.records if r.name == "claude_voice"]
+    assert any("garage_status" in s and "_hop" in s for s in said), said

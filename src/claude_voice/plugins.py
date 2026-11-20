@@ -683,10 +683,17 @@ def offer(server: Any, plugin: Plugin, listing: dict[str, dict[str, Any]]) -> li
     offered = []
     for tool in plugin.spec.tools:
         name = exposed_name(plugin.spec.name, tool)
+        known = listing.get(tool, {})
+        # RULE: a plugin tool that takes the bridges hop count is flagged by name
+        if HOP in ((known.get("schema") or {}).get("properties") or {}):
+            log.warning(
+                "plugin %s: %s takes %s, which the bridge reserves and never passes on; rename it",
+                plugin.spec.name,
+                tool,
+                HOP,
+            )
         meta = {"plugin": plugin.spec.name, "plugin_tool": tool}
-        server._tool_manager._tools[name] = _shaped(
-            PluginTool, name, listing.get(tool, {}), plugin.spec.name, rules, meta
-        )
+        server._tool_manager._tools[name] = _shaped(PluginTool, name, known, plugin.spec.name, rules, meta)
         offered.append(name)
     _instruct(server._lowlevel_server, plugin.spec.name, rules)
     return offered
