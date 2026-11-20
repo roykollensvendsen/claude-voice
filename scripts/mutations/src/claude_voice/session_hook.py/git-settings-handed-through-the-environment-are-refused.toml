@@ -1,0 +1,5 @@
+[[rule]]
+name = "git settings handed through the environment are refused"
+file = "src/claude_voice/session_hook.py"
+find = 'if GIT_CONFIG_VARIABLES\.search\(command\):'
+replace = '    if False:'
