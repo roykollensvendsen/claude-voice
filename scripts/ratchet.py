@@ -225,7 +225,7 @@ def complexity(folder: Path) -> dict[str, int]:
 
 def _imports(path: Path, package: str, names: set[str]) -> set[str]:
     """The package's modules `path` imports when it is loaded (not inside a function)."""
-    found = set()
+    found: set[str] = set()
     for node in ast.parse(path.read_text(encoding="utf-8")).body:
         if isinstance(node, ast.ImportFrom):
             base = node.module or ""
