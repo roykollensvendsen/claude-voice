@@ -451,7 +451,9 @@ uv run python -m claude_voice.phone_hook --install
 It merges two hooks into `~/.claude/settings.json`, keeps everything already
 there, and saves the old file as `settings.json.bak`. The hooks run the file
 itself with the system's `python3 -I -S`, so they load nothing but the standard
-library. Running it again replaces an older phone hook line. The app and the API answer
+library. Running it again replaces an older phone hook line. From a linked worktree,
+which a session may change, it refuses and names the command for the main checkout.
+The app and the API answer
 only this computer and the tailnet, behind the login, and every answer is
 logged. Anyone signed in to the app can approve commands on this computer, so
 sign in only on your own devices.
