@@ -110,7 +110,9 @@ of git, so the rules are the owner's and not the project's.
   It also drops a rule that can never match, from any of the three lists. That
   is a rule in the older prefix form ending in `:*` with a star before it, which
   that form reads as a literal star. A working prefix rule such as `Bash(ls:*)`
-  stays. Dropping one changes nothing a session may do, but the owner's accept
+  stays. A `Write(...)` rule beside the same `Edit(...)` rule is dropped too,
+  since Claude Code checks the Write tool against Edit rules. A lone `Write(...)`
+  rule stays. Dropping one changes nothing a session may do, but the owner's accept
   view still lists a dropped deny rule as widening, so it waits for the owner.
 - **Each rule once.** A rule the file already has is not added again.
 - **A backup before each change, outside the repository.** It copies the old
@@ -624,7 +626,8 @@ and `~/bin`, git's hooks and code-running settings, ssh and tmux settings,
 Claude Code's own settings, hooks and plugins, and the bridge's settings. The
 whole list is the group "what later runs as the owner" in `permissions.json`.
 
-Each path is refused to the Edit and Write tools, and to each command that
+Each path is refused to the Edit and Write tools by one `Edit(...)` rule, which
+Claude Code also applies to Write. It is refused to each command that
 writes a file there: `tee`, `cp`, `mv`, `install`, `ln`, `rsync`, `sed -i`,
 `dd`, `truncate`, `chmod` and `touch`. Moving into one of these folders with
 `cd`, `pushd` or a `-C` option is refused too. Every form of `crontab` is

@@ -382,21 +382,21 @@ def test_every_reader_is_refused_the_message_bridges_files():
 
 def test_no_session_can_change_who_may_be_messaged_or_the_undo_delay():
     """door.toml is the door's allow list, send.toml its undo delay and the push server's
-    server.yml its deny-all policy; only the owner edits them."""
+    server.yml its deny-all policy; only the owner edits them. Claude Code checks the Write
+    tool against Edit rules, so the Edit rule holds both."""
     rules = permissions.load()
     for path in ("messages-mcp/door.toml", "messages-mcp/send.toml", "ntfy/server.yml"):
-        for tool in ("Edit", "Write"):
-            assert f"{tool}(~/.config/{path})" in rules.deny, (tool, path)
+        assert f"Edit(~/.config/{path})" in rules.deny, path
         assert any(rule.startswith("Bash(tee") and f".config/{path}" in rule for rule in rules.deny), path
 
 
 def test_no_session_can_point_the_message_bridges_login_at_another_server():
     """matrix-login.json holds a token that sends as the owner, and the server it goes to;
-    a session that could rewrite it could send that token anywhere."""
+    a session that could rewrite it could send that token anywhere. The Edit rule holds the
+    Write tool too."""
     rules = permissions.load()
     path = ".config/messages-mcp/matrix-login.json"
-    for tool in ("Edit", "Write"):
-        assert f"{tool}(~/{path})" in rules.deny, tool
+    assert f"Edit(~/{path})" in rules.deny
     assert any(rule.startswith("Bash(tee") and path in rule for rule in rules.deny)
 
 
@@ -1246,3 +1246,24 @@ def test_a_rule_in_the_settings_that_can_never_match_is_dropped(tmp_path):
     assert "removed 9 rules that match nothing" in outcome.line()
     again = apply(tmp_path, RULES)
     assert again.removed_dead == 0 and again.line() == f"{tmp_path}: already has every rule"
+
+
+def test_a_write_rule_beside_the_same_edit_rule_is_dropped_as_matching_nothing(tmp_path):
+    """Claude Code checks a file write against Edit rules, so a Write rule never applies."""
+    owner = permissions.Rules(allow=[], deny=["Edit(~/.bashrc)"])
+    twin, lone = "Write(~/.bashrc)", "Write(~/notes.txt)"
+    with_settings(tmp_path, {"permissions": {"deny": [twin, lone, "Edit(~/.profile)", "Write(~/.profile)"]}})
+    outcome = apply(tmp_path, owner)
+    got = read(tmp_path)["permissions"]["deny"]
+    assert got == [lone, "Edit(~/.profile)", "Edit(~/.bashrc)"]
+    assert outcome.removed_dead == 2 and "removed 2 rules that match nothing" in outcome.line()
+
+
+def test_written_settings_hold_no_write_rule_and_every_edit_deny(tmp_path):
+    shipped, _, _ = for_a_folder()
+    with_settings(tmp_path, {"permissions": {}})
+    apply(tmp_path, shipped)
+    deny = read(tmp_path)["permissions"]["deny"]
+    assert not [rule for rule in deny if rule.startswith("Write(")]
+    edits = [rule for rule in shipped.deny if rule.startswith("Edit(")]
+    assert "Edit(~/.bashrc)" in edits and [rule for rule in deny if rule.startswith("Edit(")] == edits

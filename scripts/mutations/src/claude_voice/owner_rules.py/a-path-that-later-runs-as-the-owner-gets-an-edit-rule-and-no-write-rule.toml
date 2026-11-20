@@ -1,0 +1,5 @@
+[[rule]]
+name = "a path that later runs as the owner gets an Edit rule and no Write rule"
+file = "src/claude_voice/owner_rules.py"
+find = 'return \[f"Edit\(\{path\}\)" for path in paths\]'
+replace = '    return [f"{tool}({path})" for path in paths for tool in ("Edit", "Write")]'

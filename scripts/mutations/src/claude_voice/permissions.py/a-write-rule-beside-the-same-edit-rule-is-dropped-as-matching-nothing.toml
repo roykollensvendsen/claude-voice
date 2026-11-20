@@ -1,0 +1,5 @@
+[[rule]]
+name = "a Write rule beside the same Edit rule is dropped as matching nothing"
+file = "src/claude_voice/permissions.py"
+find = 'twin = rule\.startswith\("Write\("\) and "Edit\(" \+ rule\[len\("Write\("\) :\] in rules'
+replace = '    twin = False'
