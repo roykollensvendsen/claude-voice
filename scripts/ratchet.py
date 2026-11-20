@@ -87,6 +87,7 @@ LAYERS = {
             "access",
             "redact",
             "transcript_files",
+            "known_plugins",
         ),
         0,
     ),
@@ -127,6 +128,7 @@ LAYERS = {
             "backlog",
             "stalled",
             "temp_disk",
+            "plugin_tip",
         ),
         1,
     ),  # parts, each about one thing
