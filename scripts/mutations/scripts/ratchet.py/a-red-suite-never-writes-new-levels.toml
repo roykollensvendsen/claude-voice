@@ -1,0 +1,5 @@
+[[rule]]
+name = "a red suite never writes new levels"
+file = "scripts/ratchet.py"
+find = '^    if args\.out and not failed:$'
+replace = '    if args.out:'

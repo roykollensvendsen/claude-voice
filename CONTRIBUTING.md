@@ -64,6 +64,8 @@ survived.
 
 The ratchet takes about ten minutes, because it switches every rule off in
 turn; `--skip-mutation` gives a quick look that keeps main's mutation figures.
+A red suite doesn't stop it: it lists the failing tests with every other measure
+that got worse, so one flaky test can't hide a second problem.
 
 Run them after the last edit, not before it. A file edited after the format
 gate ran will fail in continuous integration, which is the cheapest possible

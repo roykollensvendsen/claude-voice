@@ -409,24 +409,30 @@ def measure(
     recorded: dict[str, Any] | None = None,
     mutations: Path | None = None,
     since: str | None = None,
+    failed: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Every measure, from the tree as it is."""
+    """Every measure, from the tree as it is. A red suite stops it, unless `failed` is given and
+    there are base levels: then the failure is added there, the measures the suite gives keep the
+    base's figures, and every other measure is still taken."""
     with tempfile.TemporaryDirectory() as tmp:
         report = Path(tmp) / "coverage.json"
         suite, seconds, cpu = timed(
             lambda: _run("uv", "run", "pytest", "-q", "-p", "no:cacheprovider", "--cov", f"--cov-report=json:{report}")
         )
+        passed = re.search(r"(\d+) passed", suite.stdout)
+        tests = int(passed[1]) if passed else 0
         if suite.returncode:
-            raise SystemExit(f"{SUITE_RED}\n" + suite.stdout[-2000:])
-        coverage = round(json.loads(report.read_text(encoding="utf-8"))["totals"]["percent_covered"], 2)
-    passed = re.search(r"(\d+) passed", suite.stdout)
+            coverage, tests, seconds, cpu = suite_red(suite.stdout, failed, recorded)
+            skip_mutation = True  # with a red suite every rule turned off would look caught
+        else:
+            coverage = round(json.loads(report.read_text(encoding="utf-8"))["totals"]["percent_covered"], 2)
     lint = _run("uv", "run", "ruff", "check", ".", "--output-format", "json")
     types = _run("uv", "run", "mypy", "src")
     type_errors = re.search(r"Found (\d+) errors?", types.stdout)
     return {
         "coverage": coverage,
         "mutation": mutation_figures(skip_mutation, recorded, mutations, since),
-        "tests": int(passed[1]) if passed else 0,
+        "tests": tests,
         "lint_errors": len(json.loads(lint.stdout or "[]")),
         "type_errors": int(type_errors[1]) if type_errors else 0,
         "cycles": cycles(PACKAGE),
@@ -436,6 +442,17 @@ def measure(
         "test_seconds": seconds,
         "test_cpu_seconds": cpu,
     }
+
+
+def suite_red(out: str, failed: list[str] | None, recorded: dict[str, Any] | None) -> tuple[Any, Any, Any, Any]:
+    """A red suite stops the measure, unless `failed` is given and there are base levels: then the
+    failure is added there, and the measures only a green suite gives keep the base's figures."""
+    why = f"{SUITE_RED}\n" + out[-2000:]
+    # RULE: a red suite is listed with every other check that fails
+    if failed is None or recorded is None:
+        raise SystemExit(why)
+    failed.append(why)
+    return recorded["coverage"], recorded["tests"], recorded["test_seconds"], recorded.get("test_cpu_seconds")
 
 
 def static_measures(source: Path) -> dict[str, Any]:
@@ -718,13 +735,15 @@ def main() -> int:
         # RULE: the check names mains red suite and not the pull request
         print(str(red), file=sys.stderr)
         return BASE_UNMEASURED
-    now = measure(args.skip_mutation, base, args.mutations, commit_of(args.base) if selected else None)
-    if args.out:
+    failed: list[str] = []
+    now = measure(args.skip_mutation, base, args.mutations, commit_of(args.base) if selected else None, failed)
+    # RULE: a red suite never writes new levels
+    if args.out and not failed:
         write_levels(args.out, now)
     for note in notes(now):
         print(note)
     allowed = exceptions(os.environ.get("RATCHET_EXCEPTIONS", ""))
-    return said(compare(base, now, allowed, args.skip_mutation, selected))
+    return said(failed + compare(base, now, allowed, args.skip_mutation, selected))
 
 
 def commit_of(ref: str) -> str:
