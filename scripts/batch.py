@@ -66,6 +66,7 @@ from typing import Any
 _HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(_HERE), str(_HERE.parent / "src")]
 
+import ratchet  # noqa: E402
 import red_first  # noqa: E402  # it is what reads the excuses, so the batch reads them the same way
 
 from claude_voice.tracker import verdicts  # noqa: E402
@@ -582,6 +583,21 @@ def _apply(work: Path, tip: str, number: int) -> str | None:
     return git(work, "rev-parse", "HEAD")
 
 
+def harder_to_follow(work: Path, base: str, tip: str, allowed: Iterable[str]) -> list[str]:
+    """What the quality job's complexity measure would refuse in the batch, found in seconds.
+
+    The quality job takes over an hour, mostly for its mutation run. Two members can each stay
+    within the level alone and pass it together, so the batch is measured as a whole here."""
+    if "complexity" in ratchet.exceptions("\n".join(allowed)):
+        return []
+    levels = []
+    for rev in (base, tip):
+        git(work, "checkout", "--quiet", "--detach", rev)
+        levels.append(ratchet.complexity(work / "src"))
+    # RULE: a batch is measured as a whole, from main to its tip
+    return ratchet.complexity_found(*levels)
+
+
 @dataclass(frozen=True)
 class Where:
     """The folders a step reads and writes."""
@@ -628,6 +644,10 @@ def build(
         tip = after
     if not entries:
         raise Stop("nothing is cleared: " + "; ".join(f"#{n}: {', '.join(w)}" for n, w in sorted(left_out.items())))
+    if found := harder_to_follow(work, base, tip, exceptions(chosen)):
+        raise Stop(
+            "the batch would fail the quality job: " + "; ".join(found) + "; split it in the member that adds it"
+        )
     heads = git(work, "ls-remote", "--heads", "origin", f"{BATCH}*")
     branch = branch_name(day, {line.split("refs/heads/")[-1] for line in heads.splitlines()})
     git(work, "branch", branch, tip)
