@@ -78,8 +78,8 @@ def main(argv: list[str] | None = None) -> int:
         "--no-tests",
         action="append",
         default=[],
-        metavar="JOB",
-        help="a job that runs no tests and may keep its time limit; give it once per job",
+        metavar="FILE:JOB",
+        help="a job that runs no tests and may keep its time limit, as checks.yml:commits; once per job",
     )
     limits.set_defaults(run=_ci_limits)
     left = commands.add_parser("left-behind", help="refuse a rule a stopped mutation run left switched off")
