@@ -4,6 +4,7 @@ import os
 import re
 import sys
 import tempfile
+from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
@@ -16,7 +17,19 @@ pytest_plugins = ["crash_guard", "pytester"]
 #: The owner's real home, read before any test can move it. Only the checkout the suite runs in and
 #: the machine's temporary folder may be written under it.
 REAL_HOME = Path.home().resolve()
-UV_CACHE = Path(os.environ.get("UV_CACHE_DIR") or REAL_HOME / ".cache" / "uv").resolve()
+
+
+def uv_cache(environ: Mapping[str, str], home: Path) -> Path:
+    """Where uv keeps its cache, as uv itself finds it: %LOCALAPPDATA%\\uv\\cache on Windows, the
+    XDG cache folder elsewhere, unless UV_CACHE_DIR names another."""
+    if environ.get("UV_CACHE_DIR"):
+        return Path(environ["UV_CACHE_DIR"]).resolve()
+    if os.name == "nt":
+        return (Path(environ.get("LOCALAPPDATA") or home / "AppData" / "Local") / "uv" / "cache").resolve()
+    return (Path(environ.get("XDG_CACHE_HOME") or home / ".cache") / "uv").resolve()
+
+
+UV_CACHE = uv_cache(os.environ, REAL_HOME)
 CHECKOUT = Path(__file__).resolve().parents[1]
 ALLOWED = (CHECKOUT, Path(tempfile.gettempdir()).resolve(), UV_CACHE)
 #: The Python running the suite writes its own compiled files where it is installed, which uv
