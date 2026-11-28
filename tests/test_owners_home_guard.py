@@ -59,6 +59,24 @@ def test_reading_the_owners_home_and_writing_in_the_checkout_or_temp_still_work(
     (tmp_path / "f").write_text("x", encoding="utf-8", newline="")
 
 
+def test_uv_s_cache_is_open_where_uv_itself_keeps_it():
+    # On Windows uv keeps it in %LOCALAPPDATA%\uv\cache, not ~/.cache/uv. The packages that
+    # `uv run --with` adds live there and are compiled there at import, which failed every run
+    # that added one, such as the 8-worker suite.
+    import shutil
+    import subprocess
+
+    from conftest import uv_cache
+
+    uv = shutil.which("uv")
+    if uv is None:
+        pytest.skip("uv isn't installed here")
+    env = {k: v for k, v in os.environ.items() if k != "UV_CACHE_DIR"}  # as the owner's own shell has it
+    env.update(HOME=str(REAL_HOME), USERPROFILE=str(REAL_HOME))
+    told = subprocess.run([uv, "cache", "dir"], env=env, capture_output=True, text=True, check=True).stdout
+    assert uv_cache(env, REAL_HOME) == Path(told.strip()).resolve()
+
+
 def test_python_may_write_its_own_compiled_files_where_it_is_installed():
     import sys
 
