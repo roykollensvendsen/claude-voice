@@ -11,8 +11,9 @@ Use it in place of ``mcp.tool``::
     @tool(annotations=READ_ONLY)
     def health() -> dict: ...
 
-A tool the table does not name is refused when it is added, so a new tool
-cannot reach a client with only its code name.
+A tool needs a non-blank title either on itself or in the table. Without one
+it is refused when added, so a new tool cannot reach a client with only its
+code name.
 """
 
 from __future__ import annotations
@@ -37,10 +38,23 @@ def titled(mcp: Any, table: Mapping[str, str]) -> Callable[..., Callable[[Callab
     def tool(**kwargs: Any) -> Callable[[Callable[..., Any]], Any]:
         def register(fn: Callable[..., Any]) -> Any:
             name = kwargs.get("name") or fn.__name__
-            if "title" not in kwargs and name not in table:
+            title = _effective_title(kwargs.get("title"), table.get(name))
+            if title is None:
                 raise KeyError(f"no title for tool {name!r}; add it to {TABLE.name}")
-            return mcp.tool(**{"title": table.get(name), **kwargs})(fn)
+            return mcp.tool(**{**kwargs, "title": title})(fn)
 
         return register
 
     return tool
+
+
+def _effective_title(explicit: Any, fallback: Any) -> str | None:
+    """The display title: a non-blank explicit string, else a non-blank table entry, else none.
+
+    An explicitly empty or whitespace-only title is no title, so it falls back
+    to the shared table; with no table entry either there is no title at all.
+    """
+    for candidate in (explicit, fallback):
+        if isinstance(candidate, str) and candidate.strip():
+            return candidate
+    return None
