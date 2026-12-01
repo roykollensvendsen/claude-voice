@@ -10,11 +10,11 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
-    "claude-agent-sdk>=0.2.175",
+    "claude-agent-sdk>=0.2.189",
     "mcp>=2.3.0",
     "psutil>=7",
     "tomli-w>=1.2",
-    "tomlkit>=0.13",
+    "tomlkit>=0.15.3",
 ]
 
 [project.scripts]
@@ -22,21 +22,21 @@ claude-voice = "claude_voice.cli:entry"
 cv = "claude_voice.cv:entry"
 
 [build-system]
-requires = ["uv_build>=0.13.6,<0.14.0"]
+requires = ["uv_build>=0.13.10,<0.14.0"]
 build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
     "cryptography>=46",
-    "httpx>=0.28.1",
+    "httpx>=0.29.0",
     "jeepney>=0.9.0",
     "jsonschema>=4.26.0",
     "mypy>=2.4.1",
     "pytest>=9.2.0",
-    "pytest-asyncio>=1.4.1",
+    "pytest-asyncio>=1.5.0",
     "pytest-cov>=7.1.0",
-    "ruff>=0.17.3",
-    "types-psutil>=7.2.2.20260906",
+    "ruff>=0.17.6",
+    "types-psutil>=7.2.2.20261122",
 ]
 
 [tool.coverage.run]
