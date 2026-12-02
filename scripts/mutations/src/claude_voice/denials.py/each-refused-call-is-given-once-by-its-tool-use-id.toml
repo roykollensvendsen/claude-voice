@@ -1,0 +1,5 @@
+[[rule]]
+name = "each refused call is given once by its tool_use_id"
+file = "src/claude_voice/denials.py"
+find = '^\s*if not refused or tool_use_id in self\.state\.seen or tool_use_id not in calls:$'
+replace = '        if not refused or tool_use_id not in calls:'

@@ -1,0 +1,5 @@
+[[rule]]
+name = "a half-written last line waits for its end"
+file = "src/claude_voice/denials.py"
+find = '^\s*whole = raw\[: raw\.rfind\(b"\\n"\) \+ 1\]$'
+replace = '        whole = raw'
