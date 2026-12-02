@@ -189,8 +189,15 @@ def _path_matches(spec: str, path: str, cwd: str, root: Path | str | None, home:
         full = "**/" + spec  # a bare name matches at any depth, as in .gitignore
     else:
         full = os.path.join(cwd, spec.removeprefix("./"))
-    target = os.path.normpath(os.path.join(cwd, path)).replace("\\", "/")  # one separator on Windows too
-    return bool(_wildcard(full.replace("\\", "/"), "[^/]*").fullmatch(target))
+    target = _posix(os.path.normpath(os.path.join(cwd, path)))
+    return bool(_wildcard(_posix(full), "[^/]*").fullmatch(target))
+
+
+def _posix(path: str) -> str:
+    """A path as a rule spells it: one separator, and no drive, since `//etc` names `C:\\etc`
+    on Windows. The drive is dropped on both sides alike; the line is advice, never pressed."""
+    # RULE: a rule path and a file path are compared without the drive
+    return os.path.splitdrive(path)[1].replace("\\", "/")
 
 
 @dataclass(frozen=True)
