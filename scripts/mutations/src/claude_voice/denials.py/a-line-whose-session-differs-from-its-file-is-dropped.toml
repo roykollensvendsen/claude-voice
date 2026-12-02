@@ -1,0 +1,5 @@
+[[rule]]
+name = "a line whose session differs from its file is dropped"
+file = "src/claude_voice/denials.py"
+find = '^\s*if line\.get\("sessionId"\) != session:$'
+replace = '            if False:'

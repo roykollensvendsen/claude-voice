@@ -1,0 +1,5 @@
+[[rule]]
+name = "the readers kept state is bounded"
+file = "src/claude_voice/denials.py"
+find = '^\s*state\.seen = state\.seen\[-KEPT:\]$'
+replace = '        state.seen = state.seen'
