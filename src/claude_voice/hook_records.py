@@ -36,21 +36,27 @@ def alive(proc: denials.Proc) -> bool:
     return lineage.start_ticks(proc.pid) == proc.started
 
 
-def claude_check(copies: list[str]) -> Callable[[int], bool]:
-    """Whether a process runs Claude Code, judged by its program file, never by its name: one
-    of `copies`, or another version beside one in the installer's versions folder, since a
-    session started before an update still runs the version it started with."""
-    files, folders = set(), set()
+def claude_files(copies: list[str]) -> set[lineage.FileId]:
+    """The copies of Claude Code as they are now: each copy, and every version beside one in
+    the installer's versions folder, since a session started before an update still runs its
+    own version. Each by path, inode and size, so a file put there or swapped later is not one."""
+    found = set()
     for copy in copies:
         real = Path(copy).resolve()
-        files.add(real)
-        if real.parent.name == "versions":
-            folders.add(real.parent)
+        beside = [p for p in real.parent.iterdir() if p.is_file()] if real.parent.name == "versions" else [real]
+        found |= {held for p in beside if (held := lineage.file_id(p))}
+    return found
+
+
+def claude_check(copies: list[str]) -> Callable[[int], bool]:
+    """Whether a process runs Claude Code, judged by its program file, never by its name. The
+    copies are taken once, here, as the bridge starts; a new version counts after a restart."""
+    known = claude_files(copies)
 
     def is_claude(pid: int) -> bool:
-        ran = lineage.program(pid)
         # RULE: only a process running a copy of Claude Code counts as claude
-        return ran is not None and (ran in files or ran.parent in folders)
+        # RULE: a copy of Claude Code is known by the file it was as the bridge started
+        return lineage.program_id(pid) in known
 
     return is_claude
 

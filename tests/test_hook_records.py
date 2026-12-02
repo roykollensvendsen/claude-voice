@@ -124,14 +124,38 @@ def test_only_a_process_running_a_copy_of_claude_code_counts_as_claude(tmp_path)
         fake.wait()
 
 
+def _runs(monkeypatch, path):
+    """Process 1234 runs `path` as the file is now."""
+    monkeypatch.setattr(hook_records.lineage, "program_id", lambda pid: hook_records.lineage.file_id(path))
+
+
 def test_a_session_still_on_an_older_version_counts_as_claude(tmp_path, monkeypatch):
     versions = tmp_path / "versions"
     versions.mkdir()
-    (versions / "2.0.2").write_bytes(b"")
-    monkeypatch.setattr(hook_records.lineage, "program", lambda pid: versions / "2.0.1")  # updated since it started
+    (versions / "2.0.1").write_bytes(b"old")
+    (versions / "2.0.2").write_bytes(b"new")
+    _runs(monkeypatch, versions / "2.0.1")  # updated since it started
     assert hook_records.claude_check([str(versions / "2.0.2")])(1234)
-    monkeypatch.setattr(hook_records.lineage, "program", lambda pid: tmp_path / "elsewhere" / "2.0.1")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "2.0.1").write_bytes(b"old")
+    _runs(monkeypatch, elsewhere / "2.0.1")
     assert not hook_records.claude_check([str(versions / "2.0.2")])(1234)
+
+
+def test_a_copy_of_claude_code_is_known_by_the_file_it_was_as_the_bridge_started(tmp_path, monkeypatch):
+    """A file put beside the versions later, or one swapped in under a known name, is not one."""
+    versions = tmp_path / "versions"
+    versions.mkdir()
+    (versions / "2.0.2").write_bytes(b"new")
+    is_claude = hook_records.claude_check([str(versions / "2.0.2")])
+    (versions / "2.0.3").write_bytes(b"planted")
+    _runs(monkeypatch, versions / "2.0.3")
+    assert not is_claude(1234)
+    (versions / "2.0.3").replace(versions / "2.0.2")  # same name, another file
+    _runs(monkeypatch, versions / "2.0.2")
+    assert not is_claude(1234)
+    assert hook_records.claude_check([str(versions / "2.0.2")])(1234)  # a restart takes it
 
 
 def hook_input(**changes):

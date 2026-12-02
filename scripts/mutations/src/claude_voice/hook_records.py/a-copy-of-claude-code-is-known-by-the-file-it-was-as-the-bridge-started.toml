@@ -1,0 +1,5 @@
+[[rule]]
+name = "a copy of Claude Code is known by the file it was as the bridge started"
+file = "src/claude_voice/hook_records.py"
+find = '^\s*return lineage\.program_id\(pid\) in known$'
+replace = '        return (lineage.program(pid) or Path("/")).resolve() in {held[0] for held in known}'

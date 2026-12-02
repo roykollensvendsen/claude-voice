@@ -96,6 +96,9 @@ def test_a_process_is_named_by_its_program_file_not_its_short_name():
     try:
         assert lineage.program(only) == Path(sys.executable).resolve()
         assert lineage.program(2**22 + 7) is None
+        assert lineage.program_id(only) == lineage.file_id(Path(sys.executable))
+        assert lineage.program_id(2**22 + 7) is None
+        assert lineage.file_id(Path("/no/such/file")) is None
     finally:
         top.kill()
         top.wait()
