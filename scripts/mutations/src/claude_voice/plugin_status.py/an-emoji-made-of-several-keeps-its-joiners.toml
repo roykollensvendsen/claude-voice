@@ -1,0 +1,5 @@
+[[rule]]
+name = "an emoji made of several keeps its joiners"
+file = "src/claude_voice/plugin_status.py"
+find = '^\s*return c == JOINER or unicodedata\.category\(c\)\[0\] != "C"$'
+replace = 'return unicodedata.category(c)[0] != "C"'

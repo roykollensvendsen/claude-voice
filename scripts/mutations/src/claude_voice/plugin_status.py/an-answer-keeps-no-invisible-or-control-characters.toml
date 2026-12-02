@@ -1,5 +1,5 @@
 [[rule]]
 name = "an answer keeps no invisible or control characters"
 file = "src/claude_voice/plugin_status.py"
-find = '^\s*kept = "".join\(" " if c\.isspace\(\) else c for c in text if c\.isspace\(\) or unicodedata\.category\(c\)\[0\] != "C"\)$'
+find = '^\s*kept = "".join\(" " if c\.isspace\(\) else c for c in text if c\.isspace\(\) or _shown\(c\)\)$'
 replace = 'kept = "".join(" " if c.isspace() else c for c in text)'
