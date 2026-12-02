@@ -511,6 +511,9 @@ fixed-list `lines` it matched, the first as `line`, and `shape`.
 Each approval also carries `cause`, a moment after it opens. It is one of:
 
 - `ask rule: <rule>`, the folder's ask rule that matches the call;
+- `owner-only ask rule: <rule>`, a shipped ask that the table does not list under
+  `"waivable asks"`, so it stays the owner's to answer. The nightly report
+  never proposes cutting it;
 - `session hook asked`;
 - `not in auto mode`, for a session Claude Code runs in another mode;
 - `no rule matched (classifier or its pause)`;
