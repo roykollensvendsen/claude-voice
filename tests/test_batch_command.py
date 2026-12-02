@@ -23,11 +23,17 @@ def git(where, *args, stdin=None):
     return subprocess.run(command, input=stdin, text=True, capture_output=True, check=True).stdout.strip()
 
 
+TRUSTED = batch.trusted
+
+
 @pytest.fixture(autouse=True)
 def identity(monkeypatch):
     for who in ("AUTHOR", "COMMITTER"):
         monkeypatch.setenv(f"GIT_{who}_NAME", "test")
         monkeypatch.setenv(f"GIT_{who}_EMAIL", "test@example.invalid")
+    # The steps run from this repository's checkout, which is not the test's main; the tests
+    # below that are about that check put it back.
+    monkeypatch.setattr(batch, "trusted", lambda root, main: None)
 
 
 class World:
@@ -270,6 +276,31 @@ def test_a_member_that_guts_the_judge_in_its_own_diff_is_still_risky(world):
     world.pull_request(4, "packages/voice-checks/src/voice_checks/gates.py", gutted, also={GATE: "on: push\n"})
     with pytest.raises(batch.Stop, match="risky, and voice-architect has not stamped its head"):
         build(world, FakeGh(world))
+
+
+def test_a_batch_step_runs_only_from_a_checkout_at_main(world):
+    main = git(world.seed, "rev-parse", "HEAD")
+    TRUSTED(world.seed, main)  # at main, and clean: no stop
+    world.commit("later.txt", "later\n", "a feature branch's commit")
+    with pytest.raises(batch.Stop, match="not at main's .*: run this from a checkout of main, updated"):
+        TRUSTED(world.seed, main)
+
+
+def test_a_batch_step_runs_only_from_a_checkout_with_no_local_changes(world):
+    main = git(world.seed, "rev-parse", "HEAD")
+    (world.seed / "base.txt").write_text("changed here\n", encoding="utf-8")
+    with pytest.raises(batch.Stop, match="has local changes: run this from a clean checkout of main"):
+        TRUSTED(world.seed, main)
+
+
+def test_build_and_the_merge_list_stop_when_run_from_another_checkout(world, monkeypatch):
+    body, record = built(world)
+    monkeypatch.setattr(batch, "trusted", TRUSTED)
+    monkeypatch.setattr(batch, "ROOT", world.seed)  # left at a pull request's commit
+    with pytest.raises(batch.Stop, match="run this from a checkout of main"):
+        build(world, FakeGh(world), work="work-2")
+    with pytest.raises(batch.Stop, match="run this from a checkout of main"):
+        merge_list(world, body, record)
 
 
 def test_a_member_whose_change_cannot_be_judged_is_risky(tmp_path):
