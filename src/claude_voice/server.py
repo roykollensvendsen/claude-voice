@@ -381,6 +381,11 @@ def _tell(watcher: events.LiveWatcher, kind: str, said: str | None) -> None:
         watcher.record("claude-voice", kind, said)
 
 
+def _waiting_told(approvals: Path | None) -> Path:
+    """Where the bridge keeps which waiting tools it has told the owner about, beside the approvals."""
+    return (approvals or plugins.APPROVALS).with_name("plugins-waiting-told.json")
+
+
 def _tell_waiting(watcher: events.LiveWatcher, told: Path, *running: plugins.Plugin) -> None:
     """Tell the owner once about each tool that waits for approval as it is now."""
     for plugin in running:
@@ -1431,7 +1436,7 @@ def build_server(
     )
     plugins_started: list[bool] = []
     plugin_failures: list[dict[str, Any]] = []  # shown by health beside the plugins offered
-    told_waiting = (plugin_approvals or plugins.APPROVALS).with_name("plugins-waiting-told.json")
+    told_waiting = _waiting_told(plugin_approvals)
     tell_waiting = functools.partial(_tell_waiting, watcher, told_waiting)
     _tell_waiting(watcher, told_waiting, *active_plugins)
 
