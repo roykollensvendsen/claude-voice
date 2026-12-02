@@ -39,6 +39,7 @@ def titled(mcp: Any, table: Mapping[str, str]) -> Callable[..., Callable[[Callab
         def register(fn: Callable[..., Any]) -> Any:
             name = kwargs.get("name") or fn.__name__
             title = _effective_title(kwargs.get("title"), table.get(name))
+            # RULE: a tool with no usable title is refused
             if title is None:
                 raise KeyError(f"no title for tool {name!r}; add it to {TABLE.name}")
             return mcp.tool(**{**kwargs, "title": title})(fn)

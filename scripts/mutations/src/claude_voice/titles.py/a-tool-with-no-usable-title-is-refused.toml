@@ -1,0 +1,5 @@
+[[rule]]
+name = "a tool with no usable title is refused"
+file = "src/claude_voice/titles.py"
+find = '^            if title is None:$'
+replace = '            if False:'
