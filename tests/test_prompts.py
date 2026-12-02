@@ -305,6 +305,18 @@ def test_the_log_of_unreached_boxes_never_holds_their_input(tmp_path, monkeypatc
     assert log.stat().st_mode & 0o777 == 0o600 or sys.platform == "win32"
 
 
+def test_the_log_of_unreached_boxes_keeps_two_files_at_most(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    monkeypatch.setattr(phone_hook, "UNREACHED_BYTES", 300)
+    log = tmp_path / "claude-voice" / "hook-unreached.jsonl"
+    for _ in range(20):
+        phone_hook.unreached(phone_hook._prompt(APPROVAL_INPUT, ""), "OSError")
+    older = log.with_name(log.name + ".1")
+    assert sorted(p.name for p in log.parent.iterdir()) == [log.name, older.name]
+    assert older.stat().st_size <= 300 + 200 and log.stat().st_size <= 300 + 200  # one line past the bound at most
+    assert json.loads(log.read_text(encoding="utf-8").splitlines()[-1])["why"] == "OSError"
+
+
 def test_a_box_the_hook_has_no_token_for_leaves_a_line_in_the_log(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     monkeypatch.delenv("CLAUDE_VOICE_TOKEN", raising=False)

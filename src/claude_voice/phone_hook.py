@@ -33,6 +33,9 @@ from typing import Any, Protocol
 
 TIMEOUT = 300  # seconds the hook waits for the phone before the box shows at the screen
 ENV_FILE = Path("~/.config/claude-voice/env")
+#: Past this, the log of unreached boxes becomes hook-unreached.jsonl.1 and a new one starts:
+#: two files at most, as with boxes.jsonl.
+UNREACHED_BYTES = 2_000_000
 
 
 class Bridge(Protocol):
@@ -225,6 +228,9 @@ def unreached(body: dict[str, Any], why: str) -> None:
     }
     with contextlib.suppress(OSError):
         path.parent.mkdir(parents=True, exist_ok=True)
+        # RULE: the log of unreached boxes keeps two files at most
+        if path.is_file() and path.stat().st_size > UNREACHED_BYTES:
+            os.replace(path, path.with_name(path.name + ".1"))
         fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
         with os.fdopen(fd, "a", encoding="utf-8") as log:
             log.write(json.dumps(line) + "\n")
