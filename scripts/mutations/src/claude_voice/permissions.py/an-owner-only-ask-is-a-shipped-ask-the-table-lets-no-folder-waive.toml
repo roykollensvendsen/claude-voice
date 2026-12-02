@@ -1,5 +1,5 @@
 [[rule]]
 name = "an owner only ask is a shipped ask the table lets no folder waive"
-file = "src/claude_voice/boxes.py"
+file = "src/claude_voice/permissions.py"
 find = '^\s*return frozenset\(shipped\.ask\) - frozenset\(shipped\.waivable\)$'
 replace = '    return frozenset(shipped.ask)'
