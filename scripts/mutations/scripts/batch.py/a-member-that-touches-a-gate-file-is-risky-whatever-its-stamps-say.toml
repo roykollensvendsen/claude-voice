@@ -1,0 +1,5 @@
+[[rule]]
+name = "a member that touches a gate file is risky whatever its stamps say"
+file = "scripts/batch.py"
+find = '^\s*if m\.gates:$'
+replace = '    if False:'

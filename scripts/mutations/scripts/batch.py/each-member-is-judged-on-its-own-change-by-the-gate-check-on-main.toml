@@ -1,0 +1,5 @@
+[[rule]]
+name = "each member is judged on its own change, by the gate check on main"
+file = "scripts/batch.py"
+find = '^\s*return list\(gates\.judge\(work, tip, after\)\)$'
+replace = '        return []'
