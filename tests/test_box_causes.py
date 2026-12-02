@@ -3,7 +3,10 @@
 import asyncio
 import json
 import logging
+import ntpath
 from datetime import UTC, datetime
+from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -99,6 +102,23 @@ def test_a_chain_is_split_as_the_shell_splits_it(repo, home, command, hit):
 def test_an_edit_rule_covers_every_tool_that_writes_a_file(repo, home, rule, tool, path, hit):
     box = Box(tool, {"file_path": path.format(home=home)}, str(repo), "auto")
     assert boxes.matches(rule, box, home) is hit
+
+
+@pytest.mark.parametrize(
+    ("spec", "path", "hit"),
+    [
+        ("//etc/**", "/etc/hosts", True),
+        ("//etc/**", r"C:\etc\hosts", True),
+        ("//etc/**", r"C:\other\hosts", False),
+        ("~/.bashrc", r"C:\Users\me\.bashrc", True),
+        ("/docs/*.md", r"docs\a.md", True),
+    ],
+)
+def test_a_rule_path_and_a_file_path_are_compared_without_the_drive(monkeypatch, spec, path, hit):
+    """Windows' own path rules, run here: `//etc` is `C:\\etc` there, and `/etc/hosts` becomes `C:\\etc\\hosts`."""
+    monkeypatch.setattr(boxes, "os", SimpleNamespace(path=ntpath))
+    cwd, home = r"C:\work\repo", Path(r"C:\Users\me")
+    assert boxes._path_matches(spec, path, cwd, cwd, home) is hit
 
 
 def test_an_mcp_rule_names_a_server_or_one_tool(repo, home):

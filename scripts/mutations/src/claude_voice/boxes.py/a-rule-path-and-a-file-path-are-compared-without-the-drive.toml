@@ -1,0 +1,5 @@
+[[rule]]
+name = "a rule path and a file path are compared without the drive"
+file = "src/claude_voice/boxes.py"
+find = '^\s*return os\.path\.splitdrive\(path\)\[1\]\.replace\("\\\\", "/"\)$'
+replace = '    return path.replace("\\", "/")'
