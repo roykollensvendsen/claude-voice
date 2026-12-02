@@ -185,6 +185,16 @@ def test_a_time_limit_in_a_file_whose_jobs_cannot_be_read_fails(tmp_path):
     ]
 
 
+def test_a_job_named_as_running_no_tests_that_no_workflow_has_fails(tmp_path):
+    """A name left behind when its workflow was deleted, so the list never goes stale (#563)."""
+    workflow(tmp_path, CAPPED.replace("timeout-minutes: 20", "permissions: {}"))
+    named = frozenset({"checks.yml:commits", "gone.yml:auto-merge", "checks.yml:nothing"})
+    assert ci_limits.scan(tmp_path, named) == [
+        "--no-tests checks.yml:nothing: no workflow has this job; drop the name",
+        "--no-tests gone.yml:auto-merge: no workflow has this job; drop the name",
+    ]
+
+
 def test_a_checkout_without_workflows_has_nothing_to_check(tmp_path):
     assert ci_limits.scan(tmp_path) == []
 
