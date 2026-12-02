@@ -1,0 +1,5 @@
+[[rule]]
+name = "a mutation run that is not clean names its weak rules in the log"
+file = "scripts/ratchet.py"
+find = '^    if mutate.returncode:$'
+replace = '    if False:'

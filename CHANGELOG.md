@@ -30,6 +30,8 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   `send_task` and `message_active_session` say, in `waiting_on`, what box a session waits on.
 - `scripts/mutate.py --changed-since <ref>` runs the mutation check on only the rows
   added or changed since that commit, so a batch finds a weak test before it is pushed.
+- When the quality check's mutation run is not clean, its log names each rule whose
+  test never failed, instead of only the totals.
 
 ### Fixed
 
