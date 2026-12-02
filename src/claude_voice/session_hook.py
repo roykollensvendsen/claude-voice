@@ -430,14 +430,19 @@ def _push_removes(args: list[str]) -> bool:
             continue
         if word in PUSH_VALUES or (word.startswith("-") and not word.startswith("--") and word.endswith("o")):
             skip = True
-        if word.startswith((":", "+")):
-            return True
-        name = word[2:].partition("=")[0]
-        if word.startswith("--") and name and any(full.startswith(name) for full in PUSH_REMOVES):
-            return True
-        if word.startswith("-") and not word.startswith("--") and _short_flags_remove(word):
+        if _word_removes(word):
             return True
     return False
+
+
+def _word_removes(word: str) -> bool:
+    """Whether one word of a push deletes or forces a branch: a `:` or `+` refspec, or such a flag."""
+    if word.startswith((":", "+")):
+        return True
+    name = word[2:].partition("=")[0]
+    if word.startswith("--"):
+        return bool(name) and any(full.startswith(name) for full in PUSH_REMOVES)
+    return word.startswith("-") and _short_flags_remove(word)
 
 
 def pushes_away(command: str) -> bool:
