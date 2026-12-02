@@ -152,7 +152,9 @@ If you are a session working on this repository, rather than installing it:
 - Keep the quality ratchet: `uv run python scripts/ratchet.py check --base origin/main`
   must hold. Never make a measure worse without a `Ratchet-Exception:` line in
   the pull request saying why. Main keeps the levels, and the time the suite
-  takes is shown, never judged.
+  takes is shown, never judged. Before every push, run its quick form, `--fast`, and
+  `scripts/mutate.py --only <file>` for each source file you changed; never a throwaway
+  script of your own.
 - Push only to your owner's fork; a pull request goes to
   `roykollensvendsen/claude-voice` with `gh pr create --repo`.
 - You may rebase your own pull-request branch and push it again, with
