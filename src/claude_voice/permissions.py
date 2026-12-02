@@ -165,6 +165,18 @@ def _waivable(texts: list[str], ask: list[str]) -> list[str]:
     return _unique(texts)
 
 
+def _device_rules(devices: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """The device tools' asks, and the tools that act in the owner's name, which are refused."""
+    ask: list[str] = []
+    deny: list[str] = []
+    # RULE: a tool that moves something in the house asks first, by every name it is seen under
+    ask += [f"mcp__{server}__{tool}" for server in devices["servers"] for tool in devices["tools"]]
+    owners = devices.get("acting in the owner's name", [])
+    # RULE: a session can never answer or confirm for the owner through the connector
+    deny += [f"mcp__{server}__{tool}" for server in devices["servers"] for tool in owners]
+    return ask, deny
+
+
 def load(table: Path = TABLE, machines: Iterable[str] = ()) -> Rules:
     """The rules, each group flattened; every protected branch refused to every forced push
     and to every other push; every secret file refused to every reader; every device tool
@@ -184,13 +196,10 @@ def load(table: Path = TABLE, machines: Iterable[str] = ()) -> Rules:
     deny += [f"Bash({remover} {target})" for remover in lost["removers"] for target in lost["targets"]]
     # RULE: every writing command into such a path is refused
     deny += owner_rules.runs_as_owner(raw.get("what later runs as the owner", {}))
-    devices = raw.get("device tools", {"servers": [], "tools": []})
-    # RULE: a tool that moves something in the house asks first, by every name it is seen under
-    ask += [f"mcp__{server}__{tool}" for server in devices["servers"] for tool in devices["tools"]]
+    device_ask, device_deny = _device_rules(raw.get("device tools", {"servers": [], "tools": []}))
+    ask += device_ask
     deny += _voice_only(raw.get("voice only", {"servers": [], "tools": []}), machines)
-    owners = devices.get("acting in the owner's name", [])
-    # RULE: a session can never answer or confirm for the owner through the connector
-    deny += [f"mcp__{server}__{tool}" for server in devices["servers"] for tool in owners]
+    deny += device_deny
     _refuse_prefix_rules(allow + ask + deny)
     waivable = _waivable(raw.get("waivable asks", []), ask)
     retired = raw.get("retired", {})
