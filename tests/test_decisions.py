@@ -5,7 +5,7 @@ import json
 import pytest
 from claude_agent_sdk import project_key_for_directory
 
-from claude_voice import decisions, transcripts
+from claude_voice import config, decisions, transcripts
 from claude_voice.store import Store
 
 SHA = "ece3fd40" + "a" * 32
@@ -108,6 +108,12 @@ def test_the_voice_footer_is_not_part_of_the_owners_words():
     assert "quote" in verdict(
         voice("yes, merge it"), decision=line(quote=f"yes, merge it\n\n{transcripts.READ_BY_VOICE}")
     )
+
+
+def test_the_footer_the_check_strips_is_the_one_the_courier_adds():
+    """One string, kept where both can read it without the Agent SDK, so the two never drift."""
+    assert decisions.READ_BY_VOICE is transcripts.READ_BY_VOICE is config.READ_BY_VOICE
+    assert not hasattr(decisions, "FOOTER")
 
 
 def test_a_voice_yes_comes_only_from_the_bridges_own_courier():
