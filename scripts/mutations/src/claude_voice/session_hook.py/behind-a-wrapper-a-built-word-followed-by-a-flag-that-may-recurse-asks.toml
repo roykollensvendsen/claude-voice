@@ -1,0 +1,5 @@
+[[rule]]
+name = "behind a wrapper a built word followed by a flag that may recurse asks"
+file = "src/claude_voice/session_hook.py"
+find = '^\s*return wrapped and any\(_flags_may_recurse\(words\[i \+ 1 :\]\) for i in built\)$'
+replace = '    return False'
