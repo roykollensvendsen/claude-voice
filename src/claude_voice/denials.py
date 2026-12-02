@@ -252,3 +252,59 @@ class Matcher:
             return None
         del self.records[refusal.tool_use_id]
         return refusal
+
+
+# -- the owner's queue of refused calls: read-only until a grant step exists -----------------
+
+
+def what(tool: str, given: dict[str, Any]) -> str:
+    """The part of a call the owner needs to hear: a command, a file's path, or the input."""
+    if tool == "Bash":
+        return str(given.get("command") or "")
+    if tool in ("Edit", "Write", "Read", "NotebookEdit"):
+        return str(given.get("file_path") or given.get("notebook_path") or "")
+    return json.dumps(given, sort_keys=True, ensure_ascii=False)
+
+
+def too_hidden(masked: str, mark: str) -> bool:
+    """Whether more than a quarter of a masked text is the mask itself (v1.1 f2)."""
+    # RULE: a row more than a quarter masked is not read out
+    return masked.count(mark) * len(mark) * 4 > len(masked)
+
+
+def row_id(number: int) -> str:
+    """A row's id. Made here only, so it can move to the bridge's database for grants (b3)."""
+    return f"Q{number}"
+
+
+@dataclass(frozen=True)
+class Row:
+    id: str
+    session: str
+    role: str  # the role's name, when the bridge launched it; else empty
+    tool: str
+    hash: str
+    shown: str  # the call as data: masked, on one line, cut short
+    too_hidden: bool
+
+
+class Queue:
+    """The refused calls waiting for the owner, in the bridge's memory: a restart empties it.
+    One open row per session, tool and call; at most KEPT rows, the oldest going first."""
+
+    def __init__(self) -> None:
+        self.rows: dict[str, Row] = {}
+        self.made = 0
+
+    def add(self, session: str, role: str, tool: str, call: str, shown: str, hidden: bool) -> Row | None:
+        """A new row, or None when the same call of that session already waits."""
+        # RULE: a call already waiting makes no second row
+        if any((r.session, r.tool, r.hash) == (session, tool, call) for r in self.rows.values()):
+            return None
+        self.made += 1
+        row = Row(row_id(self.made), session, role, tool, call, shown, hidden)
+        self.rows[row.id] = row
+        # RULE: the owner queue keeps at most KEPT rows
+        while len(self.rows) > KEPT:
+            del self.rows[next(iter(self.rows))]
+        return row

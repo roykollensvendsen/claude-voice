@@ -1,0 +1,5 @@
+[[rule]]
+name = "a call already waiting makes no second row"
+file = "src/claude_voice/denials.py"
+find = '^\s*if any\(\(r\.session, r\.tool, r\.hash\) == \(session, tool, call\) for r in self\.rows\.values\(\)\):$'
+replace = '        if False:'
