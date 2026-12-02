@@ -1,0 +1,5 @@
+[[rule]]
+name = "no role may write the packs or their records"
+file = "src/claude_voice/roles.py"
+find = '^\s*denies \+= _pack_denies\(home or Path\.home\(\)\)$'
+replace = '    denies += []'

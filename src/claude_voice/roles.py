@@ -34,6 +34,13 @@ MERGE_DENIES = ("Bash(gh pr merge*)", "Bash(gh -R * pr merge*)", "Bash(gh --repo
 #: Upstreams whose approved pull requests land in batches, merged by the manager alone
 #: (ADR-CV-023). Today that is only the bridge's own.
 BATCHED = ("roykollensvendsen/claude-voice",)
+#: The organisation the bridge's own roles belong to, unless a role names another.
+ORG = "voice"
+#: The fingerprints of the installed rule packs; only the owner's install writes it.
+PINS = Path("~/.config/claude-voice/orgs/pins.json")
+#: The packs and their install records, refused to every role's writes (org-rules v1.2 §2).
+PACK_FOLDERS = (".config/claude-voice/orgs/**", ".local/state/claude-voice/orgs/**")
+PERMISSIONS = Path(__file__).with_name("permissions.json")
 
 
 def denies_merges(role: dict[str, Any]) -> bool:
@@ -154,16 +161,68 @@ def _guard_command(role: dict[str, Any], upstream: str, only_deletes: bool, deni
     return command
 
 
-def settings_for(role: dict[str, Any], name: str = "") -> str | None:
-    """A role session's whole settings: the role's own file, if it names one, with the guard laid
-    over it. The merge only adds: every hook and deny of either side is kept."""
+def _pins(path: Path, org: str) -> tuple[str, str] | None:
+    """The installed shared and organisation pack shas, or None before both are installed."""
+    try:
+        found = json.loads(path.expanduser().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(found, dict):
+        return None
+    shared, own = found.get("_shared"), found.get(org)
+    # RULE: before the packs are installed a lane gets no hook
+    return (shared, own) if isinstance(shared, str) and isinstance(own, str) else None
+
+
+def _rules_hooks(org: str, pinned: tuple[str, str]) -> dict[str, Any]:
+    """The start hooks that read a session its organisation's rules, run isolated as the bridge."""
+    from .org_rules import COMMAND
+
+    def hook(event: str) -> list[dict[str, Any]]:
+        words = [*COMMAND, "emit", org, "--event", event, "--shared-sha", pinned[0], "--sha", pinned[1]]
+        return [{"matcher": "*", "hooks": [{"type": "command", "command": shlex.join(words)}]}]
+
+    return {event: hook(event) for event in ("SessionStart", "SubagentStart")}
+
+
+def _pack_denies(home: Path) -> list[str]:
+    """Edit, Write and the shell's writing commands, refused on the packs and their records."""
+    from . import owner_rules
+
+    with PERMISSIONS.open(encoding="utf-8") as f:
+        writers = json.load(f)["what later runs as the owner"]["writers"]
+    rules = owner_rules.runs_as_owner({"home": list(PACK_FOLDERS), "writers": writers})
+    return [rule.replace("{home}", str(home)) for rule in rules]
+
+
+def bridge_settings(role: dict[str, Any], pins_file: Path = PINS, home: Path | None = None) -> dict[str, Any]:
+    """What the bridge lays over every role: the guard of `guard_settings`; for a role that is
+    not a manager, the hooks that read it its rules once the packs are installed; and for every
+    role, no writes to the packs."""
     guard = guard_settings(role)
+    out: dict[str, Any] = json.loads(guard) if guard else {}
+    org = str(role.get("org") or ORG)
+    pinned = _pins(pins_file, org)
+    # RULE: a manager is not told the lanes rules
+    if pinned is not None and not role.get("manager"):
+        out["hooks"] = {**out.get("hooks", {}), **_rules_hooks(org, pinned)}
+    denies = [*out.get("permissions", {}).get("deny", [])]
+    # RULE: no role may write the packs or their records
+    denies += _pack_denies(home or Path.home())
+    out["permissions"] = {"deny": denies}
+    return out
+
+
+def settings_for(role: dict[str, Any], name: str = "", pins_file: Path = PINS, home: Path | None = None) -> str:
+    """A role session's whole settings: the role's own file, if it names one, with what
+    `bridge_settings` adds laid over it. The merge only adds: every hook and deny of either
+    side is kept."""
+    extra = bridge_settings(role, pins_file, home)
     if not role.get("settings"):
-        return guard
+        return json.dumps(extra)
     path, own, digest = _read_settings(str(role["settings"]), str(role.get("settings_sha256") or ""))
     # RULE: each launch logs the settings files fingerprint
     logger.info("role %s starts with settings %s (sha256 %s)", name, path, digest)
-    extra = json.loads(guard) if guard else {}
     hooks = {**own.get("hooks", {})}
     for event, entries in extra.get("hooks", {}).items():
         # RULE: the guard hook is kept beside the files own hooks
