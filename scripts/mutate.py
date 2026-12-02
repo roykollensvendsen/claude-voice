@@ -28,6 +28,7 @@ import argparse
 import contextlib
 import datetime as dt
 import hashlib
+import importlib.util
 import json
 import os
 import pathlib
@@ -144,8 +145,19 @@ def switched_off(text: str, rule: dict[str, object]) -> str:
     return "\n".join(lines) + "\n"
 
 
-#: A rule's marker in the source, as the evidence checks read it.
-MARKER = re.compile(r"^[ \t]*#\s*RULE:\s*(.+?)\s*$")
+def _shared_left_behind() -> Any:
+    """voice-checks' check for a rule left switched off, loaded by path: the bridge doesn't install it."""
+    path = ROOT / "packages" / "voice-checks" / "src" / "voice_checks" / "left_behind.py"
+    spec = importlib.util.spec_from_file_location("voice_checks_left_behind", path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"can't load {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+#: A rule's marker in the source, as the evidence checks read it. Spelled once, in voice-checks.
+MARKER: re.Pattern[str] = _shared_left_behind().MARKER
 
 
 def repeated_markers(path: str, text: str) -> list[str]:
