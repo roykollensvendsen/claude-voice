@@ -29,6 +29,7 @@ SCRIPTS_WITH_ROWS = (
     "scripts/ci_scope.py",
     "scripts/ratchet.py",
     "scripts/batch.py",
+    "scripts/mutate.py",
 )
 
 
