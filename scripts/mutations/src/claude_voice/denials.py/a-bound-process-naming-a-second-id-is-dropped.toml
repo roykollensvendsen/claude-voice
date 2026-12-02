@@ -1,0 +1,5 @@
+[[rule]]
+name = "a bound process naming a second id is dropped"
+file = "src/claude_voice/denials.py"
+find = '^\s*if owner != proc and proc in self\.bound\.values\(\):$'
+replace = '        if False:'

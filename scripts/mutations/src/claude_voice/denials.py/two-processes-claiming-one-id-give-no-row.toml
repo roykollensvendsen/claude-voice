@@ -1,0 +1,5 @@
+[[rule]]
+name = "two processes claiming one id give no row"
+file = "src/claude_voice/denials.py"
+find = '^\s*if owner is not None and owner != proc:$'
+replace = '        if False:'
