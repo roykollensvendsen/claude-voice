@@ -169,6 +169,20 @@ def test_a_built_word_followed_by_a_flag_rm_reads_as_recursive_asks(tmp_root, co
     assert decide(command, tmp_root) == "ask"
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        "time -p /bin/r? $F /home/x/src",
+        "sudo -n /bin/r? $F /home/x/src",
+        "sudo -n $X -rf /home/x/src",
+        "time -p $X -rf /home/x/src",
+        "nice /bin/r? -$'\\162' /home/x/src",
+    ],
+)
+def test_behind_a_wrapper_a_built_word_followed_by_a_flag_that_may_recurse_asks(tmp_root, command):
+    assert decide(command, tmp_root) == "ask"
+
+
 def test_a_built_command_name_without_a_recursive_flag_is_left_alone(tmp_root):
     for command in (
         "[ -f notes.txt ]",
