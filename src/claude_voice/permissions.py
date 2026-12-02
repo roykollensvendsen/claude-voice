@@ -15,6 +15,7 @@ from __future__ import annotations
 import contextlib
 import functools
 import json
+import logging
 import os
 import re
 import shlex
@@ -211,6 +212,19 @@ def load(table: Path = TABLE, machines: Iterable[str] = ()) -> Rules:
         retired_ask=_unique(retired.get("ask", [])),
         waivable=waivable,
     )
+
+
+@functools.cache
+def owner_only_asks(table: Path = TABLE) -> frozenset[str]:
+    """The shipped asks no folder may waive, which stay the owner's to answer. Empty when the
+    table cannot be read: each such ask is then named as a plain ask rule, weighed with the rest."""
+    try:
+        shipped = load(table)
+    except (OSError, ValueError, KeyError) as exc:
+        logging.getLogger(__name__).warning("the shipped permission table could not be read: %s", type(exc).__name__)
+        return frozenset()
+    # RULE: an owner only ask is a shipped ask the table lets no folder waive
+    return frozenset(shipped.ask) - frozenset(shipped.waivable)
 
 
 def for_folder(rules: Rules, folder: Path, home: Path | None = None, uid: int | None = None) -> Rules:

@@ -59,6 +59,7 @@ from . import (
     mailbox,
     metrics,
     org,
+    permissions,
     plugin_desk,
     plugin_status,
     plugin_venv,
@@ -3101,7 +3102,7 @@ def _box_log(proof: bool) -> dict[str, Any]:
     owner's, so it keeps no log of boxes in the owner's state."""
     if proof:
         return {}
-    triager = boxes.Triager()
+    triager = boxes.Triager(owner_only=permissions.owner_only_asks())
     return {"triage": triager.label, "box_causes": triager.causes}
 
 

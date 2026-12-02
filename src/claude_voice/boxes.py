@@ -19,7 +19,6 @@ text from the box is shown as data, on one line, cut short. The log stays on thi
 from __future__ import annotations
 
 import contextlib
-import functools
 import json
 import logging
 import os
@@ -34,7 +33,7 @@ from datetime import UTC, date, datetime, tzinfo
 from pathlib import Path
 from typing import Any
 
-from . import permissions, redact, session_hook
+from . import redact, session_hook
 
 log = logging.getLogger(__name__)
 
@@ -86,21 +85,9 @@ class Rules:
     #: For each rule, the folders its leading `/` is read from: where each settings file that
     #: names it applies. The same rule in two files is read from both.
     bases: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
-    #: The shipped asks the table lets no folder waive: they stay the owner's to answer.
+    #: The shipped asks the table lets no folder waive (permissions.owner_only_asks): they stay
+    #: the owner's to answer.
     owner_only: frozenset[str] = frozenset()
-
-
-@functools.cache
-def owner_only() -> frozenset[str]:
-    """The shipped asks no folder may waive. None when the table cannot be read: each such ask
-    is then named as a plain ask rule, which the report weighs with the rest."""
-    try:
-        shipped = permissions.load()
-    except (OSError, ValueError, KeyError, permissions.PermissionsError) as exc:
-        log.warning("the shipped permission table could not be read: %s", type(exc).__name__)
-        return frozenset()
-    # RULE: an owner only ask is a shipped ask the table lets no folder waive
-    return frozenset(shipped.ask) - frozenset(shipped.waivable)
 
 
 def _read(file: Path) -> dict[str, Any]:
@@ -124,9 +111,10 @@ def project_root(cwd: str, home: Path) -> Path | None:
     return None
 
 
-def rules_for(cwd: str, home: Path) -> Rules:
+def rules_for(cwd: str, home: Path, owner_only: frozenset[str] = frozenset()) -> Rules:
     """The rules Claude Code reads for a session in `cwd`: the owner's own settings, then the
-    project's shared and local ones, with the session hook from whichever names it."""
+    project's shared and local ones, with the session hook from whichever names it. The asks in
+    `owner_only` are named as the owner's alone."""
     root = project_root(cwd, home)
     # Each file with the folder a rule's leading `/` is read from: the owner's own rules from
     # ~/.claude, a project's from the project.
@@ -145,7 +133,7 @@ def rules_for(cwd: str, home: Path) -> Rules:
             # RULE: a rules leading slash is read from where its settings file applies
             bases.update({r: (*bases.get(r, ()), str(base)) for r in named})
         hook = _hook(settings) or hook
-    return Rules(tuple(found["allow"]), tuple(found["ask"]), tuple(found["deny"]), hook, bases, owner_only())
+    return Rules(tuple(found["allow"]), tuple(found["ask"]), tuple(found["deny"]), hook, bases, owner_only)
 
 
 def _hook(settings: dict[str, Any]) -> str | None:
@@ -415,15 +403,17 @@ class Triager:
         file: Path = LOG,
         home: Path | None = None,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
+        owner_only: frozenset[str] = frozenset(),
     ) -> None:
         self.file = file.expanduser()
         self.home = home or Path.home()
         self.now = now
+        self.owner_only = owner_only
         self._lock = threading.Lock()  # labels run in threads of their own
 
     def label(self, prompt: str, session: str, box: Box) -> str:
         """The box's cause, with its line written to the log."""
-        why = cause(box, rules_for(box.cwd, self.home), self.home)
+        why = cause(box, rules_for(box.cwd, self.home, self.owner_only), self.home)
         line = {
             "at": self.now().isoformat(timespec="seconds"),
             "prompt": prompt,
