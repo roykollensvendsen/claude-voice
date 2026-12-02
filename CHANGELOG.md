@@ -28,6 +28,8 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   `list_pending_approvals` also lists these questions with numbered options,
   `answer_question` answers one, and `whats_new` reports a new one as `needs_answer`.
   `send_task` and `message_active_session` say, in `waiting_on`, what box a session waits on.
+- `scripts/mutate.py --changed-since <ref>` runs the mutation check on only the rows
+  added or changed since that commit, so a batch finds a weak test before it is pushed.
 
 ### Fixed
 
