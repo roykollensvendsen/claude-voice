@@ -201,7 +201,8 @@ async def test_a_roles_own_settings_file_reaches_its_session(tmp_path, world):
     async with Client(bridge(tmp_path, world, starter)) as c:
         await c.call_tool("start_role", {"role": "builder"})
     sent = json.loads(starter.calls[0]["settings"])
-    assert sent["permissions"]["deny"] == ["Bash(gh pr merge:*)", *roles.MERGE_DENIES]
+    own_and_merges = ["Bash(gh pr merge:*)", *roles.MERGE_DENIES]
+    assert sent["permissions"]["deny"][: len(own_and_merges)] == own_and_merges  # the packs' denies follow
     assert "--push-mode no-deletes" in sent["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
 
 
@@ -243,6 +244,14 @@ async def test_a_role_folder_behind_a_link_is_recorded_as_the_real_folder(tmp_pa
     async with Client(bridge(tmp_path, world, Starter(world[2]))) as c:
         await c.call_tool("start_role", {"role": "contribute"})
     assert Store(tmp_path / "b.db").get_setting("role:contribute")["folder"] == str(world[1].resolve())
+
+
+async def test_a_started_role_may_not_write_the_rule_packs(tmp_path, world):
+    ready_clone(world)
+    starter = Starter(world[2])
+    async with Client(bridge(tmp_path, world, starter)) as c:
+        await c.call_tool("start_role", {"role": "contribute"})
+    assert "Edit(~/.config/claude-voice/orgs/**)" in json.loads(starter.calls[0]["settings"])["permissions"]["deny"]
 
 
 async def test_an_unknown_role_is_refused(tmp_path, world):
