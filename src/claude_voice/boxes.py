@@ -3,7 +3,8 @@
 A box is the question Claude Code asks before a tool runs. The bridge labels each one as it
 arrives, from the phone hook or from a voice session, with the cause it can name in code:
 
-- the folder's ask rule that matches the call;
+- the folder's ask rule that matches the call, named owner-only when the shipped table lets
+  no folder waive it, so the nightly report never proposes cutting it;
 - the session hook, which asks on its own for some shell commands;
 - a session not in auto mode, where Claude Code asks for anything no rule allows;
 - no rule at all, so auto mode's classifier asked, or its pause after too many blocks;
@@ -18,6 +19,7 @@ text from the box is shown as data, on one line, cut short. The log stays on thi
 from __future__ import annotations
 
 import contextlib
+import functools
 import json
 import logging
 import os
@@ -32,7 +34,7 @@ from datetime import UTC, date, datetime, tzinfo
 from pathlib import Path
 from typing import Any
 
-from . import redact, session_hook
+from . import permissions, redact, session_hook
 
 log = logging.getLogger(__name__)
 
@@ -41,6 +43,7 @@ HOOK_ASKED = "session hook asked"
 NOT_AUTO = "not in auto mode"
 NO_RULE = "no rule matched (classifier or its pause)"
 ASK_RULE = "ask rule: "
+OWNER_ONLY = "owner-only ask rule: "
 DENY_RULE = "a deny matched: "
 SHOWN = 200  # characters of box text a line keeps
 PREFIX_WORDS = 2  # words of a command a line keeps
@@ -83,6 +86,21 @@ class Rules:
     #: For each rule, the folders its leading `/` is read from: where each settings file that
     #: names it applies. The same rule in two files is read from both.
     bases: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    #: The shipped asks the table lets no folder waive: they stay the owner's to answer.
+    owner_only: frozenset[str] = frozenset()
+
+
+@functools.cache
+def owner_only() -> frozenset[str]:
+    """The shipped asks no folder may waive. None when the table cannot be read: each such ask
+    is then named as a plain ask rule, which the report weighs with the rest."""
+    try:
+        shipped = permissions.load()
+    except (OSError, ValueError, KeyError, permissions.PermissionsError) as exc:
+        log.warning("the shipped permission table could not be read: %s", type(exc).__name__)
+        return frozenset()
+    # RULE: an owner only ask is a shipped ask the table lets no folder waive
+    return frozenset(shipped.ask) - frozenset(shipped.waivable)
 
 
 def _read(file: Path) -> dict[str, Any]:
@@ -127,7 +145,7 @@ def rules_for(cwd: str, home: Path) -> Rules:
             # RULE: a rules leading slash is read from where its settings file applies
             bases.update({r: (*bases.get(r, ()), str(base)) for r in named})
         hook = _hook(settings) or hook
-    return Rules(tuple(found["allow"]), tuple(found["ask"]), tuple(found["deny"]), hook, bases)
+    return Rules(tuple(found["allow"]), tuple(found["ask"]), tuple(found["deny"]), hook, bases, owner_only())
 
 
 def _hook(settings: dict[str, Any]) -> str | None:
@@ -279,8 +297,10 @@ def cause(box: Box, rules: Rules, home: Path) -> str:
         return DENY_RULE + shown(denied)
     asked = _first(rules.ask, box, home, rules.bases)
     if asked is not None:
+        # RULE: an ask the shipped table keeps for the owner is named owner only
+        kind = OWNER_ONLY if asked in rules.owner_only else ASK_RULE
         # RULE: a box an ask rule matches names that rule
-        return ASK_RULE + shown(asked)
+        return kind + shown(asked)
     if _hook_asks(box, rules.hook):
         return HOOK_ASKED
     # RULE: a box from a session not in auto mode says so
@@ -309,6 +329,7 @@ def _unset(word: str) -> str:
 #: For each cause, the one removal the report proposes. It only proposes: it writes nothing.
 PROPOSALS = {
     ASK_RULE: "weigh this ask rule in the ask cuts (deny, remove or keep), with these counts",
+    OWNER_ONLY: "none: the shipped table keeps this ask for the owner alone",
     HOOK_ASKED: "a change in the session's habit, or in the session hook by a pull request",
     NOT_AUTO: "start this session in auto mode",
     NO_RULE: "an allow row for the shipped table, by a pull request, if a careful reviewer would just say yes",
