@@ -325,9 +325,18 @@ def mutation_figures(
         # RULE: a quick measure with no recorded figures runs no mutation
         return recorded.get("mutation") if recorded else None
     mutate = _run(*mutation_command(mutations))
-    tally = re.search(r"(\d+)/(\d+) rules turned off", mutate.stdout)
+    tally = re.search(r"(\d+)/(\d+) rules turned off.*$", mutate.stdout, re.MULTILINE)
     killed, total = (int(tally[1]), int(tally[2])) if tally else (0, 1)
+    if mutate.returncode:
+        # RULE: a mutation run that is not clean names its weak rules in the log
+        for line in weak_rows(mutate.stdout[tally.end() :] if tally else mutate.stderr[-2000:]):
+            print(f"mutation: {line}", file=sys.stderr)
     return {"killed": killed if mutate.returncode == 0 else min(killed, total - 1), "total": total}
+
+
+def weak_rows(summary: str) -> list[str]:
+    """The runner's closing lines after its tally: each kind of weak rule, with their names."""
+    return [line for line in summary.splitlines() if line.strip()]
 
 
 #: What a measure run says when the tree's own suite fails, and how a check knows it.

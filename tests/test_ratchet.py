@@ -315,6 +315,34 @@ def test_a_quick_measure_with_no_recorded_figures_runs_no_mutation(monkeypatch):
     assert ran == []
 
 
+RUN_WITH_A_SURVIVOR = """KILLED   a guarded rule: 2
+SURVIVED a weak rule: 0
+BY LUCK  a lucky rule: 1
+
+1/3 rules turned off the test that names them
+SURVIVED, so nothing protects them: a weak rule
+KILLED BY ANOTHER TEST, so the evidence is not about them: a lucky rule
+"""
+
+
+def test_a_mutation_run_that_is_not_clean_names_its_weak_rules_in_the_log(monkeypatch, capsys):
+    done = ratchet.subprocess.CompletedProcess([], 1, RUN_WITH_A_SURVIVOR, "")
+    monkeypatch.setattr(ratchet, "_run", lambda *args, **kwargs: done)
+    assert ratchet.mutation_figures(False, None, None) == {"killed": 1, "total": 3}
+    said = capsys.readouterr().err
+    assert "SURVIVED, so nothing protects them: a weak rule" in said
+    assert "KILLED BY ANOTHER TEST, so the evidence is not about them: a lucky rule" in said
+    assert "a guarded rule" not in said
+
+
+def test_a_clean_mutation_run_adds_nothing_to_the_log(monkeypatch, capsys):
+    clean = "KILLED   a guarded rule: 2\n\n1/1 rules turned off the test that names them\n"
+    done = ratchet.subprocess.CompletedProcess([], 0, clean, "")
+    monkeypatch.setattr(ratchet, "_run", lambda *args, **kwargs: done)
+    assert ratchet.mutation_figures(False, None, None) == {"killed": 1, "total": 1}
+    assert capsys.readouterr().err == ""
+
+
 def test_a_mutation_run_is_left_out_only_when_the_check_was_asked_to_skip_it():
     worse = measured(mutation={"killed": 1, "total": 20})
     assert ratchet.compare(measured(mutation=None), worse, set(), skip_mutation=True) == []
