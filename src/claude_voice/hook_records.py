@@ -15,14 +15,86 @@ import contextlib
 import json
 import socket
 import sys
+import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from claude_voice import denials, lineage
+from claude_voice import boxes, denials, lineage, redact
 
 #: The longest record line taken; a real one is a few hundred bytes.
 MAX_LINE = 4096
 FIELDS = ("session_id", "tool_use_id", "tool", "hash")
+#: How long after its last change a transcript is still read for refusals.
+RECENT_SECONDS = 600
+TOO_HIDDEN = "too much is hidden to read out; it stays with the manager"
+
+
+def alive(proc: denials.Proc) -> bool:
+    """Whether the claude process that started at `proc.started` still runs."""
+    return lineage.start_ticks(proc.pid) == proc.started
+
+
+class Refusals:
+    """Refused calls, from the transcripts, that match a hook's record: the owner's queue."""
+
+    def __init__(
+        self,
+        projects_dir: Path,
+        state_file: Path,
+        hash_of: Callable[[str, dict[str, Any]], str],
+        launched: Callable[[], dict[str, tuple[str, denials.Proc]]],
+        clock: Callable[[], float] = time.time,
+    ) -> None:
+        self.projects_dir, self.launched, self.clock = projects_dir, launched, clock
+        self.matcher = denials.Matcher(denials.Binder(alive), hash_of)
+        self.reader = denials.Reader(state_file)
+        self.queue = denials.Queue()
+
+    def _recent(self) -> list[Path]:
+        """Transcripts, a subagent's too, changed lately."""
+        since = self.clock() - RECENT_SECONDS
+        found = [*self.projects_dir.glob("*/*.jsonl"), *self.projects_dir.glob("*/*/subagents/*.jsonl")]
+        return [p for p in found if _changed(p) >= since]
+
+    def scan(self) -> list[denials.Row]:
+        """New rows since the last scan."""
+        roles = self.launched()
+        for session, (_name, proc) in roles.items():
+            self.matcher.binder.pin(session, proc)
+        rows = []
+        for path in self._recent():
+            for refusal in self.reader.read(path):
+                if self.matcher.row(refusal) and (row := self._row(refusal, roles.get(refusal.session, ("", None))[0])):
+                    rows.append(row)
+        return rows
+
+    def _row(self, refusal: denials.Refusal, role: str) -> denials.Row | None:
+        masked = redact.mask(denials.what(refusal.tool, refusal.input))
+        call = self.matcher.hash_of(refusal.tool, refusal.input)
+        return self.queue.add(
+            refusal.session,
+            role,
+            refusal.tool,
+            call,
+            boxes.shown(masked),
+            denials.too_hidden(masked, redact.HIDDEN),
+        )
+
+
+def said(row: denials.Row) -> str:
+    """A row as news for the voice; what the call would do is quoted as data."""
+    who = f"{row.role} ({row.session[:8]})" if row.role else f"session {row.session[:8]}"
+    # RULE: a row too masked to read is not read out
+    call = TOO_HIDDEN if row.too_hidden else f'"{row.shown}"'
+    return f"{row.id}: {who} was refused {row.tool}: {call}. Queued for the owner; nothing waits on it."
+
+
+def _changed(path: Path) -> float:
+    try:
+        return path.stat().st_mtime
+    except OSError:
+        return 0.0
 
 
 async def serve(matcher: denials.Matcher, path: Path | None) -> asyncio.AbstractServer | None:
