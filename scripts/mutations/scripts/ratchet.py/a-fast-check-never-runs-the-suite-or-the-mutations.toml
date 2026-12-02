@@ -1,0 +1,5 @@
+[[rule]]
+name = "a fast check never runs the suite or the mutations"
+file = "scripts/ratchet.py"
+find = '^\s*return said\(fast\(args\.base\)\)$'
+replace = '        pass'
