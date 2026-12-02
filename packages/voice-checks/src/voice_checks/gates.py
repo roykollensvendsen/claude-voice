@@ -158,11 +158,15 @@ def judge(root: pathlib.Path, base: str, head: str = "HEAD") -> list[str]:
     changed = list(zip(fields[::2], fields[1::2], strict=True))  # -z: status, path, each as git has it
     now = {path: _at(root, head, path) for status, path in changed if status != "D"}
     was = {path: _at(root, since, path) for status, path in changed if status != "A"}
-    judges = paths_from(
-        [LIST.read_text(encoding="utf-8"), _at(root, since, IN_TREE), _at(root, head, IN_TREE)],
-        # RULE: a path the base added is still a gate when the head drops it
-        [_at(root, since, "pyproject.toml"), _at(root, head, "pyproject.toml")],
-    )
+    try:
+        judges = paths_from(
+            [LIST.read_text(encoding="utf-8"), _at(root, since, IN_TREE), _at(root, head, IN_TREE)],
+            # RULE: a path the base added is still a gate when the head drops it
+            [_at(root, since, "pyproject.toml"), _at(root, head, "pyproject.toml")],
+        )
+    except tomllib.TOMLDecodeError as failed:
+        # RULE: a gate list or pyproject that is not valid TOML fails closed
+        raise GateError(f"a gate list or pyproject.toml is not valid TOML ({failed})") from failed
     # RULE: a change that touches a gate file names it
     found = [f"changes {path}, a gate file" for _, path in changed if gate(path, judges)]
     toml = [p for _, p in changed if p.endswith(".toml")]

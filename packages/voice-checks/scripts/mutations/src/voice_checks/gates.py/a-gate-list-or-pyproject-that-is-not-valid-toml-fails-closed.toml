@@ -1,0 +1,5 @@
+[[rule]]
+name = "a gate list or pyproject that is not valid TOML fails closed"
+file = "src/voice_checks/gates.py"
+find = 'raise GateError\(f"a gate list or pyproject\.toml is not valid TOML \(\{failed\}\)"\) from failed'
+replace = 'raise failed'

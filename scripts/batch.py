@@ -21,8 +21,11 @@ A member that changes a gate file, one of the files that judge pull requests, is
 whatever its stamps say: both reviewers stamp it and the owner says yes. Build judges each
 member's own change with the gate check from this script's checkout, never with the copy in
 the batch tree. Build and the merge list stop unless that checkout is main, up to date and
-with no local changes. It keeps each member's tier on this machine, outside every
+with no local changes. Build keeps each member's tier on this machine, outside every
 branch. The merge list reads the tiers there, and a member they do not call low is risky.
+Any session on this machine can write that file, as it can the stamp files. So a session
+could turn a member low between build and the merge list: the file guards against slips,
+not against a session that means harm.
 
 The steps, each run by the batch owner except where it says otherwise:
 
