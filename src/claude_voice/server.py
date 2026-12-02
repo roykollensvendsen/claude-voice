@@ -2662,7 +2662,7 @@ def build_server(
         Always includes replies not yet read out, even on the first call, with their age.
         Once you have read them out, pass this answer's cursor next time, or their reply_id in `ack`.
         That is the one thing this tool changes: it marks those replies heard.
-        Kind needs_answer is a question waiting for the owner: list_pending_approvals reads it.
+        Kind needs_answer is a question or a tool call waiting for the owner: list_pending_approvals reads it.
         Kind idle_builders says every builder of a programme is idle while work waits; read it out.
         Kind stalled_prompt says a session has long waited on a question while the owner was away.
         Kind temp_disk says the shared temporary disk is filling, and which folders hold most; read it out.
@@ -2787,13 +2787,16 @@ def build_server(
 
     @tool(annotations=READ_ONLY)
     def list_pending_approvals(session_id: str | None = None) -> dict[str, Any]:
-        """What sessions wait on: tool calls to allow, and questions to answer.
+        """What sessions wait on: calls to allow, questions to answer, boxes to read.
         Read each one to the user; a question comes with its session's name and numbered options,
-        for answer_question. session_id narrows both lists to one session."""
-        questions = answers.waiting(prompt_book, events.read_live(live_dir), session_id)
-        if manager.approvals is None:
-            return {"approvals": [], "questions": questions}
-        return {"approvals": manager.approvals.pending(session_id), "questions": questions}
+        for answer_question. A box in 'boxes' is a terminal session's tool call: read out its
+        session_name, tool and input, then say it is answered on the screen or the phone page.
+        Never approve or deny a box. session_id narrows every list to one session."""
+        live = events.read_live(live_dir)
+        questions = answers.waiting(prompt_book, live, session_id)
+        boxes = answers.boxes_waiting(prompt_book, live, session_id)
+        own = [] if manager.approvals is None else manager.approvals.pending(session_id)
+        return {"approvals": own, "questions": questions, "boxes": boxes}
 
     @tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True))
     async def answer_question(
@@ -2808,14 +2811,17 @@ def build_server(
     @tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True))
     def approve(approval_id: str) -> dict[str, Any]:
         """Allow one pending tool call. Only after the user has clearly said yes to it."""
-        return _answer(lambda b: b.approve(approval_id))
+        return _answer(approval_id, lambda b: b.approve(approval_id))
 
     @tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False))
     def deny(approval_id: str, reason: str | None = None) -> dict[str, Any]:
         """Refuse one pending tool call; the reason is passed on to Claude."""
-        return _answer(lambda b: b.deny(approval_id, reason))
+        return _answer(approval_id, lambda b: b.deny(approval_id, reason))
 
-    def _answer(fn) -> dict[str, Any]:
+    def _answer(approval_id: str, fn) -> dict[str, Any]:
+        # RULE: the voice never answers a box a terminal sessions hook holds
+        if approval_id in prompt_book.items:
+            raise ToolError(answers.READ_ONLY)
         if manager.approvals is None:
             raise ToolError("Approvals are not enabled on this bridge")
         try:

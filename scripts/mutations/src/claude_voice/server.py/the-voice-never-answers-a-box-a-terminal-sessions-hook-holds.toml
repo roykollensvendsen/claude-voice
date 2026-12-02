@@ -1,0 +1,5 @@
+[[rule]]
+name = "the voice never answers a box a terminal sessions hook holds"
+file = "src/claude_voice/server.py"
+find = '^\s*if approval_id in prompt_book\.items:$'
+replace = '        if False:'

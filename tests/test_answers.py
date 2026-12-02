@@ -311,3 +311,89 @@ def test_a_wait_goes_on_and_is_counted_off_when_its_news_fails():
     with book.waiting(prompt):
         inside = prompt["hook"]["waiting"]
     assert inside == 1 and prompt["hook"]["waiting"] == 0
+
+
+# -- a terminal session's approval box: read out by voice, answered on the screen or the page ---
+
+
+def approval(command="pytest -q tests/test_x.py", session="c-1"):
+    return {"session_id": session, "kind": "approval", "tool": "Bash", "input": {"command": command}, "cwd": "/w"}
+
+
+async def answered_on_the_page(h, pid, wait):
+    await h.post(f"/api/v1/prompts/{pid}", json={"decision": "deny"}, headers=BEARER)
+    return (await wait).json()
+
+
+async def test_an_approval_box_a_hook_waits_on_is_listed_for_the_voice(server):
+    async with http(server) as h, Client(server) as c:
+        unwaited = (await h.post("/api/v1/prompts", json=approval("ls"), headers=BEARER)).json()["id"]
+        pid, wait = await opened_and_waiting(h, approval())
+        listed = await call(c, "list_pending_approvals")
+        await answered_on_the_page(h, pid, wait)
+        after = await call(c, "list_pending_approvals")
+    (box,) = listed["boxes"]
+    assert box["id"] == pid != unwaited and box["session_name"] == "painter"
+    assert box["tool"] == "Bash" and box["input"] == "pytest -q tests/test_x.py"
+    assert listed["approvals"] == [] and listed["questions"] == []
+    assert after["boxes"] == []
+
+
+@pytest.mark.parametrize("tool", ["approve", "deny"])
+async def test_the_voice_never_answers_a_box_a_terminal_sessions_hook_holds(server, tool):
+    async with http(server) as h, Client(server) as c:
+        pid, wait = await opened_and_waiting(h, approval())
+        tried = await c.call_tool(tool, {"approval_id": pid})
+        still = await call(c, "list_pending_approvals")
+        answered = await answered_on_the_page(h, pid, wait)
+    assert tried.is_error and tried.content[0].text.endswith(answers.READ_ONLY)
+    assert [b["id"] for b in still["boxes"]] == [pid]  # the voice's try left it waiting
+    assert answered == {"decision": "deny"}  # the page's answer is the one that reached it
+
+
+#: Commands carrying a made-up secret, each with the secret's text.
+SECRETS = [
+    ("aws s3 ls --key AKIAIOSFODNN7EXAMPLE", "AKIAIOSFODNN7EXAMPLE"),
+    ("git clone https://someone:pa55word@git.example.test/r.git", "pa55word"),
+    ("mysql -pHunter2 -h db", "Hunter2"),
+    ("""curl -d '{"token":"tok3n-value"}' https://x.test""", "tok3n-value"),
+    ("curl -u admin:Pa55word! https://x.test", "Pa55word"),
+    ("aws configure set secret wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", "bPxRfiCYEXAMPLEKEY"),
+    ("psql postgres://app:hunter2@db/main", "hunter2"),
+    ("unlock --passphrase 'correct horse battery staple'", "battery"),
+    ("curl -H 'Authorization: Bearer abc123def456' https://x.test", "abc123def456"),
+    ("gh auth login --with-token ghp_aaaaBBBBccccDDDDeeeeFFFFgggg1234", "ghp_aaaa"),
+    ("API_KEY=abc123 make", "abc123"),
+    ("deploy --password hunter2 --host x", "hunter2"),
+    ("vault login s3cr3tpass", "s3cr3tpass"),
+    ("echo hunter2", "hunter2"),
+    ("not 'closed", "closed"),
+]
+
+
+@pytest.mark.parametrize(("command", "secret"), SECRETS)
+def test_a_box_read_to_the_voice_carries_only_words_known_to_be_plain(command, secret):
+    line = answers.spoken("Bash", command)
+    assert secret not in line and "more words" in line
+
+
+def test_a_plain_command_is_read_out_whole_and_a_long_one_is_cut():
+    path = "/home/someone/projects/a-long-folder-name-for-work/src/module_name.py"
+    assert answers.spoken("Bash", f"uv run pytest -q {path}") == f"uv run pytest -q {path}"
+    assert answers.spoken("Bash", "git status --short") == "git status --short"
+    long = answers.spoken("Bash", "cat " + " ".join(f"./f{i}.py" for i in range(40)))
+    assert len(long) <= answers.SPOKEN_INPUT + 1 and long.endswith("…")
+
+
+def test_a_file_tool_is_read_out_by_its_path_and_any_other_tool_by_its_name():
+    assert answers.spoken("Read", "./notes/plan.md") == "Read ./notes/plan.md"
+    assert answers.spoken("Edit", "./src/app.py") == "Edit ./src/app.py"
+    assert answers.spoken("Edit", "./src/app.py", cut=True) == "Edit"
+    assert answers.spoken("WebFetch", '{"url": "https://u:p@x.test"}') == "WebFetch"
+
+
+def test_an_approval_box_is_news_once_a_hook_waits_on_it():
+    prompt = {"id": "p1", "session": "c-1", "kind": "approval", "tool": "Bash", "input": "rm -rf build"}
+    who, kind, text = answers.news(prompt, [{"sessionId": "c-1", "name": "painter"}])
+    assert (who, kind) == ("painter", "needs_answer")
+    assert text == "painter asks to run Bash" and "rm" not in text
