@@ -195,25 +195,32 @@ def _built_name_may_recurse(raw: list[str]) -> bool:
     What such a word names can't be known here. As a command's name, any flag that may recurse
     counts; anywhere else, a later flag rm itself would read as recursive. The second catches a
     name behind a wrapper or keyword this hook does not know."""
+    return any(_built_command_may_recurse(words) for words in _commands(raw))
+
+
+def _commands(raw: list[str]) -> list[list[str]]:
+    """The words of each command in a line, split where a `;` stands."""
     commands: list[list[str]] = [[]]
     for word in raw:
         if word == ";":
             commands.append([])
         else:
             commands[-1].append(word)
-    for words in commands:
-        at = _name_at(words)
-        name = words[at] if at is not None else "["  # no name: nothing the shell builds
-        # RULE: a remove whose command name the shell builds asks
-        if name not in TESTS and BUILT.search(name) and _flags_may_recurse(words[(at or 0) + 1 :]):
-            return True
-        built = [i for i, word in enumerate(words) if word not in TESTS and BUILT.search(word)]
-        # RULE: a built word followed by a flag rm reads as recursive asks
-        if any(_rm_would_recurse(later) for i in built for later in words[i + 1 :]):
-            return True
-        if _wrapped_built_may_recurse(words, at, built):
-            return True
-    return False
+    return commands
+
+
+def _built_command_may_recurse(words: list[str]) -> bool:
+    """Whether one command's built name, or a built word in it, may run rm with a tree to remove."""
+    at = _name_at(words)
+    name = words[at] if at is not None else "["  # no name: nothing the shell builds
+    # RULE: a remove whose command name the shell builds asks
+    if name not in TESTS and BUILT.search(name) and _flags_may_recurse(words[(at or 0) + 1 :]):
+        return True
+    built = [i for i, word in enumerate(words) if word not in TESTS and BUILT.search(word)]
+    # RULE: a built word followed by a flag rm reads as recursive asks
+    if any(_rm_would_recurse(later) for i in built for later in words[i + 1 :]):
+        return True
+    return _wrapped_built_may_recurse(words, at, built)
 
 
 def _wrapped_built_may_recurse(words: list[str], at: int | None, built: list[int]) -> bool:
