@@ -1,0 +1,5 @@
+[[rule]]
+name = "only a process running a copy of Claude Code counts as claude"
+file = "src/claude_voice/hook_records.py"
+find = '^\s*return ran is not None and \(ran in files or ran\.parent in folders\)$'
+replace = '        return ran is not None'

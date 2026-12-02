@@ -12,6 +12,7 @@ import os
 import socket
 import subprocess
 import sys
+from pathlib import Path
 
 import psutil
 import pytest
@@ -69,22 +70,33 @@ def chain(depth):
     return top, pids
 
 
-def test_the_nearest_named_process_above_is_found_with_its_start():
+def test_the_nearest_wanted_process_above_is_found_with_its_start():
     top, (only,) = chain(1)
     try:
-        assert lineage.nearest(only, "cvtestnamed") == (only, lineage.start_ticks(only), False)
-        assert lineage.nearest(only, "nosuchname") is None
+        assert lineage.nearest(only, {only}.__contains__) == (only, lineage.start_ticks(only), False)
+        assert lineage.nearest(only, lambda pid: False) is None
     finally:
         top.kill()
         top.wait()
 
 
-def test_a_named_process_under_another_of_its_name_is_nested():
+def test_a_wanted_process_under_another_wanted_one_is_nested():
     top, (outer, inner) = chain(2)
     try:
-        assert lineage.nearest(inner, "cvtestnamed") == (inner, lineage.start_ticks(inner), True)
+        assert lineage.nearest(inner, {outer, inner}.__contains__) == (inner, lineage.start_ticks(inner), True)
+        assert lineage.nearest(inner, {inner}.__contains__) == (inner, lineage.start_ticks(inner), False)
     finally:
         psutil.Process(inner).kill()
+        top.kill()
+        top.wait()
+
+
+def test_a_process_is_named_by_its_program_file_not_its_short_name():
+    top, (only,) = chain(1)  # it calls itself cvtestnamed
+    try:
+        assert lineage.program(only) == Path(sys.executable).resolve()
+        assert lineage.program(2**22 + 7) is None
+    finally:
         top.kill()
         top.wait()
 

@@ -950,7 +950,7 @@ def build_server(
         records = None
         if refusals:
             try:
-                records = await hook_records.serve(refusals.matcher, record_socket)
+                records = await hook_records.serve(refusals, record_socket)
             except OSError:
                 log.exception("the record socket could not open; refused calls are not queued")
         starting = None
@@ -3147,8 +3147,12 @@ def _box_log(proof: bool) -> dict[str, Any]:
 def _refusals(
     projects_dir: Path, state: Path | None, launched: Callable[[], dict[str, tuple[str, denials.Proc]]]
 ) -> hook_records.Refusals | None:
-    """The owner's queue of refused calls, or None where the bridge was given no place for it."""
-    return hook_records.Refusals(projects_dir, state, phone_hook.call_hash, launched) if state else None
+    """The owner's queue of refused calls, or None where the bridge was given no place for it.
+    The copies of Claude Code a session may run are found once, as the bridge starts."""
+    if state is None:
+        return None
+    is_claude = hook_records.claude_check(procs.claude_copies())
+    return hook_records.Refusals(projects_dir, state, phone_hook.call_hash, launched, is_claude)
 
 
 def _refusal_queue(proof: bool) -> dict[str, Any]:
