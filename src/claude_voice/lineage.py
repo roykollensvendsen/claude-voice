@@ -10,9 +10,10 @@ It is not a wall between users: one user can still look inside its own processes
 from __future__ import annotations
 
 import contextlib
+import os
 import socket
 import struct
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -65,12 +66,14 @@ def descends(pid: int, ancestor: int, started: str | None) -> bool:
     return False
 
 
-def _name(pid: int) -> str:
-    """A process's short name as the kernel keeps it, or nothing when it is gone."""
+def program(pid: int) -> Path | None:
+    """The program file a process runs, as the kernel names it, or None when it is gone. Its
+    short name can be set to anything; this cannot. A file replaced since it started still
+    names where it was."""
     try:
-        return Path(f"/proc/{pid}/comm").read_text(encoding="ascii", errors="replace").strip()
+        return Path(os.readlink(f"/proc/{pid}/exe").removesuffix(" (deleted)"))
     except OSError:
-        return ""
+        return None
 
 
 def _above(pid: int) -> Iterator[tuple[int, str]]:
@@ -83,12 +86,12 @@ def _above(pid: int) -> Iterator[tuple[int, str]]:
         pid = int(fields[1])  # the parent
 
 
-def nearest(pid: int, name: str) -> tuple[int, str, bool] | None:
-    """The nearest process named `name` at or above `pid`: its pid, its start ticks, and
-    whether another process of that name runs above it. None when there is none."""
+def nearest(pid: int, wanted: Callable[[int], bool]) -> tuple[int, str, bool] | None:
+    """The nearest process at or above `pid` that is `wanted`: its pid, its start ticks, and
+    whether another wanted process runs above it. None when there is none."""
     found: tuple[int, str] | None = None
     for each, ticks in _above(pid):
-        if _name(each) == name:
+        if wanted(each):
             if found:
                 return (*found, True)
             found = (each, ticks)

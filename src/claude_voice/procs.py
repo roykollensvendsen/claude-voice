@@ -36,6 +36,11 @@ def claude() -> str | None:
     return find("claude") or _bundled_claude()
 
 
+def claude_copies() -> list[str]:
+    """Every copy of Claude Code a session may run: the owner's own and the bundled one."""
+    return list(filter(None, (find("claude"), _bundled_claude())))
+
+
 def _bundled_claude() -> str | None:
     """The copy of Claude Code that comes with the SDK, when it is there."""
     import claude_agent_sdk

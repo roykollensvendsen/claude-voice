@@ -2,7 +2,8 @@
 
 Before Claude Code decides a call, the phone hook sends one line: the session, the call's id,
 the tool and the hash of what the call would do. The bridge reads from the kernel which process
-sent it, finds the nearest claude process above that one, and keeps the record only when that
+sent it, finds the nearest process above that one running Claude Code's own program file (a
+name can be set to anything), and keeps the record only when that
 process speaks for the session (see denials.Binder). A record is all it takes: never a command,
 and the door never answers allow or deny. A line that is too long, or not one JSON object with
 those four strings, is dropped.
@@ -35,6 +36,25 @@ def alive(proc: denials.Proc) -> bool:
     return lineage.start_ticks(proc.pid) == proc.started
 
 
+def claude_check(copies: list[str]) -> Callable[[int], bool]:
+    """Whether a process runs Claude Code, judged by its program file, never by its name: one
+    of `copies`, or another version beside one in the installer's versions folder, since a
+    session started before an update still runs the version it started with."""
+    files, folders = set(), set()
+    for copy in copies:
+        real = Path(copy).resolve()
+        files.add(real)
+        if real.parent.name == "versions":
+            folders.add(real.parent)
+
+    def is_claude(pid: int) -> bool:
+        ran = lineage.program(pid)
+        # RULE: only a process running a copy of Claude Code counts as claude
+        return ran is not None and (ran in files or ran.parent in folders)
+
+    return is_claude
+
+
 class Refusals:
     """Refused calls, from the transcripts, that match a hook's record: the owner's queue."""
 
@@ -44,9 +64,11 @@ class Refusals:
         state_file: Path,
         hash_of: Callable[[str, dict[str, Any]], str],
         launched: Callable[[], dict[str, tuple[str, denials.Proc]]],
+        is_claude: Callable[[int], bool],
         clock: Callable[[], float] = time.time,
     ) -> None:
         self.projects_dir, self.launched, self.clock = projects_dir, launched, clock
+        self.is_claude = is_claude
         self.matcher = denials.Matcher(denials.Binder(alive), hash_of)
         self.reader = denials.Reader(state_file)
         self.queue = denials.Queue()
@@ -61,7 +83,7 @@ class Refusals:
         """New rows since the last scan."""
         roles = self.launched()
         for session, (_name, proc) in roles.items():
-            self.matcher.binder.pin(session, proc)
+            self.matcher.pin(session, proc)
         rows = []
         for path in self._recent():
             for refusal in self.reader.read(path):
@@ -97,13 +119,13 @@ def _changed(path: Path) -> float:
         return 0.0
 
 
-async def serve(matcher: denials.Matcher, path: Path | None) -> asyncio.AbstractServer | None:
+async def serve(refusals: Refusals, path: Path | None) -> asyncio.AbstractServer | None:
     """Listen for records at `path`, in a folder only the owner can open. Where the system
     cannot name a socket's sender (Windows), or there is no place for it, nothing listens."""
     if path is None or sys.platform == "win32" or not hasattr(socket, "SO_PEERCRED"):
         return None
     _clear(path)
-    server = await asyncio.start_unix_server(lambda r, w: _take(matcher, r, w), path=str(path), limit=MAX_LINE)
+    server = await asyncio.start_unix_server(lambda r, w: _take(refusals, r, w), path=str(path), limit=MAX_LINE)
     path.chmod(0o600)  # noqa: ASYNC240 - one quick call as the bridge starts
     return server
 
@@ -117,25 +139,25 @@ def _clear(path: Path) -> None:
     path.unlink(missing_ok=True)
 
 
-async def _take(matcher: denials.Matcher, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+async def _take(refusals: Refusals, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
     """One record line; the same short answer whether it was kept or not."""
     with contextlib.suppress(Exception):
         raw = await asyncio.wait_for(reader.readline(), 2)
-        keep(matcher, raw, lineage.peer_pid(writer.get_extra_info("socket")))
+        keep(refusals, raw, lineage.peer_pid(writer.get_extra_info("socket")))
         writer.write(b"ok\n")
         await writer.drain()
     writer.close()
 
 
-def keep(matcher: denials.Matcher, raw: bytes, sender: int | None) -> bool:
+def keep(refusals: Refusals, raw: bytes, sender: int | None) -> bool:
     """Keep one record line from process `sender`, as the kernel named it; whether it was kept."""
     record = parse(raw)
     if record is None or sender is None:
         return False
-    found = lineage.nearest(sender, "claude")
+    found = lineage.nearest(sender, refusals.is_claude)
     # RULE: a socket peer with no claude ancestor is dropped
     proc = denials.Proc(found[0], found[1]) if found else None
-    return matcher.record(record, proc, nested=bool(found and found[2]))
+    return refusals.matcher.record(record, proc, nested=bool(found and found[2]))
 
 
 def parse(raw: bytes) -> denials.Record | None:

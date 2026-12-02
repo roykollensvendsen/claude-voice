@@ -12,8 +12,10 @@ import asyncio
 import json
 import os
 import socket
+import subprocess
 import sys
 import time
+from pathlib import Path
 
 import pytest
 from fakes import FakeClaude
@@ -30,8 +32,10 @@ SESSION = "11111111-2222-3333-4444-555555555555"
 CLAUDE = denials.Proc(4242, "777")
 
 
-def matcher():
-    return denials.Matcher(denials.Binder(lambda proc: True), phone_hook.call_hash)
+def held(is_claude=lambda pid: False):
+    """The bridge's side, with no transcripts to read: only records come in."""
+    nowhere = Path("/nonexistent-cv-test")
+    return hook_records.Refusals(nowhere, nowhere / "state.json", phone_hook.call_hash, dict, is_claude)
 
 
 def line(**changes):
@@ -44,8 +48,8 @@ def under_claude(monkeypatch):
     """Every sender runs under claude process CLAUDE, with no claude above it."""
     seen = []
 
-    def nearest(pid, name):
-        seen.append((pid, name))
+    def nearest(pid, wanted):
+        seen.append(pid)
         return (CLAUDE.pid, CLAUDE.started, False)
 
     monkeypatch.setattr(hook_records.lineage, "nearest", nearest)
@@ -72,25 +76,62 @@ def test_a_record_line_that_is_too_long_or_not_four_strings_is_dropped():
 
 
 def test_a_record_is_kept_for_the_claude_process_above_its_sender(under_claude):
-    m = matcher()
+    m = held()
     assert hook_records.keep(m, line(), 9999)
-    assert under_claude == [(9999, "claude")]
-    assert m.binder.bound[SESSION] == CLAUDE
+    assert under_claude == [9999]
+    assert m.matcher.binder.bound[SESSION] == CLAUDE
     assert not hook_records.keep(m, line(), None)  # the kernel did not name the sender
 
 
 def test_a_socket_peer_with_no_claude_ancestor_is_dropped(monkeypatch):
-    monkeypatch.setattr(hook_records.lineage, "nearest", lambda pid, name: None)
-    m = matcher()
+    monkeypatch.setattr(hook_records.lineage, "nearest", lambda pid, wanted: None)
+    m = held()
     assert not hook_records.keep(m, line(), os.getpid())
-    assert SESSION not in m.binder.bound
+    assert SESSION not in m.matcher.binder.bound
 
 
 def test_a_claude_under_another_claude_is_not_bound(monkeypatch):
-    monkeypatch.setattr(hook_records.lineage, "nearest", lambda pid, name: (CLAUDE.pid, CLAUDE.started, True))
-    m = matcher()
+    monkeypatch.setattr(hook_records.lineage, "nearest", lambda pid, wanted: (CLAUDE.pid, CLAUDE.started, True))
+    m = held()
     assert not hook_records.keep(m, line(), os.getpid())
-    assert SESSION not in m.binder.bound
+    assert SESSION not in m.matcher.binder.bound
+
+
+NAMED_CLAUDE = """
+import sys, time
+open("/proc/self/comm", "w").write("claude")
+print(flush=True)
+time.sleep(30)
+"""
+
+
+def test_only_a_process_running_a_copy_of_claude_code_counts_as_claude(tmp_path):
+    """A process may call itself claude; its program file says what it runs."""
+    fake = subprocess.Popen([sys.executable, "-c", NAMED_CLAUDE], stdout=subprocess.PIPE)
+    try:
+        fake.stdout.readline()
+        assert Path(f"/proc/{fake.pid}/comm").read_text(encoding="ascii").strip() == "claude"
+        real = Path(sys.executable).resolve()
+        assert not hook_records.claude_check([str(tmp_path / "claude")])(fake.pid)
+        assert hook_records.claude_check([str(real)])(fake.pid)  # when its program is the copy named
+        versions = tmp_path / "versions"
+        versions.mkdir()
+        (versions / "2.0.1").write_bytes(b"")
+        assert not hook_records.claude_check([str(versions / "2.0.1")])(fake.pid)
+        assert not hook_records.claude_check([])(fake.pid)
+    finally:
+        fake.kill()
+        fake.wait()
+
+
+def test_a_session_still_on_an_older_version_counts_as_claude(tmp_path, monkeypatch):
+    versions = tmp_path / "versions"
+    versions.mkdir()
+    (versions / "2.0.2").write_bytes(b"")
+    monkeypatch.setattr(hook_records.lineage, "program", lambda pid: versions / "2.0.1")  # updated since it started
+    assert hook_records.claude_check([str(versions / "2.0.2")])(1234)
+    monkeypatch.setattr(hook_records.lineage, "program", lambda pid: tmp_path / "elsewhere" / "2.0.1")
+    assert not hook_records.claude_check([str(versions / "2.0.2")])(1234)
 
 
 def hook_input(**changes):
@@ -106,14 +147,14 @@ def hook_input(**changes):
 
 async def test_the_hooks_record_reaches_the_bridge_named_by_the_kernel(tmp_path, under_claude):
     path = tmp_path / "run" / "hook.sock"
-    m = matcher()
+    m = held()
     server = await hook_records.serve(m, path)
     try:
         assert path.stat().st_mode & 0o777 == 0o600
         await asyncio.to_thread(phone_hook.send_record, hook_input(), path)
-        assert under_claude == [(os.getpid(), "claude")]  # the sender's pid, from the socket
+        assert under_claude == [os.getpid()]  # the sender's pid, from the socket
         want = denials.Record(SESSION, "t1", "Bash", phone_hook.call_hash("Bash", {"command": "touch made.txt"}))
-        assert m.records == {(SESSION, "t1"): want}
+        assert m.matcher.records == {(SESSION, "t1"): want}
     finally:
         server.close()
         await server.wait_closed()
@@ -122,7 +163,7 @@ async def test_the_hooks_record_reaches_the_bridge_named_by_the_kernel(tmp_path,
 async def test_the_record_socket_is_bound_inside_a_folder_only_the_owner_can_open(tmp_path):
     path = tmp_path / "run" / "hook.sock"
     path.parent.mkdir(mode=0o755)  # a folder others could look into, as a first start might find it
-    server = await hook_records.serve(matcher(), path)
+    server = await hook_records.serve(held(), path)
     try:
         assert path.parent.stat().st_mode & 0o777 == 0o700
     finally:
@@ -132,7 +173,7 @@ async def test_the_record_socket_is_bound_inside_a_folder_only_the_owner_can_ope
 
 async def test_without_peer_credentials_nothing_listens(monkeypatch, tmp_path):
     monkeypatch.delattr(socket, "SO_PEERCRED")
-    assert await hook_records.serve(matcher(), tmp_path / "hook.sock") is None
+    assert await hook_records.serve(held(), tmp_path / "hook.sock") is None
     assert not (tmp_path / "hook.sock").exists()
 
 
@@ -192,11 +233,13 @@ def me():
 
 def refusals(tmp_path, launched=dict):
     (tmp_path / "projects" / "-home-x").mkdir(parents=True)
-    return hook_records.Refusals(tmp_path / "projects", tmp_path / "state.json", phone_hook.call_hash, launched)
+    return hook_records.Refusals(
+        tmp_path / "projects", tmp_path / "state.json", phone_hook.call_hash, launched, lambda pid: False
+    )
 
 
 def recorded(found, me, tool_use_id, command, monkeypatch):
-    monkeypatch.setattr(hook_records.lineage, "nearest", lambda pid, name: (me.pid, me.started, False))
+    monkeypatch.setattr(hook_records.lineage, "nearest", lambda pid, wanted: (me.pid, me.started, False))
     body = {"session_id": SESSION, "tool_use_id": tool_use_id, "tool_name": "Bash", "tool_input": {"command": command}}
     sent = {
         "session_id": SESSION,
@@ -204,7 +247,7 @@ def recorded(found, me, tool_use_id, command, monkeypatch):
         "tool": "Bash",
         "hash": phone_hook.call_hash("Bash", body["tool_input"]),
     }
-    assert hook_records.keep(found.matcher, json.dumps(sent).encode(), os.getpid())
+    assert hook_records.keep(found, json.dumps(sent).encode(), os.getpid())
 
 
 def test_a_refused_call_with_its_record_is_queued_once(tmp_path, me, monkeypatch):
