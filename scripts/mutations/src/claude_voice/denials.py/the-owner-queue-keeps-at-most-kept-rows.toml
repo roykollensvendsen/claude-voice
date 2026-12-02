@@ -1,0 +1,5 @@
+[[rule]]
+name = "the owner queue keeps at most KEPT rows"
+file = "src/claude_voice/denials.py"
+find = '^\s*while len\(self\.rows\) > KEPT:$'
+replace = '        while False:'
