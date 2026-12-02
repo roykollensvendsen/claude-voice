@@ -400,12 +400,28 @@ def test_a_days_calls_for_one_tool_are_read_from_the_lines(tmp_path, store, cloc
     assert log.day_calls("2026-11-17", "whats_new", OFFERED)["counted_only"] is True
 
 
-@pytest.mark.parametrize("day", ["17.11.2026", "2026-02-30", "../x", "2026-11-17T00:00"])
-def test_a_day_that_is_not_a_real_date_as_yyyy_mm_dd_is_refused(tmp_path, store, clock, day):
+WRITTEN_WRONG = "give it as YYYY-MM-DD"
+
+
+# "20261117" and "2026-W47-2" are dates Python's own parser accepts, so only the
+# YYYY-MM-DD check refuses them. "2026-02-30" has the right shape and is refused
+# by the parser, whose wording differs between Python versions.
+@pytest.mark.parametrize(
+    ("day", "reason"),
+    [
+        ("17.11.2026", WRITTEN_WRONG),
+        ("2026-02-30", None),
+        ("../x", WRITTEN_WRONG),
+        ("2026-11-17T00:00", WRITTEN_WRONG),
+        ("20261117", WRITTEN_WRONG),
+        ("2026-W47-2", WRITTEN_WRONG),
+    ],
+)
+def test_a_day_that_is_not_a_real_date_as_yyyy_mm_dd_is_refused(tmp_path, store, clock, day, reason):
     log = opened(tmp_path, store, clock)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=reason):
         log.day_calls(day, "garage_status", OFFERED)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=reason):
         log.totals_between(day, "2026-11-17", OFFERED)
 
 
