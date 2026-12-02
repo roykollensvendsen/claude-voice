@@ -231,26 +231,29 @@ class Matcher:
     def __init__(self, binder: Binder, hash_of: Callable[[str, dict[str, Any]], str]) -> None:
         self.binder = binder
         self.hash_of = hash_of  # the hook's own hash of a call, so both sides work it out alike
-        self.records: dict[str, Record] = {}
+        # by session and call id, so another session's record can never push out the genuine one
+        self.records: dict[tuple[str, str], Record] = {}
 
     def record(self, record: Record, proc: Proc | None, nested: bool) -> bool:
         """Keep a record, when its process speaks for its session; whether it was kept."""
         # RULE: a record from outside the sessions own process gives no row
         if not self.binder.claim(record.session, proc, nested):
             return False
-        self.records[record.tool_use_id] = record
+        # RULE: a record is kept under its own session and call id
+        self.records[(record.session, record.tool_use_id)] = record
         while len(self.records) > KEPT:
             del self.records[next(iter(self.records))]
         return True
 
     def row(self, refusal: Refusal) -> Refusal | None:
         """The refusal as a row, when the hook recorded that very call; else None."""
-        record = self.records.get(refusal.tool_use_id)
+        key = (refusal.session, refusal.tool_use_id)
+        record = self.records.get(key)
         want = Record(refusal.session, refusal.tool_use_id, refusal.tool, self.hash_of(refusal.tool, refusal.input))
         # RULE: a refusal with no matching record gives no row
         if record != want:
             return None
-        del self.records[refusal.tool_use_id]
+        del self.records[key]
         return refusal
 
 
