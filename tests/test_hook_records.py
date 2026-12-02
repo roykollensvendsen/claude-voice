@@ -113,7 +113,7 @@ async def test_the_hooks_record_reaches_the_bridge_named_by_the_kernel(tmp_path,
         await asyncio.to_thread(phone_hook.send_record, hook_input(), path)
         assert under_claude == [(os.getpid(), "claude")]  # the sender's pid, from the socket
         want = denials.Record(SESSION, "t1", "Bash", phone_hook.call_hash("Bash", {"command": "touch made.txt"}))
-        assert m.records == {"t1": want}
+        assert m.records == {(SESSION, "t1"): want}
     finally:
         server.close()
         await server.wait_closed()
