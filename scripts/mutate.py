@@ -291,6 +291,44 @@ def sweep() -> None:
         _remove(left)
 
 
+#: The runner's own source. Its rows switch its own lines off in turn, as any other file's do.
+SELF = "scripts/mutate.py"
+
+
+def check_self() -> None:
+    """Put the runner back first, if a run was killed while one of its own lines was off.
+
+    Every other repair stands on this one, so no row ever switches it off. The process now
+    running was read from the mutated file, so once the file is back it starts over.
+    """
+    if not RECOVERY.is_file():
+        return
+    kept = json.loads(RECOVERY.read_text(encoding="utf-8"))
+    path = ROOT / SELF
+    if kept["file"] != SELF or path.read_bytes() == kept["original"].encode("utf-8"):
+        return
+    if path.read_bytes() != kept["mutated"].encode("utf-8"):
+        msg = (
+            f"{SELF} was left mutated by a killed run and has changed since; not touching it."
+            f" Put it back with: git -C {ROOT} restore {SELF}"
+        )
+        raise SystemExit(msg)
+    path.write_bytes(kept["original"].encode("utf-8"))
+    RECOVERY.unlink()
+    print(f"repaired {SELF}, left mutated by a run that was killed; starting again", flush=True)  # noqa: T201
+    os.execv(sys.executable, [sys.executable, *sys.orig_argv[1:]])  # noqa: S606 - the same run, restored
+
+
+def in_order(rows: list[dict]) -> list[dict]:
+    """Every row, the runner's own last, each group in the order it came.
+
+    A row of the runner's own is the one that can leave the runner itself broken when a run
+    is killed. Last, every other file's evidence is already gathered by then.
+    """
+    # RULE: the runner's own rows run last
+    return sorted(rows, key=lambda rule: rule["file"] == SELF)
+
+
 def repair() -> None:
     """Put back a file an earlier run was killed in the middle of mutating."""
     if not RECOVERY.is_file():
@@ -345,9 +383,7 @@ def run_suite(targets: list[str] | None = None) -> tuple[int, list[str]]:
     temporary = pathlib.Path(tempfile.mkdtemp(prefix="run-", dir=MUTATE_TMP))
     # A mutant that switches off a cleanup leaks into the suite's temporary folder. Pointing that
     # here keeps the leak in this run's folder, removed below, out of the machine's.
-    # Not marked as a rule: none of this file's rules has a mutation row yet, so a marker would
-    # claim evidence nobody gathers. Its test is
-    # test_a_mutant_s_leaked_temporary_folder_stays_inside_the_run_s_own_folder.
+    # RULE: a mutant's leaked temporary folder stays inside the run's own folder
     env["TMPDIR"] = str(temporary)
     try:
         # A plain run is enough here, unlike a ratchet step: nothing outside stops it on its own.
@@ -421,12 +457,13 @@ def main() -> int:
     if args.changed_since and (args.json or args.write):
         parser.error("--changed-since runs only some rows, so it writes no evidence; drop --json and --write")
 
+    check_self()
     stop_cleanly()
     repair()
     sweep()
     # RULE: an empty rule table is not a crash
     # A scaffolded repository starts with a table of comments and no rows.
-    rules = changed_since(args.changed_since) if args.changed_since else all_rows()
+    rules = in_order(changed_since(args.changed_since) if args.changed_since else all_rows())
     if not rules and args.changed_since:
         print(f"no rows added or changed since {args.changed_since}")  # noqa: T201
         return 0

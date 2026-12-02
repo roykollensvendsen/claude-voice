@@ -32,6 +32,8 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   added or changed since that commit, so a batch finds a weak test before it is pushed.
 - When the quality check's mutation run is not clean, its log names each rule whose
   test never failed, instead of only the totals.
+- The mutation runner's own rules have rows, run last, so its tests are proven too.
+  A run killed while one of its own lines was off puts it back at the next start.
 
 ### Fixed
 

@@ -1,0 +1,5 @@
+[[rule]]
+name = "a mutant's leaked temporary folder stays inside the run's own folder"
+file = "scripts/mutate.py"
+find = '^\s*env\["TMPDIR"\] = str\(temporary\)$'
+replace = 'pass'

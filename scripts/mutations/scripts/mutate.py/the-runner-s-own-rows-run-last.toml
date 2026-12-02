@@ -1,0 +1,5 @@
+[[rule]]
+name = "the runner's own rows run last"
+file = "scripts/mutate.py"
+find = '^\s*return sorted\(rows, key=lambda rule: rule\["file"\] == SELF\)$'
+replace = 'return rows'
