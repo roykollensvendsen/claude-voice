@@ -140,15 +140,16 @@ These habits keep a session from raising boxes. The line quoted above has the
 full form.
 
 - **One plain command per shell call.** No `&&`, `;` or `|`, and no awk or sed
-  programs. Read files with Read, search with Grep, and change them with Edit
-  or Write.
+  programs. Read files with Read, search with Grep or one plain grep with no
+  pipe, and change them with Edit or Write. This is a habit; nothing enforces it.
 - **gh commands carry literal values only.** No `$` and no loops, and one gh
   command per call. Text that holds a `$` goes in a file, passed with
-  `--body-file`.
+  `--body-file`. The session hook refuses a gh command that breaks this.
 - **Workers never write under a `.claude/` folder**, memory included. A note
-  worth keeping goes to the manager as a message.
+  worth keeping goes to the manager as a message. Such a write always raises a
+  box, so it is caught but not refused.
 - **When a box or a refusal comes anyway**, tell the manager the exact command.
-  Never try it again in another form.
+  Never try it again in another form. This is a habit; nothing enforces it.
 
 ## When you are changing claude-voice itself
 
