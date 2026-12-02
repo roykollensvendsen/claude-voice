@@ -88,6 +88,13 @@ def test_a_gate_file_with_a_name_git_would_quote_is_still_named(repo, name):
     assert gates.judge(repo, "main") == [f"changes .github/workflows/{name}, a gate file"]
 
 
+@pytest.mark.parametrize("name", ["pyproject.toml", "packages/voice-checks/src/voice_checks/gate_files.toml"])
+def test_a_gate_list_or_pyproject_that_is_not_valid_toml_fails_closed(repo, name):
+    _commit(repo, {name: "not [toml\n"})
+    with pytest.raises(gates.GateError, match="not valid TOML"):
+        gates.judge(repo, "main")
+
+
 def test_a_path_or_file_that_is_not_utf_8_fails_closed(repo):
     (repo / "src" / "x.py").write_bytes(b"x = 2\n")
     raw = bytes(repo / "src") + b"/\xff.py"
