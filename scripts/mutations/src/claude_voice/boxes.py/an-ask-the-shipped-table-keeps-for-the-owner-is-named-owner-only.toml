@@ -1,0 +1,5 @@
+[[rule]]
+name = "an ask the shipped table keeps for the owner is named owner only"
+file = "src/claude_voice/boxes.py"
+find = '^\s*kind = OWNER_ONLY if asked in rules\.owner_only else ASK_RULE$'
+replace = '        kind = ASK_RULE'

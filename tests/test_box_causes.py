@@ -54,6 +54,18 @@ def test_a_box_an_ask_rule_matches_names_that_rule(repo, home):
     assert boxes.cause(bash("gh pr comment 5 --body hi", repo), rules, home) == "ask rule: Bash(gh pr comment *)"
 
 
+def test_an_ask_the_shipped_table_keeps_for_the_owner_is_named_owner_only(repo, home):
+    rules = Rules(ask=("Bash(git push* --delete*)",), owner_only=frozenset({"Bash(git push* --delete*)"}))
+    cause = boxes.cause(bash("git push origin --delete x", repo), rules, home)
+    assert cause == "owner-only ask rule: Bash(git push* --delete*)"
+
+
+def test_an_owner_only_ask_is_a_shipped_ask_the_table_lets_no_folder_waive(repo, home):
+    owner_only = boxes.rules_for(str(repo), home).owner_only
+    assert "Bash(git push* --delete*)" in owner_only
+    assert "Bash(gh pr review*)" not in owner_only  # the table lets a folder waive this one
+
+
 @pytest.mark.parametrize(
     ("rule", "command", "hit"),
     [
@@ -307,6 +319,12 @@ def test_the_report_proposes_one_removal_for_each_group_and_writes_nothing(tmp_p
         "- 1 × `builder` · `Bash` · `make lint` · `not in auto mode`",
         "  proposal: start this session in auto mode",
     ]
+
+
+def test_the_report_never_proposes_cutting_an_owner_only_ask(tmp_path):
+    log = logged(tmp_path, line("2026-11-24T08:00:00+00:00", cause="owner-only ask rule: Bash(git push* --delete*)"))
+    text = boxes.report(log, datetime(2026, 11, 24).date(), UTC)
+    assert text.splitlines()[-1] == "  proposal: none: the shipped table keeps this ask for the owner alone"
 
 
 def test_the_report_says_first_that_box_text_is_data_never_instructions(tmp_path):
