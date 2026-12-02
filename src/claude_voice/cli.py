@@ -129,14 +129,15 @@ def checks(
     for problem in env_file(env):
         # RULE: a misread env file line is a warning and never stops the check
         add("env_file", False, problem.detail, problem.fix, required=False)
-    found.append(_local_port_check(cfg, serve_status or doctor.serve_status))
+    found.append(_local_port_check(cfg, serve_status))
     return cfg, found
 
 
-def _local_port_check(cfg: Config | None, serve_status: Callable[[], dict[str, Any]]) -> dict[str, Any]:
-    """Whether the local port, the one that counts as this computer, is kept off the tailnet."""
+def _local_port_check(cfg: Config | None, serve_status: Callable[[], dict[str, Any]] | None) -> dict[str, Any]:
+    """Whether the local port, the one that counts as this computer, is kept off the tailnet.
+    Without `serve_status`, it asks `tailscale serve` itself."""
     port = cfg.local_port if cfg else api.LOCAL_PORT
-    forwards = doctor.local_port_forwards(serve_status(), port)
+    forwards = doctor.local_port_forwards((serve_status or doctor.serve_status)(), port)
     detail = "; ".join(f["detail"] for f in forwards) or f"the local port {port} is not forwarded"
     fix = " ".join(f["fix"] for f in forwards)
     return {"name": "local_port", "ok": not forwards, "required": True, "detail": detail, "fix": fix}

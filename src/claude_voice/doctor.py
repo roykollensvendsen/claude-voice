@@ -205,18 +205,34 @@ def _forward(where: str, kind: str, listen: str, port: int) -> dict[str, str]:
 
 def local_port_forwards(status: dict[str, Any], port: int) -> list[dict[str, str]]:
     """Every forward Tailscale serves that leads to the local port, with the step that removes it."""
+    return _tcp_forwards(status, port) + _web_forwards(status, port)
+
+
+def _tcp_forwards(status: dict[str, Any], port: int) -> list[dict[str, str]]:
+    """Each plain TCP forward Tailscale serves that leads to `port`."""
     found = []
     for listen, tcp in (status.get("TCP") or {}).items():
         # RULE: any forward of the local port fails the check
         if _leads_to(str((tcp or {}).get("TCPForward", "")), port):
             found.append(_forward(f"tcp port {listen}", "tcp", listen, port))
+    return found
+
+
+def _web_forwards(status: dict[str, Any], port: int) -> list[dict[str, str]]:
+    """Each web or Funnel address Tailscale serves with a handler that leads to `port`."""
+    found = []
     funnel = set((status.get("AllowFunnel") or {}).keys())
     for hostport, web in (status.get("Web") or {}).items():
-        handlers = (web or {}).get("Handlers") or {}
-        if any(_leads_to(str((h or {}).get("Proxy", "")), port) for h in handlers.values()):
+        if _handler_leads_to(web, port):
             kind = "funnel" if hostport in funnel else "web"
             found.append(_forward(hostport, kind, hostport.rsplit(":", 1)[-1], port))
     return found
+
+
+def _handler_leads_to(web: dict[str, Any] | None, port: int) -> bool:
+    """Whether any handler of one served web address proxies to `port`."""
+    handlers = (web or {}).get("Handlers") or {}
+    return any(_leads_to(str((h or {}).get("Proxy", "")), port) for h in handlers.values())
 
 
 def serve_status() -> dict[str, Any]:
