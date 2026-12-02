@@ -59,9 +59,7 @@ class World:
             git(self.seed, "add", each)
         git(self.seed, "commit", "--quiet", "-m", message)
 
-    def pull_request(
-        self, number, name, text, *, draft=False, stamped=True, tier="low", body="", seen=None, also=None
-    ):
+    def pull_request(self, number, name, text, *, draft=False, stamped=True, tier="low", body="", seen=None, also=None):
         """A pull request; its stamp records the body's Red-first lines, or `seen` when given."""
         red_first = [line for line in body.splitlines() if line.startswith("Red-first:")] if seen is None else seen
         git(self.seed, "checkout", "--quiet", "--detach", self.base)
