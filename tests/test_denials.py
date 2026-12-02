@@ -194,6 +194,15 @@ def test_a_record_from_outside_the_sessions_own_process_gives_no_row():
     assert m.row(found) is None
 
 
+def test_a_record_is_kept_under_its_own_session_and_call_id():
+    """Another session's record with the same call id does not push out the genuine one."""
+    m = matcher()
+    found = refused("t1")
+    assert m.record(record_of(found), A, nested=False)
+    assert m.record(record_of(refused("t1", command="other", session=OTHER)), B, nested=False)
+    assert m.row(found) == found
+
+
 def test_a_socket_peer_with_no_claude_ancestor_is_dropped_and_never_bound():
     m = matcher()
     assert not m.record(record_of(refused()), None, nested=False)
