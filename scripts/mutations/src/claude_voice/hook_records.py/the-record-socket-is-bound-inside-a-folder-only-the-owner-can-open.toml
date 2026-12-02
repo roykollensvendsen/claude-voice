@@ -1,0 +1,5 @@
+[[rule]]
+name = "the record socket is bound inside a folder only the owner can open"
+file = "src/claude_voice/hook_records.py"
+find = '^\s*path\.parent\.chmod\(0o700\)$'
+replace = '    pass'

@@ -454,11 +454,11 @@ def test_a_wait_the_bridge_refuses_goes_back_to_the_screen_at_once(status):
         server.shutdown()
 
 
-def test_the_hook_is_given_to_claude_code_only_for_questions_and_permission_prompts():
+def test_the_hook_is_given_to_claude_code_before_every_call_and_for_permission_prompts():
     entries = phone_hook.settings_entries("/usr/bin/python3")
     assert set(entries) == {"PreToolUse", "PermissionRequest"}
-    assert entries["PreToolUse"][0]["matcher"] == "AskUserQuestion"
-    assert json.dumps(entries).count("phone_hook.py") == 2  # questions, permission prompts
+    assert [m["matcher"] for m in entries["PreToolUse"]] == ["*"]  # one entry, so a question asks once
+    assert json.dumps(entries).count("phone_hook.py") == 2  # every call, permission prompts
 
 
 SCRIPT = str(Path(phone_hook.__file__).resolve())
@@ -483,7 +483,7 @@ def test_installing_the_hook_keeps_every_other_setting_and_hook_and_can_run_twic
     commands = [h["command"] for m in pre for h in m["hooks"]]
     assert (
         other["command"] in commands and commands.count(shlex.join(["/opt/cv/bin/python", "-I", "-S", SCRIPT])) == 1
-    )  # once, for questions
+    )  # once, before every call
     assert len(after["hooks"]["PermissionRequest"]) == 1
     assert (tmp_path / "settings.json.bak").exists()  # the file as it was, kept beside it
 
@@ -507,7 +507,7 @@ def test_installing_the_hook_again_replaces_an_older_phone_hook_line(tmp_path):
     hooks = json.loads(settings.read_text())["hooks"]
     commands = {event: [h["command"] for m in hooks[event] for h in m["hooks"]] for event in hooks}
     new = shlex.join(["/opt/cv/bin/python", "-I", "-S", SCRIPT])
-    assert commands["PreToolUse"] == [other["command"], new]  # questions
+    assert commands["PreToolUse"] == [other["command"], new]  # every call
     assert commands["PermissionRequest"] == [new]
 
 
@@ -519,7 +519,7 @@ def test_installing_the_hook_again_drops_the_retired_approver_entry(tmp_path):
     )
     phone_hook.install(settings, "/opt/cv/bin/python")
     pre = json.loads(settings.read_text())["hooks"]["PreToolUse"]
-    assert [m["matcher"] for m in pre] == ["AskUserQuestion"]
+    assert [m["matcher"] for m in pre] == ["*"]
 
 
 # -- prompts nobody waits on any more ----------------------------------------------------
