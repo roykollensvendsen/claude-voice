@@ -25,7 +25,8 @@ def rows(root: pathlib.Path) -> list[dict[str, object]]:
     """Every mutation row in the repository: the shared table first, then one file per row."""
     table, folder = root / "scripts/mutations.toml", root / "scripts/mutations"
     paths = [table] if table.is_file() else []
-    paths += sorted(folder.rglob("*.toml")) if folder.is_dir() else []
+    # a source like gates.toml gives its rows a folder named gates.toml, which is no row
+    paths += sorted(p for p in folder.rglob("*.toml") if p.is_file()) if folder.is_dir() else []
     return [rule for path in paths for rule in tomllib.loads(path.read_text(encoding="utf-8")).get("rule", [])]
 
 
