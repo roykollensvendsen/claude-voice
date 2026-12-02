@@ -1,0 +1,5 @@
+[[rule]]
+name = "a transcript that was cut or replaced is read from its start"
+file = "src/claude_voice/denials.py"
+find = '^\s*if size < start:$'
+replace = '        if False:'

@@ -88,6 +88,7 @@ LAYERS = {
             "redact",
             "transcript_files",
             "known_plugins",
+            "denials",
         ),
         0,
     ),
