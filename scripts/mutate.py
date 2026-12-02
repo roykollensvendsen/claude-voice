@@ -118,33 +118,35 @@ def new_or_changed(now: list[dict], before: list[dict]) -> list[dict]:
     return [rule for rule in now if rule not in before]
 
 
+def _git(root: pathlib.Path, *args: str) -> subprocess.CompletedProcess[str]:
+    # A file monitor the repository's own settings name would otherwise start with diff and ls-files.
+    return subprocess.run(
+        ["git", "-C", str(root), "-c", "core.fsmonitor=false", *args], capture_output=True, text=True, check=False
+    )
+
+
 def changed_since(ref: str, root: pathlib.Path = ROOT) -> list[dict]:
     """The rows added or changed since the commit `ref`, in the order a full run takes them.
 
     Only files git says changed are read at `ref`, so a run over a batch costs one read per
-    changed row file. Git is asked for names and raw file contents only, never a diff tool or
-    filter a repository's own settings could name.
+    changed row file. Git is asked for names and raw file contents only, never a diff tool,
+    filter or file monitor a repository's own settings could name. `ref` is turned into a
+    commit id first, so git never reads it as one of its own options.
     """
+    resolved = _git(root, "rev-parse", "--verify", "--quiet", "--end-of-options", f"{ref}^{{commit}}")
+    if resolved.returncode:
+        raise SystemExit(f"--changed-since {ref[:40]!r} is not a commit")
+    commit = resolved.stdout.strip()
     table, folder = root / TABLE.relative_to(ROOT), root / ROWS.relative_to(ROOT)
     where = [table.relative_to(root).as_posix(), folder.relative_to(root).as_posix()]
-    listed = subprocess.run(
-        ["git", "-C", str(root), "diff", "--name-only", "--no-ext-diff", "--no-renames", ref, "--", *where],
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout.splitlines()
-    named = subprocess.run(
-        ["git", "-C", str(root), "ls-files", "--others", "--exclude-standard", "--", *where],
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout.splitlines()
+    listed = _git(root, "diff", "--name-only", "--no-ext-diff", "--no-renames", commit, "--", *where)
+    named = _git(root, "ls-files", "--others", "--exclude-standard", "--", *where)
+    if listed.returncode or named.returncode:
+        raise SystemExit(f"git could not list the changed rows: {(listed.stderr or named.stderr).strip()[:200]}")
     before: list[dict] = []
     now: list[dict] = []
-    for name in sorted(set(listed) | set(named)):
-        old = subprocess.run(
-            ["git", "-C", str(root), "cat-file", "blob", f"{ref}:{name}"], capture_output=True, text=True, check=False
-        )
+    for name in sorted(set(listed.stdout.splitlines()) | set(named.stdout.splitlines())):
+        old = _git(root, "cat-file", "blob", f"{commit}:{name}")
         before += tomllib.loads(old.stdout).get("rule", []) if old.returncode == 0 else []
         now += _rows_in(root / name) if (root / name).exists() else []
     fresh = new_or_changed(now, before)
@@ -413,6 +415,9 @@ def main() -> int:
         help="run only the rows added or changed since this commit, such as origin/main, before a push",
     )
     args = parser.parse_args()
+    if args.changed_since and args.changed_since.startswith("-"):
+        # git would read such a ref as one of its own options, such as --output=FILE
+        parser.error("--changed-since takes a commit, not an option")
     if args.changed_since and (args.json or args.write):
         parser.error("--changed-since runs only some rows, so it writes no evidence; drop --json and --write")
 
