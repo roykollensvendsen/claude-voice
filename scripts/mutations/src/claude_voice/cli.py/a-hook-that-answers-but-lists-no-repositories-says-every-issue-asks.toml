@@ -1,0 +1,5 @@
+[[rule]]
+name = "a hook that answers but lists no repositories says every issue asks"
+file = "src/claude_voice/cli.py"
+find = '^\s*said = f"answers, but \{NO_REPOS\}" if not permissions\.hook_repos\(written or ""\) else "answers"$'
+replace = '            said = "answers"'
