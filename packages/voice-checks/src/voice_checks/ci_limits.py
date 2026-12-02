@@ -73,10 +73,12 @@ def scan(root: pathlib.Path, no_tests: frozenset[str] = frozenset()) -> list[str
     if not folder.is_dir():
         return []
     found = []
+    seen: set[str] = set()
     for path in sorted([*folder.glob("*.yml"), *folder.glob("*.yaml")]):
         shown = path.relative_to(root).as_posix()
         text = path.read_text(encoding="utf-8")
         read = jobs(text)
+        seen.update(f"{path.name}:{name}" for name, _ in read)
         # RULE: a time limit in a file whose jobs cannot be read fails
         if not read and any(_code(line) and "timeout-minutes" in line for line in text.splitlines()):
             found.append(f"{shown}: has timeout-minutes, but its jobs could not be read")
@@ -95,4 +97,6 @@ def scan(root: pathlib.Path, no_tests: frozenset[str] = frozenset()) -> list[str
                         f"{shown}:{number}: the {name} job has timeout-minutes"
                         f" but is not named as running no tests (--no-tests {path.name}:{name})"
                     )
+    # RULE: a job named as running no tests that no workflow has fails
+    found += [f"--no-tests {gone}: no workflow has this job; drop the name" for gone in sorted(no_tests - seen)]
     return found
