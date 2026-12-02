@@ -1,0 +1,5 @@
+[[rule]]
+name = "a claude under a claude ancestor is never bound"
+file = "src/claude_voice/denials.py"
+find = '^\s*if proc is None or nested:$'
+replace = '        if proc is None:'

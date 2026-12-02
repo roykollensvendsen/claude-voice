@@ -128,3 +128,133 @@ def test_the_readers_kept_state_is_bounded(tmp_path, monkeypatch):
         assert len(kept.read(path)) == 1
     state = json.loads((tmp_path / "state" / "denials.json").read_text(encoding="utf-8"))
     assert len(state["seen"]) == 3 and len(state["offsets"]) == 3
+
+
+# -- the hook's record, the one-to-one map of sessions and processes, and the match (v1.3) ---
+
+OTHER = "99999999-2222-3333-4444-555555555555"
+A = denials.Proc(100, "5000")
+B = denials.Proc(200, "6000")
+
+
+class Alive:
+    def __init__(self, *procs):
+        self.procs = set(procs)
+
+    def __call__(self, proc):
+        return proc in self.procs
+
+
+def matcher(*alive):
+    return denials.Matcher(denials.Binder(Alive(*alive) if alive else Alive(A, B)))
+
+
+def refused(tool_use_id="t1", command="touch made.txt", session=SESSION, tool="Bash"):
+    return denials.Refusal(session, tool_use_id, tool, {"command": command}, f"u-{tool_use_id}")
+
+
+def record_of(refusal):
+    return denials.Record(
+        refusal.session, refusal.tool_use_id, refusal.tool, denials.canonical(refusal.tool, refusal.input)
+    )
+
+
+def test_a_matched_pair_gives_exactly_one_row():
+    m = matcher()
+    found = refused()
+    assert m.record(record_of(found), A, nested=False)
+    assert m.row(found) == found
+    assert m.row(found) is None  # the record made its one row
+
+
+def test_a_refusal_with_no_matching_record_gives_no_row():
+    m = matcher()
+    found = refused()
+    assert m.row(found) is None
+    m.record(record_of(refused(command="touch other")), A, nested=False)  # the same call id, another command
+    assert m.row(found) is None
+    m.record(record_of(refused(tool_use_id="t2")), A, nested=False)  # the same command, another call
+    assert m.row(found) is None
+
+
+def test_a_refusal_line_appended_to_another_sessions_transcript_gives_no_row():
+    """Session B writes a refusal into A's transcript; B's hook can only record B's own calls."""
+    m = matcher()
+    assert m.record(record_of(refused("t9", session=OTHER)), B, nested=False)  # B's own record binds B
+    forged = refused("t9", session=SESSION)  # the same call, written into A's transcript
+    assert not m.record(record_of(forged), B, nested=False)  # B can't speak for A
+    assert m.row(forged) is None
+
+
+def test_a_record_from_outside_the_sessions_own_process_gives_no_row():
+    m = matcher()
+    m.binder.pin(SESSION, A)  # a role the bridge launched
+    found = refused()
+    assert not m.record(record_of(found), B, nested=False)
+    assert m.row(found) is None
+
+
+def test_a_socket_peer_with_no_claude_ancestor_is_dropped_and_never_bound():
+    m = matcher()
+    assert not m.record(record_of(refused()), None, nested=False)
+    assert SESSION not in m.binder.bound
+
+
+def test_two_processes_claiming_one_id_give_no_row():
+    m = matcher()
+    assert m.record(record_of(refused("t1")), A, nested=False)
+    assert not m.record(record_of(refused("t2")), B, nested=False)  # e.g. claude --resume <id> elsewhere
+    assert not m.record(record_of(refused("t3")), A, nested=False)  # the id stays in conflict
+    assert m.binder.bound[SESSION] == A
+
+
+def test_a_bound_process_naming_a_second_id_is_dropped():
+    m = matcher()
+    assert m.record(record_of(refused("t1")), A, nested=False)
+    assert not m.record(record_of(refused("t2", session=OTHER)), A, nested=False)
+    assert OTHER not in m.binder.bound
+
+
+def test_a_claude_under_a_claude_ancestor_is_never_bound():
+    m = matcher()
+    assert not m.record(record_of(refused()), A, nested=True)
+    assert SESSION not in m.binder.bound
+
+
+def test_after_the_bound_process_exits_a_new_one_binds():
+    alive = Alive(A, B)
+    m = denials.Matcher(denials.Binder(alive))
+    m.record(record_of(refused("t1")), A, nested=False)
+    assert not m.record(record_of(refused("t2")), B, nested=False)  # conflict while A lives
+    alive.procs.discard(A)
+    assert m.record(record_of(refused("t3")), B, nested=False)
+    assert m.binder.bound[SESSION] == B
+
+
+def test_after_a_restart_a_forged_record_for_an_unbound_id_from_another_tree_binds_nothing():
+    """The forging command is itself a call of B's, so B's own record binds B first."""
+    m = matcher()  # a fresh bridge: nothing bound
+    assert m.record(record_of(refused("t1", session=OTHER)), B, nested=False)  # B's hook, for B's Bash call
+    assert not m.record(record_of(refused("t2", session=SESSION)), B, nested=False)  # what that call posts
+    assert SESSION not in m.binder.bound
+
+
+def test_a_subagents_refusal_makes_one_row_under_the_parent(tmp_path):
+    folder = tmp_path / SESSION / "subagents"
+    folder.mkdir(parents=True)
+    path = folder / "agent-a1.jsonl"
+    path.write_text("\n".join(json.dumps(x) for x in (call("t1", "touch a"), result("t1"))) + "\n", encoding="utf-8")
+    (found,) = reader(tmp_path).read(path)
+    m = matcher()
+    assert m.record(record_of(found), A, nested=False)  # the subagent's hook names the parent's id
+    assert m.row(found) == found and found.session == SESSION
+
+
+def test_a_call_is_hashed_by_what_it_would_do():
+    bash = denials.canonical("Bash", {"command": "ls", "description": "list"})
+    assert bash == denials.canonical("Bash", {"command": "ls", "description": "other words"})
+    assert bash != denials.canonical("Bash", {"command": "ls", "dangerouslyDisableSandbox": True})
+    edit = denials.canonical("Edit", {"file_path": "/a", "old_string": "x", "new_string": "y"})
+    assert edit == denials.canonical("Edit", {"file_path": "/a", "old_string": "z", "new_string": "y"})
+    assert edit != denials.canonical("Edit", {"file_path": "/a", "old_string": "x", "new_string": "q"})
+    assert denials.canonical("Grep", {"a": 1, "b": 2}) == denials.canonical("Grep", {"b": 2, "a": 1})

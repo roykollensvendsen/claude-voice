@@ -20,12 +20,17 @@ transcript, so a row also needs the refused call's own record from the PreToolUs
 
 from __future__ import annotations
 
+import hashlib
 import json
+import logging
 import os
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+log = logging.getLogger("claude_voice.denials")
 
 #: The start of the text Claude Code writes as the result of a call it refused.
 REFUSED = re.compile(r"Permission to use (\S+) has been denied")
@@ -151,3 +156,112 @@ class Reader:
         self.state.seen.append(tool_use_id)
         tool, given = calls.pop(tool_use_id)
         return [Refusal(session, tool_use_id, tool, given, uuid)]
+
+
+# -- the hook's own record of a call, and the match that makes a row (v1.3) -----------------
+
+
+def canonical(tool: str, given: dict[str, Any]) -> str:
+    """The sha256 of what a call would do (v1.1 f1): a command and its sandbox flag, a file's
+    path and a hash of its new text, or else the whole input with its keys sorted."""
+    if tool == "Bash":
+        what: Any = [given.get("command"), bool(given.get("dangerouslyDisableSandbox"))]
+    elif tool in ("Edit", "Write"):
+        text = str(given.get("new_string" if tool == "Edit" else "content", ""))
+        what = [given.get("file_path"), hashlib.sha256(text.encode()).hexdigest()]
+    else:
+        what = given
+    return hashlib.sha256(json.dumps([tool, what], sort_keys=True).encode()).hexdigest()
+
+
+@dataclass(frozen=True)
+class Proc:
+    """A claude process: its pid, and when it started, so a pid used again is another process."""
+
+    pid: int
+    started: str
+
+
+@dataclass(frozen=True)
+class Record:
+    """What the PreToolUse hook says of one call, before Claude Code decides it."""
+
+    session: str
+    tool_use_id: str
+    tool: str
+    hash: str
+
+
+class Binder:
+    """Which claude process speaks for which session: one to one (v1.3-c1).
+
+    A role the bridge launched is pinned from its own record. Any other claude process is bound
+    by its own first record. A process already bound is never bound to a second session, and a
+    session bound to a live process is never taken by another; such a record is dropped, and the
+    session gives no rows until its process exits. A claude that runs under another claude is
+    never bound. Bindings live in the bridge's memory only, never in a file a session can write.
+    """
+
+    def __init__(self, alive: Callable[[Proc], bool]) -> None:
+        self.alive = alive
+        self.bound: dict[str, Proc] = {}
+        self.conflict: set[str] = set()
+
+    def pin(self, session: str, proc: Proc) -> None:
+        """Bind a role the bridge launched, from the bridge's own record of it."""
+        self.bound[session] = proc
+
+    def _forget_the_gone(self) -> None:
+        for session, proc in list(self.bound.items()):
+            # RULE: after the bound process exits a new one binds
+            if not self.alive(proc):
+                del self.bound[session]
+                self.conflict.discard(session)
+
+    def claim(self, session: str, proc: Proc | None, nested: bool) -> bool:
+        """Whether a record naming `session`, from under claude process `proc`, speaks for it."""
+        # RULE: a claude under a claude ancestor is never bound
+        if proc is None or nested:
+            return False
+        self._forget_the_gone()
+        owner = self.bound.get(session)
+        # RULE: a bound process naming a second id is dropped
+        if owner != proc and proc in self.bound.values():
+            log.warning("a record for %s came from the claude process of another session", session)
+            return False
+        # RULE: two processes claiming one id give no row
+        if owner is not None and owner != proc:
+            self.conflict.add(session)
+            log.warning("two live claude processes claim session %s; it gives no rows", session)
+            return False
+        self.bound[session] = proc
+        return session not in self.conflict
+
+
+class Matcher:
+    """Rows for the owner: a refusal in a transcript that matches the hook's own record of the
+    call on session, tool_use_id, tool and hash. Each record makes at most one row."""
+
+    def __init__(self, binder: Binder) -> None:
+        self.binder = binder
+        self.records: dict[str, Record] = {}
+
+    def record(self, record: Record, proc: Proc | None, nested: bool) -> bool:
+        """Keep a record, when its process speaks for its session; whether it was kept."""
+        # RULE: a record from outside the sessions own process gives no row
+        if not self.binder.claim(record.session, proc, nested):
+            return False
+        self.records[record.tool_use_id] = record
+        while len(self.records) > KEPT:
+            del self.records[next(iter(self.records))]
+        return True
+
+    def row(self, refusal: Refusal) -> Refusal | None:
+        """The refusal as a row, when the hook recorded that very call; else None."""
+        record = self.records.get(refusal.tool_use_id)
+        want = Record(refusal.session, refusal.tool_use_id, refusal.tool, canonical(refusal.tool, refusal.input))
+        # RULE: a refusal with no matching record gives no row
+        if record != want:
+            return None
+        del self.records[refusal.tool_use_id]
+        return refusal

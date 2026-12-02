@@ -1,0 +1,5 @@
+[[rule]]
+name = "a record from outside the sessions own process gives no row"
+file = "src/claude_voice/denials.py"
+find = '^\s*if not self\.binder\.claim\(record\.session, proc, nested\):$'
+replace = '        if False:'

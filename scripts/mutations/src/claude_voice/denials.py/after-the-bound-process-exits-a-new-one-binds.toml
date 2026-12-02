@@ -1,0 +1,5 @@
+[[rule]]
+name = "after the bound process exits a new one binds"
+file = "src/claude_voice/denials.py"
+find = '^\s*if not self\.alive\(proc\):$'
+replace = '            if False:'
