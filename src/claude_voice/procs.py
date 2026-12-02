@@ -33,10 +33,15 @@ def find(name: str) -> str | None:
 def claude() -> str | None:
     """Claude Code's command line: the owner's own first, then the copy bundled with the SDK,
     only when it is there. The owner's copy is the one kept up to date; both share one sign-in."""
+    return find("claude") or _bundled_claude()
+
+
+def _bundled_claude() -> str | None:
+    """The copy of Claude Code that comes with the SDK, when it is there."""
     import claude_agent_sdk
 
     bundled = Path(claude_agent_sdk.__file__).parent / "_bundled" / "claude"
-    return find("claude") or (str(bundled) if bundled.exists() else None)
+    return str(bundled) if bundled.exists() else None
 
 
 def claude_or_fail() -> str:
