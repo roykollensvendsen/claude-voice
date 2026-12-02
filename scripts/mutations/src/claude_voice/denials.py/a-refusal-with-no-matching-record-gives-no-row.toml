@@ -1,0 +1,5 @@
+[[rule]]
+name = "a refusal with no matching record gives no row"
+file = "src/claude_voice/denials.py"
+find = '^\s*if record != want:$'
+replace = '        if record is None:'
