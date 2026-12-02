@@ -1,0 +1,5 @@
+[[rule]]
+name = "a record is kept under its own session and call id"
+file = "src/claude_voice/denials.py"
+find = '^\s*self\.records\[\(record\.session, record\.tool_use_id\)\] = record$'
+replace = '        self.records[next((k for k in self.records if k[1] == record.tool_use_id), (record.session, record.tool_use_id))] = record'
