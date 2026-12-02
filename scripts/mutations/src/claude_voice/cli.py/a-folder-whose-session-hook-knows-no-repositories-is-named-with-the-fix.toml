@@ -1,0 +1,5 @@
+[[rule]]
+name = "a folder whose session hook knows no repositories is named with the fix"
+file = "src/claude_voice/cli.py"
+find = '^\s*if not permissions\.hook_repos\(hooks\[folder\]\):$'
+replace = '            if False:'

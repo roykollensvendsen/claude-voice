@@ -839,6 +839,9 @@ def permissions_command(folders: list[Path], dry_run: bool, env: Mapping[str, st
                 folder, rules, dry_run, backup_root=backups, hook=hooks[folder], waiver=found.for_folder(folder)
             )
             sys.stdout.write(outcome.line() + "\n")
+            # RULE: a folder whose session hook knows no repositories is named with the fix
+            if not permissions.hook_repos(hooks[folder]):
+                sys.stdout.write(f"{folder}: {NO_REPOS}\n")
         except permissions.PermissionsError as exc:
             sys.stderr.write(f"claude-voice: {exc}\n")
             code = 1
@@ -902,7 +905,9 @@ def hook_check_command(folders: list[Path], env: Mapping[str, str]) -> int:
             written = None
         found = session_hook.self_check(shlex.split(written)) if written else None
         if found and found["ok"]:
-            sys.stdout.write(f"{folder}: the session hook answers\n")
+            # RULE: a hook that answers but lists no repositories says every issue asks
+            said = f"answers, but {NO_REPOS}" if not permissions.hook_repos(written or "") else "answers"
+            sys.stdout.write(f"{folder}: the session hook {said}\n")
             continue
         detail = found["detail"] if found else "no session hook is written"
         sys.stdout.write(f"{folder}: {detail}. Fix: run `claude-voice permissions` to write it again.\n")
@@ -948,6 +953,12 @@ def shipped_command(folders: list[Path], env: Mapping[str, str]) -> int:
 
 #: The terminal itself, which a pipe into stdin can't stand in for.
 TERMINAL = "/dev/tty"
+#: Said of a folder whose session hook is told no repositories, with the fix.
+NO_REPOS = (
+    "its session hook lists no repositories, so every new issue asks. "
+    "Fix: add this folder to its programme's component in org.toml, with the component's remotes, "
+    "then run `claude-voice permissions` again."
+)
 
 
 def _read_from_terminal(prompt: str) -> str:
