@@ -17,7 +17,7 @@ word that names a path is resolved, `..` and links followed, and judged.
 What a text rule cannot see stays open: a program that builds a path itself, such as
 `python -c`, one that writes what a file or a commit says (git apply, am, checkout, merge,
 pull and stash, patch, tar x and unzip), and a plain variable other than HOME. The lane
-users close that edge. The memory folder under ~/.claude/projects stays writable on purpose.
+users close that edge. Each project's memory folder stays writable on purpose.
 
 It runs inside the session hook, so it uses the standard library only.
 """
