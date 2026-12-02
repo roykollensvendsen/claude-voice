@@ -556,7 +556,7 @@ def test_a_push_that_deletes_or_forces_a_remote_branch_is_refused(tmp_root, comm
         "git push -o ci.skip origin b",
         "git push -od origin b",
         "git status",
-        "echo it's done",
+        'echo "it\'s done"',
         "git push --push-option ci.skip origin b",
     ],
 )
