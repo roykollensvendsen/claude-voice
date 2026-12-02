@@ -5,12 +5,20 @@ session through that wait and no other way. So the voice can answer only while a
 hook waits. Once it has stepped aside, the box is on the screen, and the voice says
 so. A spoken choice is an option's number or label, several of them, or the
 owner's own words, and it must fit the question as the page's answers must.
+
+A terminal session's approval box is read out too, but never answered by voice: the
+owner answers it on the screen or the phone page. The line read out leaves the
+machine for the voice's conversation, so it is built only from words known to be
+plain: a command's program, up to two subcommand words, bare flags and plain paths.
+Every other word is left out and counted.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import re
+import shlex
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +33,13 @@ BOXES = frozenset({"input needed", "permission prompt"})  # what Claude Code's l
 QUEUED = "It's waiting on a question; your message is queued. Shall I read it out?"
 QUEUED_APPROVAL = "It's waiting on an approval; your message is queued. Shall I read it out?"
 NOTHING_PICKED = "nothing was picked: give an option's number or label, or the owner's own words"
+READ_ONLY = "The voice can read this box out but not answer it. Answer it on the computer's screen or the phone page."
+SPOKEN_INPUT = 120  # characters of what an approval would run that the voice is given
+PATH_TOOLS = frozenset({"Read", "Edit", "Write", "NotebookEdit"})  # their box shows a file's path
+PROGRAM = re.compile(r"[A-Za-z0-9._/-]{1,40}")
+SUBCOMMAND = re.compile(r"[a-z][a-z-]{0,23}")  # no digits: `login s3cr3tpass` is a value, not a subcommand
+FLAG = re.compile(r"-[A-Za-z]|--[a-z][a-z0-9-]{0,30}")  # a bare flag, never one with its value joined on
+PATH = re.compile(r"[A-Za-z0-9._~/-]+")
 
 
 def fits(prompt: dict[str, Any], body: dict[str, Any]) -> str | None:
@@ -84,6 +99,72 @@ def waiting(book: prompts.Book, live: list[dict[str, Any]], session: str | None 
     ]
 
 
+def _keylike(word: str) -> bool:
+    """Whether a word looks like a key or a hash: long, and mixed case or letters with digits."""
+    for part in word.split("/"):
+        mixed = any(c.isupper() for c in part) and any(c.islower() for c in part)
+        digits = any(c.isdigit() for c in part) and any(c.isalpha() for c in part)
+        if (len(part) >= 16 and mixed) or (len(part) >= 20 and digits):
+            return True
+    return False
+
+
+def _plain_path(word: str) -> bool:
+    return ("/" in word or word.startswith(".")) and bool(PATH.fullmatch(word)) and not _keylike(word)
+
+
+def _plain_command(command: str) -> tuple[list[str], int]:
+    """The words of a command known to be plain, and how many others were left out."""
+    try:
+        words = shlex.split(command)
+    except ValueError:
+        return [], max(1, len(command.split()))
+    shown: list[str] = []
+    leading = True  # still in the words straight after the program
+    for i, word in enumerate(words):
+        if i == 0:
+            plain = bool(PROGRAM.fullmatch(word)) and not _keylike(word)
+        elif leading and i <= 2 and len(shown) == i and SUBCOMMAND.fullmatch(word):
+            plain = True  # up to two subcommand words, straight after the program
+        else:
+            leading = False
+            plain = bool(FLAG.fullmatch(word)) or _plain_path(word)
+        # RULE: a box read to the voice carries only words known to be plain
+        if plain:
+            shown.append(word)
+    return shown, len(words) - len(shown)
+
+
+def spoken(tool: str, text: str, cut: bool = False) -> str:
+    """What an approval would run, as the voice is given it: plain words only, and short."""
+    if tool == "Bash":
+        shown, left_out = _plain_command(text)
+        line = " ".join(shown) + (f" and {left_out} more words" if left_out else "")
+    elif tool in PATH_TOOLS and _plain_path(text) and not cut:
+        line = f"{tool} {text}"  # an edit's new text is never read out
+    else:
+        line = tool
+    return line if len(line) <= SPOKEN_INPUT else line[:SPOKEN_INPUT].rstrip() + "…"
+
+
+def boxes_waiting(book: prompts.Book, live: list[dict[str, Any]], session: str | None = None) -> list[dict[str, Any]]:
+    """The approval boxes a hook waits on, to read out: each one's session, tool and plain line."""
+    names = {str(row.get("sessionId")): row.get("name") for row in live}
+    return [
+        {
+            "id": p["id"],
+            "session": p["session"],
+            "session_name": names.get(p["session"]) or "a session",
+            "tool": p.get("tool", ""),
+            "input": spoken(str(p.get("tool", "")), str(p.get("input", "")), bool(p.get("cut"))),
+            "asked_at": p["asked_at"],
+        }
+        for p in book.items.values()
+        # RULE: an approval box a hook waits on is listed for the voice
+        if p["kind"] == "approval" and p["answer"] is None and session in (None, p["session"]) and book.hook_waits(p)
+    ]
+
+
 def _label(question: dict[str, Any], said: Any) -> Any:
     """The option a spoken choice names, by number or by label in any case; else what was said."""
     options = question["options"]
@@ -133,11 +214,14 @@ def answer(
 
 
 def news(prompt: dict[str, Any], live: list[dict[str, Any]]) -> tuple[str, str, str] | None:
-    """The news item for a question a hook has started waiting on, or None for anything else."""
-    if prompt.get("kind") != "question":
+    """The news item for a question or an approval a hook has started waiting on, or None."""
+    if prompt.get("kind") not in ("question", "approval"):
         return None
     name = next((str(r["name"]) for r in live if str(r.get("sessionId")) == prompt["session"] and r.get("name")), "")
     who = name or "A session"
+    # RULE: an approval box is news once a hook waits on it
+    if prompt["kind"] == "approval":
+        return who, "needs_answer", f"{who} asks to run {prompt.get('tool') or 'a tool'}"
     return who, "needs_answer", f"{who} asks: {prompt['question']['text']}"
 
 

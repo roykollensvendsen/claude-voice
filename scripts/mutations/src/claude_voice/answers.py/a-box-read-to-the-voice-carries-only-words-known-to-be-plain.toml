@@ -1,0 +1,5 @@
+[[rule]]
+name = "a box read to the voice carries only words known to be plain"
+file = "src/claude_voice/answers.py"
+find = '^\s*if plain:$'
+replace = '        if True:'
