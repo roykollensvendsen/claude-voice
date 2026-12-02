@@ -14,6 +14,10 @@ repository root:
 main's run; in a check, the readable table also goes to the run's summary page.
 Neither is ever committed.
 
+`--changed-since origin/main` runs only the rows added or changed since that
+commit, so a batch finds a weak test in minutes before it is pushed. It writes
+no evidence, since it measures only part of the table.
+
 A kill is not enough on its own. A mutation breaks whatever it breaks, and it
 can break a test for an incidental reason — a documented example whose output
 happened to change — leaving a rule looking guarded when nothing guards it. So
@@ -107,6 +111,44 @@ def all_rows(table: pathlib.Path = TABLE, folder: pathlib.Path = ROWS) -> list[d
             raise SystemExit(msg)
         where[rule["name"]] = place
     return [rule for _, rule in found]
+
+
+def new_or_changed(now: list[dict], before: list[dict]) -> list[dict]:
+    """The rows in `now` that are not word for word among `before`."""
+    return [rule for rule in now if rule not in before]
+
+
+def changed_since(ref: str, root: pathlib.Path = ROOT) -> list[dict]:
+    """The rows added or changed since the commit `ref`, in the order a full run takes them.
+
+    Only files git says changed are read at `ref`, so a run over a batch costs one read per
+    changed row file. Git is asked for names and raw file contents only, never a diff tool or
+    filter a repository's own settings could name.
+    """
+    table, folder = root / TABLE.relative_to(ROOT), root / ROWS.relative_to(ROOT)
+    where = [table.relative_to(root).as_posix(), folder.relative_to(root).as_posix()]
+    listed = subprocess.run(
+        ["git", "-C", str(root), "diff", "--name-only", "--no-ext-diff", "--no-renames", ref, "--", *where],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.splitlines()
+    named = subprocess.run(
+        ["git", "-C", str(root), "ls-files", "--others", "--exclude-standard", "--", *where],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.splitlines()
+    before: list[dict] = []
+    now: list[dict] = []
+    for name in sorted(set(listed) | set(named)):
+        old = subprocess.run(
+            ["git", "-C", str(root), "cat-file", "blob", f"{ref}:{name}"], capture_output=True, text=True, check=False
+        )
+        before += tomllib.loads(old.stdout).get("rule", []) if old.returncode == 0 else []
+        now += _rows_in(root / name) if (root / name).exists() else []
+    fresh = new_or_changed(now, before)
+    return [rule for rule in all_rows(table, folder) if rule in fresh]
 
 
 def misfiled(folder: pathlib.Path = ROWS) -> list[str]:
@@ -365,14 +407,24 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--write", type=pathlib.Path, help="write the evidence table here")
     parser.add_argument("--json", type=pathlib.Path, help="write the run's figures here, for the checks to keep")
+    parser.add_argument(
+        "--changed-since",
+        metavar="REF",
+        help="run only the rows added or changed since this commit, such as origin/main, before a push",
+    )
     args = parser.parse_args()
+    if args.changed_since and (args.json or args.write):
+        parser.error("--changed-since runs only some rows, so it writes no evidence; drop --json and --write")
 
     stop_cleanly()
     repair()
     sweep()
     # RULE: an empty rule table is not a crash
     # A scaffolded repository starts with a table of comments and no rows.
-    rules = all_rows()
+    rules = changed_since(args.changed_since) if args.changed_since else all_rows()
+    if not rules and args.changed_since:
+        print(f"no rows added or changed since {args.changed_since}")  # noqa: T201
+        return 0
     if not rules:
         print(f"no rules in {ROWS.relative_to(ROOT)} yet; add one file per rule the code enforces")  # noqa: T201
         return 0
