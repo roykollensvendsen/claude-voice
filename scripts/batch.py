@@ -19,8 +19,9 @@ its own:
 
 A member that changes a gate file, one of the files that judge pull requests, is risky
 whatever its stamps say: both reviewers stamp it and the owner says yes. Build judges each
-member's own change with the gate check from this script's checkout, which is main's, never
-with the copy in the batch tree. It keeps each member's tier on this machine, outside every
+member's own change with the gate check from this script's checkout, never with the copy in
+the batch tree. Build and the merge list stop unless that checkout is main, up to date and
+with no local changes. It keeps each member's tier on this machine, outside every
 branch. The merge list reads the tiers there, and a member they do not call low is risky.
 
 The steps, each run by the batch owner except where it says otherwise:
@@ -604,6 +605,7 @@ def build(
     candidates = [m for m in candidates if _approving(m)]
     subprocess.run(["git", "clone", "--quiet", url, str(work)], check=True)
     base = tip = git(work, "rev-parse", "origin/main")
+    trusted(ROOT, base)
     git(work, "checkout", "--quiet", "--detach", base)
     entries, chosen, left_out = [], [], {}
     for m in cleared_order(candidates):
@@ -639,6 +641,18 @@ def build(
         f"gh pr create --repo {repo} --draft --base main --head {branch}"
         f" --title 'batch: {branch}' --body-file {body_file}",
     ]
+
+
+def trusted(root: Path, main: str) -> None:
+    """Stop unless `root`, this script's checkout, is main at `main` with no local changes. Its
+    gate check is the one that judges, so a feature branch's copy must never stand in for it."""
+    head = git(root, "rev-parse", "HEAD")
+    # RULE: a batch step runs only from a checkout at main
+    if head != main:
+        raise Stop(f"{root} is at {head}, not at main's {main}: run this from a checkout of main, updated")
+    # RULE: a batch step runs only from a checkout with no local changes
+    if git(root, "status", "--porcelain"):
+        raise Stop(f"{root} has local changes: run this from a clean checkout of main")
 
 
 @functools.cache
@@ -718,6 +732,8 @@ def merge_commands(gh: Gh, repo: str, number: int, where: Where, owner_yes: Sequ
     vouched = attested(owner_yes)
     rows = read_jsonl(where.state / CHECKS_LOG)
     built = datetime.now().astimezone().isoformat()
+    main_now = json.loads(gh(["api", f"repos/{repo}/commits/main"]))["sha"]
+    trusted(ROOT, main_now)
     members, reasons = [], {}
     tiers = kept_tiers(where.state, record.branch)
     for e in record.members:
@@ -728,7 +744,6 @@ def merge_commands(gh: Gh, repo: str, number: int, where: Where, owner_yes: Sequ
         m.gates = [] if tiers.get(str(e.number)) == "low" else ["the local record does not call it low"]
         reasons[e.number] = ["it has a new commit since the batch was built"] if m.head != e.head else why_not(m, built)
         members.append(m)
-    main_now = json.loads(gh(["api", f"repos/{repo}/commits/main"]))["sha"]
     refusals = merge_refusals(record.base, main_now, reasons)
     quality = _quality(batch_pr) or {}
     green = quality.get("status") == "COMPLETED" and quality.get("conclusion") == "SUCCESS"

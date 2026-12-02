@@ -1,0 +1,5 @@
+[[rule]]
+name = "a batch step runs only from a checkout at main"
+file = "scripts/batch.py"
+find = '^\s*if head != main:$'
+replace = '    if False:'
