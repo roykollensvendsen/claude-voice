@@ -45,6 +45,16 @@ def test_a_row_in_the_shared_table_is_read_too(tmp_path):
     assert len(scan(repo(tmp_path, LEFT, table=True))) == 1
 
 
+def test_a_row_folder_named_after_a_toml_source_is_not_read_as_a_row(tmp_path):
+    """Rows for a source like gates.toml sit in a folder called gates.toml; only its files are rows."""
+    root = repo(tmp_path, LEFT)
+    folder = root / "scripts/mutations/src/gates.toml"
+    folder.mkdir(parents=True)
+    (folder / "a-gate.toml").write_text(ROW.format(name="a gate", file="src/gates.toml"), encoding="utf-8")
+    (root / "src/gates.toml").write_text("# RULE: a gate\nready = true\n", encoding="utf-8")
+    assert scan(root) == ["src/door.py:3: 'a press needs a yes' is left switched off; put its own line back"]
+
+
 def test_a_repository_with_no_mutation_rows_passes(tmp_path):
     assert scan(tmp_path) == []
 
