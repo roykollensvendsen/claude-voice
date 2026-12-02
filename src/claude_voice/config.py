@@ -60,6 +60,13 @@ from urllib.parse import urlsplit
 log = getLogger(__name__)
 FILE = Path("~/.config/claude-voice/config.toml")
 STATE_DIR = Path("~/.local/state/claude-voice")  # what the bridge keeps between runs
+#: Said under every message the voice carries, so the session words its answer for the person
+#: listening and puts it where the voice reads it: a separate SendMessage can reach a relay that
+#: no longer listens. The manager's check of a spoken yes strips it again (decisions.py).
+READ_BY_VOICE = (
+    "Your reply is read by the voice. Answer first, in this turn's reply text, and keep this "
+    "turn short; never send the answer by SendMessage. Other work goes in a later turn."
+)
 REPO = re.compile(r"[A-Za-z0-9-]+/[A-Za-z0-9._-]+")
 UPSTREAM = "roykollensvendsen/claude-voice"
 UPSTREAM_UI = "roykollensvendsen/claude-voice-ui"
