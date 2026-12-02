@@ -232,6 +232,13 @@ def send_record(hook_input: dict[str, Any], path: Path | None) -> None:
     if path is None or not (record["session_id"] and record["tool_use_id"]):
         return
     record["hash"] = call_hash(record["tool"], hook_input.get("tool_input") or {})
+    _send(record, path)
+
+
+def _send(record: dict[str, str], path: Path) -> None:
+    """One record line over the bridge's socket, waiting at most RECORD_SECONDS for its answer."""
+    if sys.platform == "win32":
+        return  # no Unix socket there; record_socket() names no place either
     with contextlib.suppress(OSError), socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as line:
         line.settimeout(RECORD_SECONDS)
         line.connect(str(path))
