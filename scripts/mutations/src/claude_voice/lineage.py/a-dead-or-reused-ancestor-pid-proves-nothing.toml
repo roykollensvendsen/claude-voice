@@ -1,0 +1,5 @@
+[[rule]]
+name = "a dead or reused ancestor pid proves nothing"
+file = "src/claude_voice/lineage.py"
+find = '^\s*if started is None or start_ticks\(ancestor\) != started:$'
+replace = '    if started is None:'
