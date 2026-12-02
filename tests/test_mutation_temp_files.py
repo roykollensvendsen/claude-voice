@@ -14,6 +14,7 @@ import sys
 import tempfile
 
 import pytest
+from fresh_runner import fresh_runner
 
 ROOT = pathlib.Path(__file__).parent.parent
 
@@ -31,9 +32,7 @@ def test_it_writes_files_it_cannot_delete(tmp_path):
 
 
 def _mutate(tmp_path, monkeypatch):
-    spec = importlib.util.spec_from_file_location("mutate_temp", ROOT / "scripts/mutate.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    module = fresh_runner("mutate_temp")
     project = tmp_path / "project"
     (project / "tests").mkdir(parents=True)
     (project / "tests" / "test_leaves_files.py").write_text(LEAVES_FILES)
@@ -125,10 +124,10 @@ def test_a_passing_test_keeps_no_temporary_files():
 SLOW = "import time\n\ndef test_it_takes_a_while():\n    time.sleep(60)\n"
 
 STOPPED_RUN = """
-import importlib.util, pathlib, sys
-spec = importlib.util.spec_from_file_location("mutate_stopped", sys.argv[1])
-mutate = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(mutate)
+import pathlib, sys, types
+mutate = types.ModuleType("mutate_stopped")
+mutate.__file__ = sys.argv[1]
+exec(compile(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"), sys.argv[1], "exec"), mutate.__dict__)
 mutate.ROOT = pathlib.Path(sys.argv[2])
 mutate.MUTATE_TMP = pathlib.Path(sys.argv[3])
 mutate.stop_cleanly()

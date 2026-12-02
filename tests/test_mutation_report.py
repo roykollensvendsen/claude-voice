@@ -9,6 +9,8 @@ import importlib.util
 import json
 import pathlib
 
+from fresh_runner import fresh_runner
+
 ROOT = pathlib.Path(__file__).parent.parent
 
 
@@ -26,8 +28,8 @@ RESULTS = [
 ]
 
 
-def test_the_report_counts_only_rules_whose_own_test_went_red():
-    figures = _mutate().figures(RESULTS)
+def test_the_mutation_report_counts_only_rules_whose_own_test_went_red():
+    figures = fresh_runner().figures(RESULTS)
     assert (figures["killed"], figures["total"]) == (1, 3)
 
 
