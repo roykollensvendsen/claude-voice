@@ -134,6 +134,22 @@ here is that line in full (rule-packs v1 notes, 4a51663e38be):
 > folder per job. *Why: the gate and the permission rules judge one plain command;
 > anything else, and any rule word inside a body, stops at the owner's box.*
 
+## Working without stopping the owner
+
+These habits keep a session from raising boxes. The line quoted above has the
+full form.
+
+- **One plain command per shell call.** No `&&`, `;` or `|`, and no awk or sed
+  programs. Read files with Read, search with Grep, and change them with Edit
+  or Write.
+- **gh commands carry literal values only.** No `$` and no loops, and one gh
+  command per call. Text that holds a `$` goes in a file, passed with
+  `--body-file`.
+- **Workers never write under a `.claude/` folder**, memory included. A note
+  worth keeping goes to the manager as a message.
+- **When a box or a refusal comes anyway**, tell the manager the exact command.
+  Never try it again in another form.
+
 ## When you are changing claude-voice itself
 
 If you are the session working in this repository on the owner's own machine,
