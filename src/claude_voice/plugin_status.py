@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import functools
 import json
+import unicodedata
 from typing import Any
 
 from .plugins import as_object
@@ -48,8 +49,16 @@ def one_line(answer: Any) -> str:
     else:
         said = json.dumps(answer, ensure_ascii=False)
     # RULE: each answer is cut to one short line
-    line = next((part.strip() for part in said.splitlines() if part.strip()), "")
+    line = next((plain for part in said.splitlines() if (plain := _plain(part))), "")
     return line if len(line) <= LINE else line[: LINE - 1].rstrip() + "…"
+
+
+def _plain(text: str) -> str:
+    """The text with no control or invisible characters, such as ones that flip its direction,
+    and its spaces evened out. A plugin's answer is read aloud and shown, so it hides nothing."""
+    # RULE: an answer keeps no invisible or control characters
+    kept = "".join(" " if c.isspace() else c for c in text if c.isspace() or unicodedata.category(c)[0] != "C")
+    return " ".join(kept.split())
 
 
 async def _ask(plugin: Any, tool: str) -> str:

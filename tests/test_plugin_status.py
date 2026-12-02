@@ -121,6 +121,13 @@ async def test_each_answer_is_cut_to_one_short_line():
     assert states["fan"] == '{"speed": 2, "on": true}'
 
 
+async def test_an_answer_keeps_no_invisible_or_control_characters():
+    flip, gap, escape = chr(0x202E), chr(0x200B), chr(0x1B)
+    hidden = FakePlugin("lamp", ["lamp_status"], answer={"say": f"{flip}{gap}\n{flip}On{gap}.{escape}[31m\tBright"})
+    out = await plugin_status.check([hidden], seconds=1)
+    assert out["answered"][0]["state"] == "On.[31m Bright"  # a line of only hidden ones counts as empty
+
+
 async def test_the_status_tool_is_called_with_no_arguments():
     lamp = FakePlugin("lamp", ["lamp_status"], answer={"say": "On."})
     await plugin_status.check([lamp], seconds=1)
