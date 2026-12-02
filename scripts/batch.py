@@ -17,6 +17,12 @@ its own:
 - `tree_check` and `after_failed_merge`: what to do once the merges ran;
 - `status_targets`: the heads that get the `batch` status main requires.
 
+A member that changes a gate file, one of the files that judge pull requests, is risky
+whatever its stamps say: both reviewers stamp it and the owner says yes. Build judges each
+member's own change with the gate check from this script's checkout, which is main's, never
+with the copy in the batch tree. It keeps each member's tier on this machine, outside every
+branch. The merge list reads the tiers there, and a member they do not call low is risky.
+
 The steps, each run by the batch owner except where it says otherwise:
 
     batch.py --repo O/R build --work DIR --body FILE [--owner-yes N:SHA ...]
@@ -43,6 +49,8 @@ against slips and habits, not against a session that means harm.
 from __future__ import annotations
 
 import argparse
+import functools
+import importlib.util
 import json
 import re
 import subprocess
@@ -88,6 +96,9 @@ class Member:
     stamps: list[dict[str, Any]] = field(default_factory=list)
     yes: dict[str, Any] | None = None
     body: str = ""
+    #: Why it is risky whatever its stamps say: the gate files it changes, or no local record
+    #: that says it is low.
+    gates: list[str] = field(default_factory=list)
 
 
 def _approving(m: Member) -> list[dict[str, Any]]:
@@ -95,6 +106,9 @@ def _approving(m: Member) -> list[dict[str, Any]]:
 
 
 def _risky(m: Member) -> bool:
+    # RULE: a member that touches a gate file is risky whatever its stamps say
+    if m.gates:
+        return True
     # RULE: a pull request is low only when every stamp says low
     return not all(s.get("tier") == "low" for s in m.stamps)
 
@@ -501,7 +515,13 @@ def status_targets(recorded: dict[int, str], quality_head: str, batch_head: str,
 
 Gh = Callable[[Sequence[str]], str]
 STATE = Path("~/.local/state/claude-voice").expanduser()
-SANDBOX = Path(__file__).resolve().parent.parent / ".claude/skills/review-contribution/sandboxed.sh"
+ROOT = Path(__file__).resolve().parent.parent
+SANDBOX = ROOT / ".claude/skills/review-contribution/sandboxed.sh"
+#: The gate check, read from this script's own checkout, which is main's: never from the batch
+#: tree, where a member could have changed it to judge itself.
+GATES = ROOT / "packages/voice-checks/src/voice_checks/gates.py"
+#: Where build keeps each batch's tiers, outside every branch, so no member can change them.
+BATCHES = "batches"
 CHECKS_LOG = "decision-checks.jsonl"
 FIELDS = "number,headRefOid,headRefName,isDraft,statusCheckRollup,body"
 
@@ -595,6 +615,7 @@ def build(
             left_out[m.number] = ["it does not apply cleanly on the batch so far"]
             continue
         m.patch_id = git(work, "patch-id", "--stable", stdin=git(work, "diff", tip, after) + "\n").partition(" ")[0]
+        m.gates = gate_changes(work, tip, after)
         why = why_not(m, built)
         if why:
             left_out[m.number] = why
@@ -609,12 +630,52 @@ def build(
     branch = branch_name(day, {line.split("refs/heads/")[-1] for line in heads.splitlines()})
     git(work, "branch", branch, tip)
     record = Recorded(branch, base, entries)
+    kept = local_record(where.state, branch)
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    kept.write_text(json.dumps({"tiers": {str(e.number): e.tier for e in entries}}), encoding="utf-8")
     body_file.write_text(render_body(record, exceptions(chosen), left_out, pinned(chosen)), encoding="utf-8")
     return [
         f"git -C {work} push origin {branch}",
         f"gh pr create --repo {repo} --draft --base main --head {branch}"
         f" --title 'batch: {branch}' --body-file {body_file}",
     ]
+
+
+@functools.cache
+def _gates() -> Any:
+    """The gate check from this script's own checkout, loaded by its path."""
+    spec = importlib.util.spec_from_file_location("main_gates", GATES)
+    if spec is None or spec.loader is None:
+        raise Stop(f"the gate check {GATES} cannot be loaded")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def gate_changes(work: Path, tip: str, after: str) -> list[str]:
+    """How the one member applied from `tip` to `after` touches a gate; empty when it does not."""
+    gates = _gates()
+    try:
+        # RULE: each member is judged on its own change, by the gate check on main
+        return list(gates.judge(work, tip, after))
+    except gates.GateError as failed:
+        # RULE: a member whose change cannot be judged is risky
+        return [f"its change could not be judged: {failed}"]
+
+
+def local_record(state: Path, branch: str) -> Path:
+    """Where build keeps a batch's tiers on this machine."""
+    return state / BATCHES / (branch.replace("/", "-") + ".json")
+
+
+def kept_tiers(state: Path, branch: str) -> dict[str, str]:
+    """Each member's tier as build kept it; empty when the record is missing or cannot be read."""
+    try:
+        kept = json.loads(local_record(state, branch).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    tiers = kept.get("tiers") if isinstance(kept, dict) else None
+    return {str(k): str(v) for k, v in tiers.items()} if isinstance(tiers, dict) else {}
 
 
 def _record(gh: Gh, repo: str, number: int) -> tuple[Recorded, dict[str, Any]]:
@@ -658,10 +719,13 @@ def merge_commands(gh: Gh, repo: str, number: int, where: Where, owner_yes: Sequ
     rows = read_jsonl(where.state / CHECKS_LOG)
     built = datetime.now().astimezone().isoformat()
     members, reasons = [], {}
+    tiers = kept_tiers(where.state, record.branch)
     for e in record.members:
         pr = json.loads(gh(["pr", "view", str(e.number), "--repo", repo, "--json", FIELDS]))
         m = _member(pr, repo, where.reviews, rows, vouched)
         m.patch_id = e.patch_id
+        # RULE: a member the local record does not call low is risky at the merge list
+        m.gates = [] if tiers.get(str(e.number)) == "low" else ["the local record does not call it low"]
         reasons[e.number] = ["it has a new commit since the batch was built"] if m.head != e.head else why_not(m, built)
         members.append(m)
     main_now = json.loads(gh(["api", f"repos/{repo}/commits/main"]))["sha"]

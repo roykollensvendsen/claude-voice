@@ -1,0 +1,5 @@
+[[rule]]
+name = "a row aimed at another file is a gate change"
+file = "src/voice_checks/gates.py"
+find = 'return row\.get\("file"\), row\.get\("find"\), row\.get\("replace"\)'
+replace = 'return None, row.get("find"), row.get("replace")'

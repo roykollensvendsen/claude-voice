@@ -1,0 +1,5 @@
+[[rule]]
+name = "a path or file that is not UTF-8 fails closed"
+file = "src/voice_checks/gates.py"
+find = 'return done\.stdout\.decode\("utf-8"\)'
+replace = 'return done.stdout.decode("utf-8", "replace")'

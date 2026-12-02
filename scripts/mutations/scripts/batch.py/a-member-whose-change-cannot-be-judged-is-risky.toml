@@ -1,0 +1,5 @@
+[[rule]]
+name = "a member whose change cannot be judged is risky"
+file = "scripts/batch.py"
+find = '^\s*return \[f"its change could not be judged: \{failed\}"\]$'
+replace = '        return []'

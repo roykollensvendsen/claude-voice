@@ -1,0 +1,5 @@
+[[rule]]
+name = "a member the local record does not call low is risky at the merge list"
+file = "scripts/batch.py"
+find = '^\s*m\.gates = \[\] if tiers\.get\(str\(e\.number\)\) == "low" else \["the local record does not call it low"\]$'
+replace = '        m.gates = []'

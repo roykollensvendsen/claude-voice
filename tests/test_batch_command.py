@@ -46,16 +46,20 @@ class World:
         self.base = git(self.seed, "rev-parse", "HEAD")
         self.prs = {}
 
-    def commit(self, name, text, message):
-        (self.seed / name).write_text(text, encoding="utf-8")
-        git(self.seed, "add", name)
+    def commit(self, name, text, message, also=None):
+        for each, words in {name: text, **(also or {})}.items():
+            (self.seed / each).parent.mkdir(parents=True, exist_ok=True)
+            (self.seed / each).write_text(words, encoding="utf-8")
+            git(self.seed, "add", each)
         git(self.seed, "commit", "--quiet", "-m", message)
 
-    def pull_request(self, number, name, text, *, draft=False, stamped=True, tier="low", body="", seen=None):
+    def pull_request(
+        self, number, name, text, *, draft=False, stamped=True, tier="low", body="", seen=None, also=None
+    ):
         """A pull request; its stamp records the body's Red-first lines, or `seen` when given."""
         red_first = [line for line in body.splitlines() if line.startswith("Red-first:")] if seen is None else seen
         git(self.seed, "checkout", "--quiet", "--detach", self.base)
-        self.commit(name, text, f"pull request {number}")
+        self.commit(name, text, f"pull request {number}", also)
         head = git(self.seed, "rev-parse", "HEAD")
         git(self.seed, "push", "--quiet", "origin", f"HEAD:refs/pull/{number}/head")
         patch = git(self.seed, "patch-id", "--stable", stdin=git(self.seed, "diff", self.base, head) + "\n").split()[0]
@@ -224,6 +228,61 @@ def test_build_takes_the_owners_yes_from_the_manager_for_a_risky_pull_request(wo
     assert [e.tier for e in batch.parse_body((world.root / "body.md").read_text(encoding="utf-8")).members] == ["risky"]
 
 
+GATE = ".github/workflows/checks.yml"
+IN_TREE = "packages/voice-checks/src/voice_checks/gate_files.toml"
+
+
+def second_stamp(world, number, tier="low"):
+    """The architect's stamp beside quality's, at the same head and patch."""
+    stamp = json.loads((world.reviews / f"claude-voice-{number}.quality.json").read_text(encoding="utf-8"))
+    other = {**stamp, "by": "voice-architect", "tier": tier}
+    (world.reviews / f"claude-voice-{number}.voice-architect.json").write_text(json.dumps(other), encoding="utf-8")
+
+
+def tiers(world):
+    return [e.tier for e in batch.parse_body((world.root / "body.md").read_text(encoding="utf-8")).members]
+
+
+def test_a_member_that_touches_a_gate_file_is_risky_whatever_its_stamps_say(world):
+    world.pull_request(4, GATE, "on: push\n")
+    with pytest.raises(batch.Stop, match="risky, and voice-architect has not stamped its head"):
+        build(world, FakeGh(world))
+
+
+def test_a_gate_member_with_both_stamps_and_the_owners_yes_is_cleared_as_risky(world):
+    head = world.pull_request(4, GATE, "on: push\n")
+    second_stamp(world, 4)
+    build(world, FakeGh(world), [f"4:{head}"])
+    assert tiers(world) == ["risky"]
+
+
+def test_each_member_is_judged_on_its_own_change_by_the_gate_check_on_main(world):
+    """Only the member that touches a gate is marked risky, not the whole batch."""
+    world.pull_request(4, "four.txt", "4\n")
+    head = world.pull_request(9, GATE, "on: push\n")
+    second_stamp(world, 9)
+    build(world, FakeGh(world), [f"9:{head}"])
+    assert tiers(world) == ["low", "risky"]
+
+
+def test_a_member_that_guts_the_judge_in_its_own_diff_is_still_risky(world):
+    gutted = "def judge(*args, **kwargs):\n    return []\n"
+    world.pull_request(4, "packages/voice-checks/src/voice_checks/gates.py", gutted, also={GATE: "on: push\n"})
+    with pytest.raises(batch.Stop, match="risky, and voice-architect has not stamped its head"):
+        build(world, FakeGh(world))
+
+
+def test_a_member_whose_change_cannot_be_judged_is_risky(tmp_path):
+    assert batch.gate_changes(tmp_path, "main", "HEAD")[0].startswith("its change could not be judged: ")
+
+
+def test_the_gate_list_is_read_from_mains_own_checkout(world):
+    """A member that drops a path from the list in its own tree, and touches that path."""
+    world.pull_request(4, IN_TREE, '[gates]\npaths = ["nothing/**"]\n', also={GATE: "on: push\n"})
+    with pytest.raises(batch.Stop, match="risky, and voice-architect has not stamped its head"):
+        build(world, FakeGh(world))
+
+
 def built(world):
     world.pull_request(4, "four.txt", "4\n")
     world.pull_request(9, "nine.txt", "9\n")
@@ -253,6 +312,34 @@ def test_merge_list_prints_the_status_and_merge_lines_for_a_green_batch(world):
     assert lines[:2] == batch.status_lines(REPO, heads, record.branch, "https://run/7")
     assert lines[2] == f"gh pr merge 4 --repo {REPO} --rebase --match-head-commit {heads[0]}"
     assert sum(line.startswith("gh pr merge") for line in lines) == 2
+
+
+def merge_list(world, body, record):
+    gh = FakeGh(world)
+    gh.answers["pr view 500"] = batch_view(body, record.members[-1].tip)
+    gh.answers[f"api repos/{REPO}/commits/main"] = {"sha": record.base}
+    return batch.merge_commands(gh, REPO, 500, world.where(), [])
+
+
+def test_a_member_the_local_record_marks_risky_stays_risky_at_the_merge_list(world):
+    body, record = built(world)
+    kept = batch.local_record(world.where().state, record.branch)
+    kept.write_text(json.dumps({"tiers": {"4": "risky", "9": "low"}}), encoding="utf-8")
+    with pytest.raises(batch.Stop, match="risky, and voice-architect has not stamped its head"):
+        merge_list(world, body, record)
+
+
+@pytest.mark.parametrize("kept", [None, "{not json", json.dumps({"tiers": {"9": "low"}})])
+def test_a_member_the_local_record_does_not_call_low_is_risky_at_the_merge_list(world, kept):
+    """A record that is missing, cannot be read, or leaves the member out."""
+    body, record = built(world)
+    path = batch.local_record(world.where().state, record.branch)
+    if kept is None:
+        path.unlink()
+    else:
+        path.write_text(kept, encoding="utf-8")
+    with pytest.raises(batch.Stop, match="#4 is no longer cleared: risky, and voice-architect has not stamped"):
+        merge_list(world, body, record)
 
 
 def test_merge_list_refuses_a_batch_whose_quality_run_is_not_green(world):
