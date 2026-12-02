@@ -13,6 +13,7 @@ import socket
 import subprocess
 import sys
 
+import psutil
 import pytest
 
 from claude_voice import lineage
@@ -44,6 +45,48 @@ def test_a_dead_or_reused_ancestor_pid_proves_nothing():
     gone.wait()
     assert lineage.start_ticks(gone.pid) is None
     assert not lineage.descends(os.getpid(), gone.pid, "1")
+
+
+CHAIN = """
+import subprocess, sys, time
+named, left = sys.argv[1], int(sys.argv[2])
+open("/proc/self/comm", "w").write(named)
+if left:
+    subprocess.Popen([sys.executable, "-c", sys.argv[3], named, str(left - 1), sys.argv[3]])
+else:
+    print(flush=True)
+time.sleep(30)
+"""
+
+
+def chain(depth):
+    """Processes named cvtestnamed, `depth` deep, each under the one before; their pids, top first."""
+    top = subprocess.Popen([sys.executable, "-c", CHAIN, "cvtestnamed", str(depth - 1), CHAIN], stdout=subprocess.PIPE)
+    top.stdout.readline()  # the last one is up and named
+    pids = [top.pid]
+    for _ in range(depth - 1):
+        pids.append(next(iter(psutil.Process(pids[-1]).children())).pid)
+    return top, pids
+
+
+def test_the_nearest_named_process_above_is_found_with_its_start():
+    top, (only,) = chain(1)
+    try:
+        assert lineage.nearest(only, "cvtestnamed") == (only, lineage.start_ticks(only), False)
+        assert lineage.nearest(only, "nosuchname") is None
+    finally:
+        top.kill()
+        top.wait()
+
+
+def test_a_named_process_under_another_of_its_name_is_nested():
+    top, (outer, inner) = chain(2)
+    try:
+        assert lineage.nearest(inner, "cvtestnamed") == (inner, lineage.start_ticks(inner), True)
+    finally:
+        psutil.Process(inner).kill()
+        top.kill()
+        top.wait()
 
 
 def test_without_the_kernels_word_on_the_sender_no_report_is_taken(monkeypatch):

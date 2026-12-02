@@ -1,0 +1,5 @@
+[[rule]]
+name = "a record line that is too long or not four strings is dropped"
+file = "src/claude_voice/hook_records.py"
+find = '^\s*if len\(raw\) > MAX_LINE:$'
+replace = '    if False:'

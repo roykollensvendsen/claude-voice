@@ -20,7 +20,6 @@ transcript, so a row also needs the refused call's own record from the PreToolUs
 
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 import os
@@ -161,19 +160,6 @@ class Reader:
 # -- the hook's own record of a call, and the match that makes a row (v1.3) -----------------
 
 
-def canonical(tool: str, given: dict[str, Any]) -> str:
-    """The sha256 of what a call would do (v1.1 f1): a command and its sandbox flag, a file's
-    path and a hash of its new text, or else the whole input with its keys sorted."""
-    if tool == "Bash":
-        what: Any = [given.get("command"), bool(given.get("dangerouslyDisableSandbox"))]
-    elif tool in ("Edit", "Write"):
-        text = str(given.get("new_string" if tool == "Edit" else "content", ""))
-        what = [given.get("file_path"), hashlib.sha256(text.encode()).hexdigest()]
-    else:
-        what = given
-    return hashlib.sha256(json.dumps([tool, what], sort_keys=True).encode()).hexdigest()
-
-
 @dataclass(frozen=True)
 class Proc:
     """A claude process: its pid, and when it started, so a pid used again is another process."""
@@ -242,8 +228,9 @@ class Matcher:
     """Rows for the owner: a refusal in a transcript that matches the hook's own record of the
     call on session, tool_use_id, tool and hash. Each record makes at most one row."""
 
-    def __init__(self, binder: Binder) -> None:
+    def __init__(self, binder: Binder, hash_of: Callable[[str, dict[str, Any]], str]) -> None:
         self.binder = binder
+        self.hash_of = hash_of  # the hook's own hash of a call, so both sides work it out alike
         self.records: dict[str, Record] = {}
 
     def record(self, record: Record, proc: Proc | None, nested: bool) -> bool:
@@ -259,7 +246,7 @@ class Matcher:
     def row(self, refusal: Refusal) -> Refusal | None:
         """The refusal as a row, when the hook recorded that very call; else None."""
         record = self.records.get(refusal.tool_use_id)
-        want = Record(refusal.session, refusal.tool_use_id, refusal.tool, canonical(refusal.tool, refusal.input))
+        want = Record(refusal.session, refusal.tool_use_id, refusal.tool, self.hash_of(refusal.tool, refusal.input))
         # RULE: a refusal with no matching record gives no row
         if record != want:
             return None
