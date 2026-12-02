@@ -2,8 +2,8 @@
 
 In dontAsk mode Claude Code refuses a call that would prompt, and no hook hears it: the refusal
 is written into the session's transcript as an error result to the refused call. The reader
-finds those, from where it stopped, and gives each refused call once. Turning one into a row
-for the owner waits on the design's v1.3, which matches it to the hook's own record.
+finds those, from where it stopped, and gives each refused call once. A refusal becomes a row
+for the owner only when it matches the hook's own record of that call (the design's v1.3).
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from claude_voice import denials
+from claude_voice import denials, phone_hook
 
 SESSION = "11111111-2222-3333-4444-555555555555"
 REFUSAL = (
@@ -146,7 +146,7 @@ class Alive:
 
 
 def matcher(*alive):
-    return denials.Matcher(denials.Binder(Alive(*alive) if alive else Alive(A, B)))
+    return denials.Matcher(denials.Binder(Alive(*alive) if alive else Alive(A, B)), phone_hook.call_hash)
 
 
 def refused(tool_use_id="t1", command="touch made.txt", session=SESSION, tool="Bash"):
@@ -155,7 +155,7 @@ def refused(tool_use_id="t1", command="touch made.txt", session=SESSION, tool="B
 
 def record_of(refusal):
     return denials.Record(
-        refusal.session, refusal.tool_use_id, refusal.tool, denials.canonical(refusal.tool, refusal.input)
+        refusal.session, refusal.tool_use_id, refusal.tool, phone_hook.call_hash(refusal.tool, refusal.input)
     )
 
 
@@ -223,7 +223,7 @@ def test_a_claude_under_a_claude_ancestor_is_never_bound():
 
 def test_after_the_bound_process_exits_a_new_one_binds():
     alive = Alive(A, B)
-    m = denials.Matcher(denials.Binder(alive))
+    m = denials.Matcher(denials.Binder(alive), phone_hook.call_hash)
     m.record(record_of(refused("t1")), A, nested=False)
     assert not m.record(record_of(refused("t2")), B, nested=False)  # conflict while A lives
     alive.procs.discard(A)
@@ -248,13 +248,3 @@ def test_a_subagents_refusal_makes_one_row_under_the_parent(tmp_path):
     m = matcher()
     assert m.record(record_of(found), A, nested=False)  # the subagent's hook names the parent's id
     assert m.row(found) == found and found.session == SESSION
-
-
-def test_a_call_is_hashed_by_what_it_would_do():
-    bash = denials.canonical("Bash", {"command": "ls", "description": "list"})
-    assert bash == denials.canonical("Bash", {"command": "ls", "description": "other words"})
-    assert bash != denials.canonical("Bash", {"command": "ls", "dangerouslyDisableSandbox": True})
-    edit = denials.canonical("Edit", {"file_path": "/a", "old_string": "x", "new_string": "y"})
-    assert edit == denials.canonical("Edit", {"file_path": "/a", "old_string": "z", "new_string": "y"})
-    assert edit != denials.canonical("Edit", {"file_path": "/a", "old_string": "x", "new_string": "q"})
-    assert denials.canonical("Grep", {"a": 1, "b": 2}) == denials.canonical("Grep", {"b": 2, "a": 1})

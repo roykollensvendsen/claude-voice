@@ -1,0 +1,5 @@
+[[rule]]
+name = "a call without its id or session sends no record"
+file = "src/claude_voice/phone_hook.py"
+find = '^\s*if path is None or not \(record\["session_id"\] and record\["tool_use_id"\]\):$'
+replace = '    if path is None:'
