@@ -215,12 +215,12 @@ def unreached(body: dict[str, Any], why: str) -> None:
     input, which may hold a secret. Writing it never stops the hook."""
     base = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
     path = Path(base) / "claude-voice" / "hook-unreached.jsonl"
-    # RULE: the log of unreached boxes never holds their input
     line = {
         "at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
         "session": body.get("session_id"),
         "kind": body.get("kind"),
         "tool": body.get("tool", "AskUserQuestion"),
+        # RULE: the log of unreached boxes never holds their input
         "why": why,
     }
     with contextlib.suppress(OSError):
