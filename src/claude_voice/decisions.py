@@ -47,7 +47,12 @@ from .transcript_files import PROJECTS_DIR, transcript_path
 
 FIRST = "origin: "
 VOICE = "origin: voice"
-FOOTER = "Your reply is read by the voice."  # what the bridge adds under each carried message
+# What the bridge adds under each carried message: transcripts.READ_BY_VOICE, which pulls in
+# the Agent SDK, so it is spelled out here. The tests of a carried yes fail when the two differ.
+FOOTER = (
+    "Your reply is read by the voice. Answer first, in this turn's reply text, and keep this "
+    "turn short; never send the answer by SendMessage. Other work goes in a later turn."
+)
 WRAPPER = "<cross-session-message"
 DECISIONS = "decisions.jsonl"
 LOG = "decision-checks.jsonl"
