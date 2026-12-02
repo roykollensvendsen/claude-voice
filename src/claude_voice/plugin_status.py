@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import functools
 import json
+import re
 import unicodedata
 from typing import Any
 
@@ -27,6 +28,11 @@ LINE = 120
 #: used. Until it finishes the plugin is not asked again, so calls never pile up on its lock
 #: in front of the owner's own commands.
 RUNNING: dict[str, asyncio.Future[Any]] = {}
+#: A terminal's codes: a colour or cursor code (ESC [ ... letter), a title or link (ESC ] ...
+#: ended by BEL or ESC \), or any other two-character escape.
+TERMINAL_CODE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|[@-_])")
+#: The zero-width joiner, which joins the parts of an emoji such as a family into one.
+JOINER = chr(0x200D)
 NOT_READ_ONLY = "its status tool is not marked read-only"
 NO_TOOL = "it has no status tool"
 
@@ -54,11 +60,19 @@ def one_line(answer: Any) -> str:
 
 
 def _plain(text: str) -> str:
-    """The text with no control or invisible characters, such as ones that flip its direction,
-    and its spaces evened out. A plugin's answer is read aloud and shown, so it hides nothing."""
+    """The text with no terminal codes and no control or invisible characters, such as ones
+    that flip its direction, and its spaces evened out. A plugin's answer is read aloud and
+    shown, so it hides nothing. The joiner inside an emoji made of several is kept."""
+    # RULE: an answer keeps no colour or other terminal codes
+    text = TERMINAL_CODE.sub("", text)
     # RULE: an answer keeps no invisible or control characters
-    kept = "".join(" " if c.isspace() else c for c in text if c.isspace() or unicodedata.category(c)[0] != "C")
+    kept = "".join(" " if c.isspace() else c for c in text if c.isspace() or _shown(c))
     return " ".join(kept.split())
+
+
+def _shown(c: str) -> bool:
+    # RULE: an emoji made of several keeps its joiners
+    return c == JOINER or unicodedata.category(c)[0] != "C"
 
 
 async def _ask(plugin: Any, tool: str) -> str:

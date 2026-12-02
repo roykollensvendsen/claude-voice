@@ -1,0 +1,5 @@
+[[rule]]
+name = "an answer keeps no colour or other terminal codes"
+file = "src/claude_voice/plugin_status.py"
+find = '^\s*text = TERMINAL_CODE\.sub\("", text\)$'
+replace = 'pass'
