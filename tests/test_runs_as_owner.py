@@ -50,6 +50,7 @@ KINDS = [
     ".xprofile",
     ".local/bin/x",
     "bin/x",
+    ".local/share/claude/versions/9.9.9",
     ".gitconfig",
     ".config/git/config",
     ".ssh/config",

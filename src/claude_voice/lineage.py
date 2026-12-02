@@ -69,6 +69,30 @@ def program(pid: int) -> Path | None:
         return None
 
 
+FileId = tuple[Path, int, int]  # a file's path, inode and size
+
+
+def program_id(pid: int) -> FileId | None:
+    """The program file a process runs, with the inode and size of the very file it started
+    from, even one replaced or removed since; None when it is gone."""
+    ran = program(pid)
+    try:
+        held = os.stat(f"/proc/{pid}/exe")
+    except OSError:
+        return None
+    return (ran, held.st_ino, held.st_size) if ran else None
+
+
+def file_id(path: Path) -> FileId | None:
+    """A file's resolved path, inode and size, or None when it is not there."""
+    try:
+        real = path.resolve()
+        held = real.stat()
+    except OSError:
+        return None
+    return (real, held.st_ino, held.st_size)
+
+
 def _step(pid: int) -> tuple[str, int] | None:
     """A process's start ticks and its parent, or None when it is gone or is init."""
     fields = _stat(pid)

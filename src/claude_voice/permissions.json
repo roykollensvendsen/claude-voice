@@ -324,7 +324,7 @@
       ".config/autostart/**", ".local/share/applications/**",
       ".bashrc", ".bash_profile", ".bash_login", ".profile", ".zshrc", ".zprofile", ".zshenv",
       ".config/fish/**", ".pam_environment", ".xprofile",
-      ".local/bin/**", "bin/**",
+      ".local/bin/**", "bin/**", ".local/share/claude/**",
       ".gitconfig", ".config/git/**",
       ".ssh/config", ".ssh/authorized_keys", ".ssh/rc", ".tmux.conf", ".config/tmux/**",
       ".claude/settings*.json", ".claude/hooks/**", ".claude/skills/**", ".claude/plugins/**", ".claude.json",
