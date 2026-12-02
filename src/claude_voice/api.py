@@ -212,6 +212,11 @@ STARTED_AT = datetime.now(UTC).isoformat(timespec="seconds")
 log = logging.getLogger("claude_voice")
 
 
+def _or_else[T](given: T | None, fallback: T) -> T:
+    """`given`, or `fallback` when none was given."""
+    return given or fallback
+
+
 def session_of(tool: str, arguments: Any) -> str | None:
     """The session a tool call is aimed at, if it is aimed at one."""
     if tool not in SESSION_TOOLS or not isinstance(arguments, dict):
@@ -283,7 +288,7 @@ class EventApi:
         self.usage = usage
         self.update_state, self.start_update, self.bridge = update_state, start_update, bridge
         self.output, self.pending, self.prs, self.news = output, pending, prs, news
-        self.roles = roles or (lambda: {"roles": []})
+        self.roles = _or_else(roles, lambda: {"roles": []})
         self.start_role = start_role
         self.ui_origins = [o.rstrip("/") for o in ui_origins or []]
         self.settings = settings  # how new sessions start: launch.Settings
@@ -294,13 +299,15 @@ class EventApi:
         # Open questions and approvals; the bridge sweeps out the ones no hook waits on.
         self.book = book or prompts.Book(HUB.publish)
         self.prompts = self.book.items  # by id
-        self.away = away or (lambda app_open: app_open)  # whether a question waits for the phone
+        self.away = _or_else(away, lambda app_open: app_open)  # whether a question waits for the phone
         # Questions on other machines, and how to answer one (fleet.Fleet); none without machines.
-        self.remote_prompts = remote_prompts or (lambda: [])
+        self.remote_prompts = _or_else(remote_prompts, lambda: [])
         self.answer_remote = answer_remote
         self.focus = focus  # bring a session's terminal to the front: terminals.Terminals, by id
         # The org chart, read only: every programme with None, or one by its code (None if unknown).
-        self.org = org or (lambda code: None if code else {"programmes": []})
+        self.org: Callable[[str | None], dict[str, Any] | None] = _or_else(
+            org, lambda code: None if code else {"programmes": []}
+        )
         self.clock = clock
         self._failures: list[float] = []
         # Who may answer an approval (routing.sort), recorded on it; every one still goes to the owner.
@@ -308,8 +315,8 @@ class EventApi:
         self._sorting: set[asyncio.Task[None]] = set()  # kept, so a running sort is not collected
         self.activity = activity  # where sessions wait or get stuck: activity.Activity, off by default
         self.triage = triage  # why a box came to the owner, logged: boxes.Triager.label; advice only
-        self.calls = calls or (lambda: None)  # the call log (calllog.CallLog), None while it is off
-        self.offered = offered or (lambda: [])  # the names of the tools this bridge offers now
+        self.calls = _or_else(calls, lambda: None)  # the call log (calllog.CallLog), None while it is off
+        self.offered = _or_else(offered, lambda: [])  # the names of the tools this bridge offers now
 
     def routes(self, mcp: Any) -> None:
         route = mcp.custom_route
