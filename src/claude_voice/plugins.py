@@ -301,19 +301,8 @@ def migrate_branches(specs: list[PluginSpec], path: Path | None = None) -> list[
     frozen: list[tuple[str, str]] = []
     changed = False
     for spec in specs:
-        found = body.get(spec.name)
-        # RULE: the branch is given once and a second start changes nothing
-        if not isinstance(found, dict) or "migrated_branch" in found:
+        if not _give_branch(spec, body.get(spec.name)):
             continue
-        before = _place(spec, branch=False)
-        # RULE: an approval that did not match is not given a branch
-        if found.get("place") != _hash(before):
-            continue
-        kept = sorted(_each(found) or spec.tools)  # the tools approved, not those configured now
-        if found.get("runs") == _hash({**before, "tools": kept}):
-            found["runs"] = _hash({**_place(spec), "tools": kept})
-        found["place"] = place_fingerprint(spec)
-        found["migrated_branch"] = {"value": spec.branch, "at": datetime.now(UTC).isoformat(timespec="seconds")}
         changed = True
         if spec.branch != "main":
             frozen.append((spec.name, spec.branch))
@@ -321,6 +310,24 @@ def migrate_branches(specs: list[PluginSpec], path: Path | None = None) -> list[
     if changed:
         _save(target, body)
     return sorted(frozen)
+
+
+def _give_branch(spec: PluginSpec, found: Any) -> bool:
+    """Give one plugin's approval, `found`, the branch its settings name, in place. Whether it
+    was given one: not when it already has one, or when its place no longer matches."""
+    # RULE: the branch is given once and a second start changes nothing
+    if not isinstance(found, dict) or "migrated_branch" in found:
+        return False
+    before = _place(spec, branch=False)
+    # RULE: an approval that did not match is not given a branch
+    if found.get("place") != _hash(before):
+        return False
+    kept = sorted(_each(found) or spec.tools)  # the tools approved, not those configured now
+    if found.get("runs") == _hash({**before, "tools": kept}):
+        found["runs"] = _hash({**_place(spec), "tools": kept})
+    found["place"] = place_fingerprint(spec)
+    found["migrated_branch"] = {"value": spec.branch, "at": datetime.now(UTC).isoformat(timespec="seconds")}
+    return True
 
 
 def frozen_branches_said(frozen: list[tuple[str, str]]) -> str | None:
@@ -722,6 +729,13 @@ def check_one(spec: PluginSpec, approvals: Path | None = None, client: Callable[
         if not inputs_approved(spec, listing, approvals):
             return _changed(spec, listing)
         return plugin, listing, "started"
+    return _ready_part(plugin, spec, listing, approvals)
+
+
+def _ready_part(
+    plugin: Plugin, spec: PluginSpec, listing: dict[str, dict[str, Any]], approvals: Path | None
+) -> Checked:
+    """The plugin with only its approved tools, the rest left waiting; None when none is approved."""
     ready, waiting = ready_and_waiting(spec, listing, approvals)
     if not ready:
         return _changed(spec, listing)
