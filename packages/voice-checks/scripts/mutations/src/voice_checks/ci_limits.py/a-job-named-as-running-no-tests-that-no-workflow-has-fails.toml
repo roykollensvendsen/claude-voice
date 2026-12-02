@@ -1,0 +1,5 @@
+[[rule]]
+name = "a job named as running no tests that no workflow has fails"
+file = "src/voice_checks/ci_limits.py"
+find = 'found \+= \[f"--no-tests \{gone\}: no workflow has this job; drop the name" for gone in sorted\(no_tests - seen\)\]'
+replace = 'found += []'
