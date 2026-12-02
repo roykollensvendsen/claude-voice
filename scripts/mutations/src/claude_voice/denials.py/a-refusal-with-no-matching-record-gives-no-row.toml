@@ -1,5 +1,5 @@
 [[rule]]
 name = "a refusal with no matching record gives no row"
 file = "src/claude_voice/denials.py"
-find = '^\s*if record != want:$'
-replace = '        if record is None:'
+find = '^\s*if self\.records\.get\(key\) != want:$'
+replace = '            if self.records.get(key) is None:'
