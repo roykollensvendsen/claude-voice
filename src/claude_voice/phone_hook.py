@@ -20,9 +20,11 @@ It uses the standard library only, so it needs none of the bridge's packages.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import os
 import shlex
+import socket
 import sys
 import time
 import urllib.error
@@ -33,6 +35,7 @@ from typing import Any, Protocol
 
 TIMEOUT = 300  # seconds the hook waits for the phone before the box shows at the screen
 ENV_FILE = Path("~/.config/claude-voice/env")
+RECORD_SECONDS = 0.5  # the longest a call waits for the bridge to take its record
 
 
 class Bridge(Protocol):
@@ -196,6 +199,52 @@ class HttpBridge:
             pass
 
 
+def call_hash(tool: str, given: dict[str, Any]) -> str:
+    """The sha256 of what a call would do: a command and its sandbox flag, a file's path and a
+    hash of its new text, or else the whole input with its keys sorted. The bridge works it out
+    again from the transcript, with this same function, and a row needs both to agree."""
+    if tool == "Bash":
+        what: Any = [given.get("command"), bool(given.get("dangerouslyDisableSandbox"))]
+    elif tool in ("Edit", "Write"):
+        text = str(given.get("new_string" if tool == "Edit" else "content", ""))
+        what = [given.get("file_path"), hashlib.sha256(text.encode()).hexdigest()]
+    else:
+        what = given
+    return hashlib.sha256(json.dumps([tool, what], sort_keys=True).encode()).hexdigest()
+
+
+def record_socket() -> Path | None:
+    """Where the bridge takes the hook's records of calls, or None where there is no such place."""
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    return Path(runtime) / "claude-voice" / "hook.sock" if runtime and sys.platform != "win32" else None
+
+
+def send_record(hook_input: dict[str, Any], path: Path | None) -> None:
+    """Tell the bridge of a call before Claude Code decides it: the session, the call's id, the
+    tool and the hash of what it would do. Nothing listening, or any error, sends nothing and
+    never delays the call more than a moment; the record only lets a refusal reach the owner."""
+    record = {
+        "session_id": str(hook_input.get("session_id") or ""),
+        "tool_use_id": str(hook_input.get("tool_use_id") or ""),
+        "tool": str(hook_input.get("tool_name") or ""),
+    }
+    # RULE: a call without its id or session sends no record
+    if path is None or not (record["session_id"] and record["tool_use_id"]):
+        return
+    record["hash"] = call_hash(record["tool"], hook_input.get("tool_input") or {})
+    with contextlib.suppress(OSError), socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as line:
+        line.settimeout(RECORD_SECONDS)
+        line.connect(str(path))
+        line.sendall(json.dumps(record).encode() + b"\n")
+        line.recv(16)  # the bridge answers once the record is in, before the call can be refused
+
+
+def record_call(hook_input: Any) -> None:
+    """Send the bridge the record of a call that is about to be decided; nothing else."""
+    if isinstance(hook_input, dict) and hook_input.get("hook_event_name") == "PreToolUse":
+        send_record(hook_input, record_socket())
+
+
 def spoken_to() -> str:
     """The session the voice is talking to, or nothing: the file the box-refusing hook reads too."""
     base = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
@@ -250,9 +299,8 @@ def settings_entries(python: str = "python3") -> dict[str, list[dict[str, Any]]]
     command = shlex.join([python, "-I", "-S", str(Path(__file__).resolve())])
     hook = {"type": "command", "command": command, "timeout": TIMEOUT + 30}
     return {
-        "PreToolUse": [
-            {"matcher": "AskUserQuestion", "hooks": [hook]},
-        ],
+        # every call, so a refused one can reach the owner; a question also goes to the phone
+        "PreToolUse": [{"matcher": "*", "hooks": [hook]}],
         "PermissionRequest": [{"matcher": "*", "hooks": [dict(hook)]}],
     }
 
@@ -301,6 +349,7 @@ def main() -> int:
         hook_input = json.load(sys.stdin)
     except ValueError:
         return 0
+    record_call(hook_input)
     token = _token()
     if not token:
         # RULE: a box the hook has no token for leaves a line in the log

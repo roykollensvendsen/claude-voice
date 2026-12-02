@@ -12,6 +12,7 @@ from __future__ import annotations
 import contextlib
 import socket
 import struct
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -62,6 +63,36 @@ def descends(pid: int, ancestor: int, started: str | None) -> bool:
             return False
         pid = int(fields[1])  # the parent
     return False
+
+
+def _name(pid: int) -> str:
+    """A process's short name as the kernel keeps it, or nothing when it is gone."""
+    try:
+        return Path(f"/proc/{pid}/comm").read_text(encoding="ascii", errors="replace").strip()
+    except OSError:
+        return ""
+
+
+def _above(pid: int) -> Iterator[tuple[int, str]]:
+    """`pid` and each process above it, up to but not including init, with its start ticks."""
+    for _ in range(MAX_DEPTH):
+        fields = _stat(pid)
+        if fields is None or pid <= 1:
+            return
+        yield pid, fields[19]
+        pid = int(fields[1])  # the parent
+
+
+def nearest(pid: int, name: str) -> tuple[int, str, bool] | None:
+    """The nearest process named `name` at or above `pid`: its pid, its start ticks, and
+    whether another process of that name runs above it. None when there is none."""
+    found: tuple[int, str] | None = None
+    for each, ticks in _above(pid):
+        if _name(each) == name:
+            if found:
+                return (*found, True)
+            found = (each, ticks)
+    return (*found, False) if found else None
 
 
 def peer_pid(sock: Any) -> int | None:

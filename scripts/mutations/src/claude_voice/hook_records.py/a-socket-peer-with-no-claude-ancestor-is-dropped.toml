@@ -1,0 +1,5 @@
+[[rule]]
+name = "a socket peer with no claude ancestor is dropped"
+file = "src/claude_voice/hook_records.py"
+find = '^\s*proc = denials\.Proc\(found\[0\], found\[1\]\) if found else None$'
+replace = '    proc = denials.Proc(found[0], found[1]) if found else denials.Proc(sender, "0")'
