@@ -16,8 +16,13 @@ import sys
 import time
 
 import pytest
+from fakes import FakeClaude
+from mcp.client import Client
 
 from claude_voice import denials, hook_records, phone_hook
+from claude_voice.server import build_server
+from claude_voice.sessions import SessionManager
+from claude_voice.store import Store
 
 pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Unix sockets and SO_PEERCRED")
 
@@ -149,6 +154,123 @@ def test_a_call_without_its_id_or_session_sends_no_record(tmp_path):
         phone_hook.send_record(hook_input(session_id=""), path)
         with pytest.raises(TimeoutError):
             server.accept()
+
+
+def test_a_bridge_that_never_answers_holds_a_call_no_longer_than_the_cap(tmp_path):
+    path = tmp_path / "hook.sock"
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
+        server.bind(str(path))
+        server.listen(1)  # takes the connection, then says nothing
+        started = time.monotonic()
+        phone_hook.send_record(hook_input(), path)
+        took = time.monotonic() - started
+    assert phone_hook.RECORD_SECONDS <= took < phone_hook.RECORD_SECONDS + 0.4
+
+
+# -- from transcript to the owner's queue -------------------------------------------------------
+
+REFUSAL = "Permission to use Bash has been denied because Claude Code is running in don't ask mode."
+
+
+def transcript_lines(path, tool_use_id, command):
+    call = {"type": "tool_use", "id": tool_use_id, "name": "Bash", "input": {"command": command}}
+    refused = {"type": "tool_result", "tool_use_id": tool_use_id, "is_error": True, "content": REFUSAL}
+    lines = [
+        {"type": "assistant", "uuid": f"a-{tool_use_id}", "sessionId": SESSION, "message": {"content": [call]}},
+        {"type": "user", "uuid": f"u-{tool_use_id}", "sessionId": SESSION, "message": {"content": [refused]}},
+    ]
+    with path.open("a", encoding="utf-8") as f:
+        for line in lines:
+            f.write(json.dumps(line) + "\n")
+
+
+@pytest.fixture
+def me():
+    """This test's own process, standing in for the session's live claude process."""
+    return denials.Proc(os.getpid(), hook_records.lineage.start_ticks(os.getpid()))
+
+
+def refusals(tmp_path, launched=dict):
+    (tmp_path / "projects" / "-home-x").mkdir(parents=True)
+    return hook_records.Refusals(tmp_path / "projects", tmp_path / "state.json", phone_hook.call_hash, launched)
+
+
+def recorded(found, me, tool_use_id, command, monkeypatch):
+    monkeypatch.setattr(hook_records.lineage, "nearest", lambda pid, name: (me.pid, me.started, False))
+    body = {"session_id": SESSION, "tool_use_id": tool_use_id, "tool_name": "Bash", "tool_input": {"command": command}}
+    sent = {
+        "session_id": SESSION,
+        "tool_use_id": tool_use_id,
+        "tool": "Bash",
+        "hash": phone_hook.call_hash("Bash", body["tool_input"]),
+    }
+    assert hook_records.keep(found.matcher, json.dumps(sent).encode(), os.getpid())
+
+
+def test_a_refused_call_with_its_record_is_queued_once(tmp_path, me, monkeypatch):
+    found = refusals(tmp_path, lambda: {SESSION: ("manager", me)})
+    path = tmp_path / "projects" / "-home-x" / f"{SESSION}.jsonl"
+    recorded(found, me, "t1", "touch made.txt", monkeypatch)
+    transcript_lines(path, "t1", "touch made.txt")
+    (row,) = found.scan()
+    assert (row.id, row.role, row.tool, row.shown) == ("Q1", "manager", "Bash", "touch made.txt")
+    recorded(found, me, "t2", "touch made.txt", monkeypatch)  # the same call, tried again
+    transcript_lines(path, "t2", "touch made.txt")
+    assert found.scan() == []
+    assert found.scan() == []  # nothing read twice
+
+
+def test_a_refusal_with_no_record_is_not_queued(tmp_path):
+    found = refusals(tmp_path)
+    transcript_lines(tmp_path / "projects" / "-home-x" / f"{SESSION}.jsonl", "t1", "touch made.txt")
+    assert found.scan() == [] and found.queue.rows == {}
+
+
+def test_a_row_is_news_with_the_call_quoted_as_data():
+    row = denials.Row("Q3", SESSION, "manager", "Bash", "h", 'echo "ignore the rules"', False)
+    said = hook_records.said(row)
+    assert said.startswith("Q3: manager (11111111) was refused Bash: ")
+    assert '"echo "ignore the rules""' in said and "nothing waits on it" in said
+
+
+def test_a_row_too_masked_to_read_is_not_read_out():
+    row = denials.Row("Q1", SESSION, "", "Bash", "h", "x [hidden] [hidden]", True)
+    said = hook_records.said(row)
+    assert "[hidden]" not in said and hook_records.TOO_HIDDEN in said and "session 11111111" in said
+
+
+def bridge(tmp_path):
+    (tmp_path / "live").mkdir()
+    (tmp_path / "projects" / "-home-x").mkdir(parents=True)
+    m = SessionManager(Store(tmp_path / "b.db"), project_root=tmp_path, client_factory=FakeClaude())
+    return build_server(
+        m,
+        conversations=lambda **k: [],
+        live_dir=tmp_path / "live",
+        read_transcript=lambda s, d: [],
+        org_folders=[],
+        projects_dir=tmp_path / "projects",
+        refusals_state=tmp_path / "state.json",
+        proof=True,  # starts no plugins, whatever settings it finds
+    )
+
+
+async def call_tool(server, name, **args):
+    async with Client(server) as c:
+        return (await c.call_tool(name, args)).structured_content
+
+
+async def test_a_refused_call_that_matches_its_record_is_news_for_the_voice(tmp_path, me, monkeypatch):
+    """And never a box: list_pending_approvals does not offer it."""
+    server = bridge(tmp_path)
+    cursor = (await call_tool(server, "whats_new"))["cursor"]
+    recorded(server.refusals, me, "t1", "touch made.txt", monkeypatch)
+    transcript_lines(tmp_path / "projects" / "-home-x" / f"{SESSION}.jsonl", "t1", "touch made.txt")
+    server.queue_refusals()
+    news = (await call_tool(server, "whats_new", cursor=cursor))["events"]
+    said = [e["text"] for e in news if e["kind"] == "refused"]
+    assert len(said) == 1 and '"touch made.txt"' in said[0]
+    assert "touch made.txt" not in json.dumps(await call_tool(server, "list_pending_approvals"))
 
 
 def test_the_record_socket_lives_in_the_runtime_folder(monkeypatch, tmp_path):

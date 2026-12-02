@@ -1,0 +1,5 @@
+[[rule]]
+name = "a row more than a quarter masked is not read out"
+file = "src/claude_voice/denials.py"
+find = '^\s*return masked\.count\(mark\) \* len\(mark\) \* 4 > len\(masked\)$'
+replace = '    return False'

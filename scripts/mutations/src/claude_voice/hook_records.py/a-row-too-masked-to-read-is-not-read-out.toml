@@ -1,0 +1,5 @@
+[[rule]]
+name = "a row too masked to read is not read out"
+file = "src/claude_voice/hook_records.py"
+find = '^\s*call = TOO_HIDDEN if row\.too_hidden else f.\"\{row\.shown\}\".$'
+replace = '    call = f"\"{row.shown}\""'

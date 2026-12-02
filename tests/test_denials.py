@@ -248,3 +248,39 @@ def test_a_subagents_refusal_makes_one_row_under_the_parent(tmp_path):
     m = matcher()
     assert m.record(record_of(found), A, nested=False)  # the subagent's hook names the parent's id
     assert m.row(found) == found and found.session == SESSION
+
+
+# -- the owner's queue ------------------------------------------------------------------------
+
+
+def add(queue, call="h1", session=SESSION, tool="Bash"):
+    return queue.add(session, "manager", tool, call, "touch made.txt", False)
+
+
+def test_a_call_already_waiting_makes_no_second_row():
+    queue = denials.Queue()
+    first = add(queue)
+    assert first.id == "Q1" and first.role == "manager"
+    assert add(queue) is None  # the same call retried
+    assert add(queue, call="h2").id == "Q2"
+    assert add(queue, session=OTHER).id == "Q3"  # another session's same call is its own row
+    assert add(queue, tool="Edit").id == "Q4"
+
+
+def test_the_owner_queue_keeps_at_most_kept_rows():
+    queue = denials.Queue()
+    for n in range(denials.KEPT + 3):
+        add(queue, call=f"h{n}")
+    assert len(queue.rows) == denials.KEPT
+    assert "Q1" not in queue.rows and f"Q{denials.KEPT + 3}" in queue.rows  # the oldest went first
+
+
+def test_a_row_more_than_a_quarter_masked_is_not_read_out():
+    assert not denials.too_hidden("curl -H 'Authorization: Bearer [hidden]' https://example.org/api", "[hidden]")
+    assert denials.too_hidden("x [hidden] [hidden]", "[hidden]")
+
+
+def test_the_owner_hears_the_part_of_a_call_that_matters():
+    assert denials.what("Bash", {"command": "ls -la", "description": "d"}) == "ls -la"
+    assert denials.what("Edit", {"file_path": "/a/b.py", "new_string": "x"}) == "/a/b.py"
+    assert denials.what("WebFetch", {"url": "u", "prompt": "p"}) == '{"prompt": "p", "url": "u"}'
