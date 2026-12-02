@@ -211,7 +211,18 @@ def _built_name_may_recurse(raw: list[str]) -> bool:
         # RULE: a built word followed by a flag rm reads as recursive asks
         if any(_rm_would_recurse(later) for i in built for later in words[i + 1 :]):
             return True
+        if _wrapped_built_may_recurse(words, at, built):
+            return True
     return False
+
+
+def _wrapped_built_may_recurse(words: list[str], at: int | None, built: list[int]) -> bool:
+    """Whether a command run by a wrapper has a built word followed by any flag that may recurse.
+    A wrapper's options are read loosely, so its name may be misplaced: every built word counts."""
+    lead = words[: at if at is not None else len(words)]
+    wrapped = any(QUOTING.sub("", word).rsplit("/", 1)[-1] in WRAPPERS for word in lead)
+    # RULE: behind a wrapper a built word followed by a flag that may recurse asks
+    return wrapped and any(_flags_may_recurse(words[i + 1 :]) for i in built)
 
 
 def removes_a_tree(command: str) -> bool:
