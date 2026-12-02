@@ -359,5 +359,6 @@ def test_the_merge_denies_are_kept_beside_the_files_own_denies(tmp_path, monkeyp
 
     role = {"upstream": BATCHED, "settings": str(own), "settings_sha256": hashlib.sha256(own.read_bytes()).hexdigest()}
     merged = json.loads(roles.settings_for(role))
-    assert merged["permissions"]["deny"] == ["Bash(rm *)", *roles.MERGE_DENIES]
+    own_and_merges = ["Bash(rm *)", *roles.MERGE_DENIES]
+    assert merged["permissions"]["deny"][: len(own_and_merges)] == own_and_merges  # the packs' denies follow
     assert merged["permissions"]["allow"] == ["Read"]
