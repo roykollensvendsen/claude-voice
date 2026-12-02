@@ -125,7 +125,22 @@ async def test_an_answer_keeps_no_invisible_or_control_characters():
     flip, gap, escape = chr(0x202E), chr(0x200B), chr(0x1B)
     hidden = FakePlugin("lamp", ["lamp_status"], answer={"say": f"{flip}{gap}\n{flip}On{gap}.{escape}[31m\tBright"})
     out = await plugin_status.check([hidden], seconds=1)
-    assert out["answered"][0]["state"] == "On.[31m Bright"  # a line of only hidden ones counts as empty
+    assert out["answered"][0]["state"] == "On. Bright"  # a line of only hidden ones counts as empty
+
+
+async def test_an_answer_keeps_no_colour_or_other_terminal_codes():
+    escape, bell = chr(0x1B), chr(0x07)
+    said = f"{escape}[1;31mOpen{escape}[0m and {escape}]0;title{bell}lit{escape}[2K"
+    coloured = FakePlugin("lamp", ["lamp_status"], answer={"say": said})
+    out = await plugin_status.check([coloured], seconds=1)
+    assert out["answered"][0]["state"] == "Open and lit"
+
+
+async def test_an_emoji_made_of_several_keeps_its_joiners():
+    family = chr(0x1F468) + chr(0x200D) + chr(0x1F469) + chr(0x200D) + chr(0x1F467)
+    home = FakePlugin("door", ["door_status"], answer={"say": f"Home: {family}"})
+    out = await plugin_status.check([home], seconds=1)
+    assert out["answered"][0]["state"] == f"Home: {family}"
 
 
 async def test_the_status_tool_is_called_with_no_arguments():
