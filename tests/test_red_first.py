@@ -401,6 +401,8 @@ def test_the_check_runs_from_any_folder_given_the_repository(tmp_path, monkeypat
     monkeypatch.setattr(
         red_first, "run_both", lambda b, h, cwd=None: real(b, h, cwd=cwd, setup=lambda tree: [sys.executable])
     )
+    # In CI the check would also write the run's summary page, which lives outside the test's folder.
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     monkeypatch.chdir(elsewhere)
