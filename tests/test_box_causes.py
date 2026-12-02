@@ -13,7 +13,7 @@ import pytest
 from claude_agent_sdk import ToolPermissionContext
 from fakes import FakeClaude
 
-from claude_voice import boxes, phone_hook, work
+from claude_voice import boxes, permissions, phone_hook, work
 from claude_voice.approvals import ApprovalBroker
 from claude_voice.boxes import Box, Rules
 from claude_voice.oauth import OAuthProvider
@@ -61,7 +61,8 @@ def test_an_ask_the_shipped_table_keeps_for_the_owner_is_named_owner_only(repo, 
 
 
 def test_an_owner_only_ask_is_a_shipped_ask_the_table_lets_no_folder_waive(repo, home):
-    owner_only = boxes.rules_for(str(repo), home).owner_only
+    owner_only = permissions.owner_only_asks()
+    assert boxes.rules_for(str(repo), home, owner_only).owner_only == owner_only
     assert "Bash(git push* --delete*)" in owner_only
     assert "Bash(gh pr review*)" not in owner_only  # the table lets a folder waive this one
 
