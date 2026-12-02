@@ -260,6 +260,13 @@ def hook_command(repos: list[str], terms: Path | None, python: str = "python3") 
     return " ".join(shlex.quote(part) for part in parts)
 
 
+def hook_repos(command: str) -> list[str]:
+    """The repositories a written session hook command is told of; none when it names none."""
+    words = shlex.split(command)
+    given = words[words.index("--repos") + 1] if "--repos" in words[:-1] else ""
+    return [repo for repo in given.split(",") if repo]
+
+
 def written_hook(settings: dict[str, Any]) -> str | None:
     """The session hook's command in these settings, if they have one."""
     for entry in (settings.get("hooks") or {}).get("PreToolUse") or []:

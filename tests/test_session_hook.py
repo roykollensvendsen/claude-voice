@@ -12,6 +12,7 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -419,12 +420,56 @@ def test_permissions_check_runs_each_repositorys_hook_once(tmp_path, capsys):
         good,
         permissions.Rules(allow=[], deny=[]),
         backup_root=tmp_path / "b",
-        hook=permissions.hook_command([], None, python=sys.executable),
+        hook=permissions.hook_command(["acme/garage"], None, python=sys.executable),
     )
     assert cli.main(["permissions", "--check", str(good)], env={}) == 0
-    assert "answers" in capsys.readouterr().out
+    assert capsys.readouterr().out == f"{good}: the session hook answers\n"
     assert cli.main(["permissions", "--check", str(bare)], env={}) == 1
     assert "claude-voice permissions" in capsys.readouterr().out
+
+
+@posix_only
+def test_a_hook_that_answers_but_lists_no_repositories_says_every_issue_asks(tmp_path, capsys):
+    from claude_voice import cli, permissions
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    hook = permissions.hook_command([], None, python=sys.executable)
+    permissions.apply(repo, permissions.Rules(allow=[], deny=[]), backup_root=tmp_path / "b", hook=hook)
+    assert cli.main(["permissions", "--check", str(repo)], env={}) == 0
+    said = capsys.readouterr().out
+    assert said.startswith(f"{repo}: the session hook answers, but its session hook lists no repositories")
+    assert "every new issue asks" in said and "org.toml" in said
+
+
+def test_a_folder_whose_session_hook_knows_no_repositories_is_named_with_the_fix(tmp_path, capsys, monkeypatch):
+    from claude_voice import cli, permissions
+
+    known, lost = tmp_path / "known", tmp_path / "lost"
+    hooks = {
+        known: permissions.hook_command(["acme/garage"], None),
+        lost: permissions.hook_command([], None),
+    }
+    for repo in hooks:
+        repo.mkdir()
+    monkeypatch.setattr(cli, "_session_hooks", lambda folders, env: hooks)
+    monkeypatch.setattr(cli, "_machine_names", lambda env: [])
+    monkeypatch.setattr(permissions, "backup_root", lambda home: tmp_path / "backups")
+    monkeypatch.setattr(cli, "_waivers", lambda rules, home: SimpleNamespace(for_folder=lambda folder: None))
+    home = tmp_path / "home"
+    home.mkdir()
+    assert cli.permissions_command([known, lost], dry_run=True, env={"HOME": str(home)}) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert f"{lost}: {cli.NO_REPOS}" in lines
+    assert not any(line.startswith(f"{known}: its session hook") for line in lines)
+
+
+def test_the_repositories_a_written_hook_is_told_of_are_read_back():
+    from claude_voice import permissions
+
+    assert permissions.hook_repos(permissions.hook_command(["b/x", "a/y"], Path("/t"))) == ["a/y", "b/x"]
+    assert permissions.hook_repos(permissions.hook_command([], None)) == []
+    assert permissions.hook_repos("python3 -I session_hook.py") == []
 
 
 def test_health_shows_a_session_hook_that_cannot_start(monkeypatch):
