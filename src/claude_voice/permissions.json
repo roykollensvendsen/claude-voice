@@ -445,6 +445,9 @@
       "*.local/share/ntfy/*",
       "*.local/state/ntfy/*",
       "*.local/state/messages-mcp/sent.jsonl*"
+    ],
+    "read tool only": [
+      "*.config/personal-terms*"
     ]
   }
 }
