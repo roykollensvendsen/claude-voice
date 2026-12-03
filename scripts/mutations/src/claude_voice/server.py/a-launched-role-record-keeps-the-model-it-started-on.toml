@@ -1,0 +1,5 @@
+[[rule]]
+name = "a launched role record keeps the model it started on"
+file = "src/claude_voice/server.py"
+find = '^        pinned\["model"\] = start\.model$'
+replace = '        pass'

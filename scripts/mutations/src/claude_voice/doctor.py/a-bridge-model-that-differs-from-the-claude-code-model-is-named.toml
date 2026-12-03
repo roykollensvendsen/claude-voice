@@ -1,0 +1,5 @@
+[[rule]]
+name = "a bridge model that differs from the claude code model is named"
+file = "src/claude_voice/doctor.py"
+find = '^    drift = bridge_model is not None and own is not None and own != bridge_model$'
+replace = '    drift = False'

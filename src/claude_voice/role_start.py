@@ -29,6 +29,7 @@ class Start:
     folder: Path
     name: str
     settings: str
+    model: str | None = None  # the full model id from the bridge settings; None when none is chosen
 
     @property
     def fingerprint(self) -> str:
@@ -44,9 +45,9 @@ def table(repos: config.Config, roles_file: Path | None) -> dict[str, dict[str, 
     return roles.load(roles_file, built_in)
 
 
-def checked(role: str, table: dict[str, dict[str, Any]], host: doctor.Host) -> Start:
-    """The role's folder, name and settings, or a refusal. An unknown role is a LookupError
-    that names the roles there are."""
+def checked(role: str, table: dict[str, dict[str, Any]], host: doctor.Host, model: str | None = None) -> Start:
+    """The role's folder, name, settings and model, or a refusal. An unknown role is a
+    LookupError that names the roles there are. `model` is the bridge settings' one choice."""
     # RULE: the retired approver role never starts
     if role == RETIRED_ROLE:
         raise Refused("The approver is retired, so it does not start; remove it from the roles file.")
@@ -61,4 +62,4 @@ def checked(role: str, table: dict[str, dict[str, Any]], host: doctor.Host) -> S
         )
     folder = roles.folder_for(spec)
     settings = roles.settings_for(spec, role)  # a role whose settings file is refused does not start
-    return Start(spec=spec, folder=folder, name=str(spec.get("name") or role), settings=settings)
+    return Start(spec=spec, folder=folder, name=str(spec.get("name") or role), settings=settings, model=model)

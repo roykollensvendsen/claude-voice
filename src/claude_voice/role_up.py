@@ -70,6 +70,7 @@ class Machine:
     sleep: Callable[[float], None] = time.sleep
     clock: Callable[[], float] = time.monotonic
     projects: Path = field(default=transcript_files.PROJECTS_DIR)
+    model: str | None = None  # today's [sessions] model from the bridge settings
 
 
 @dataclass(frozen=True)
@@ -122,7 +123,20 @@ def recorded(role: str, start: role_start.Start, store: _Settings) -> Record:
             f"{role}'s settings changed since it started, or its record predates the check. "
             "Start it fresh with start_role"
         )
+    _same_model(role, held, start)
     return Record(name=name, id=conversation, folder=folder)
+
+
+def _same_model(role: str, held: dict[str, Any], start: role_start.Start) -> None:
+    # RULE: a role started before model pins is not woken
+    if "model" not in held:
+        raise Refused(f"{role} was started before model pins; start it fresh with start_role")
+    # RULE: cv up wakes a role only on the model it was started on
+    if held["model"] != start.model:
+        raise Refused(
+            f"{role}'s model changed since it started: {held['model'] or 'none chosen'}, "
+            f"now {start.model or 'none chosen'}. Start it fresh with start_role"
+        )
 
 
 def _denies(file: Path) -> list[str]:
@@ -270,7 +284,7 @@ def up(role: str, machine: Machine) -> list[str]:
     """Bring `role` back, or refuse saying why. Returns the lines to print."""
     store = _Settings(machine.home / STATE / "bridge.db")
     try:
-        start = role_start.checked(role, machine.table, machine.host)
+        start = role_start.checked(role, machine.table, machine.host, model=machine.model)
     except (LookupError, role_start.Refused) as exc:
         raise Refused(str(exc).rstrip(".")) from None
     record = recorded(role, start, store)

@@ -73,6 +73,10 @@ It refuses, and says why, when:
 - the role's settings are not those it started with. `start_role` keeps a
   fingerprint of them in the role's record, and a role started before that
   has none. Start it fresh with `start_role`;
+- the model in the bridge settings, `[sessions] model`, is not the one the
+  role started on. `start_role` keeps that model in the role's record, or that
+  none was chosen. A role started before model pins has no such entry, so
+  each role is started fresh once after the change;
 - the role's folder does not yet refuse sessions writing the bridge's records.
   Run `claude-voice permissions` first;
 - the conversation was not held in the role's folder;
