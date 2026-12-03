@@ -969,13 +969,23 @@ def build_server(
         finally:
             looking.release()
 
-    def check_temp_disk() -> None:
-        """Measure the shared temporary disk, read-only, and tell whats_new when it passes a level."""
+    def check_temp_disk() -> list[tuple[str, str]]:
+        """Measure the shared temporary disk, read-only, and tell whats_new when it passes a level.
+        Returns what each programme's running manager is to hear then, as (address, text)."""
         said = temp_watch.look()
         # RULE: a temporary disk past a level is news for the voice
         if said:
             with looking:  # a look writes the same database; wait for it rather than share it
                 watcher.record("claude-voice", "temp_disk", said)
+        return temp_disk.to_managers(temp_watch, reachable(), org_now().placer(), address) if said else []
+
+    async def tell_temp_disk() -> None:
+        """Measure the disk, and send each manager its own folders on a task of its own. A level
+        is said once, so a message that fails is only logged."""
+        for name, text in await asyncio.to_thread(check_temp_disk):
+            sent = asyncio.ensure_future(tell_one(name, text, what="the temporary disk"))
+            in_flight.add(sent)
+            sent.add_done_callback(in_flight.discard)
 
     def launched_roles() -> dict[str, tuple[str, denials.Proc]]:
         """The roles the bridge started, by session: each one's name and claude process."""
@@ -1052,7 +1062,7 @@ def build_server(
                     with background_step("role stall", failures):
                         await tell_role_stall()
                     with background_step("temporary disk", failures):
-                        await asyncio.to_thread(check_temp_disk)  # at most every ten minutes
+                        await tell_temp_disk()  # at most every ten minutes
                     with background_step("refusal queue", failures):
                         await tell_refusals()
                     with background_step("update ended", failures):
@@ -3436,6 +3446,7 @@ def build_server(
     mcp.stuck_check = tell_stuck  # type: ignore[attr-defined]  # for tests
     mcp.role_stall_check = tell_role_stall  # type: ignore[attr-defined]  # for tests
     mcp.temp_disk_check = check_temp_disk  # type: ignore[attr-defined]  # for tests
+    mcp.temp_disk_tell = tell_temp_disk  # type: ignore[attr-defined]  # for tests
     mcp.queue_refusals = queue_refusals  # type: ignore[attr-defined]  # for tests
     mcp.update_news_check = tell_update_ended  # type: ignore[attr-defined]  # for tests
     mcp.refusals_tell = tell_refusals  # type: ignore[attr-defined]  # for tests

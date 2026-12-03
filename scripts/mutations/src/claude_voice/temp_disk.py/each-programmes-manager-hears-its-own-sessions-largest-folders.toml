@@ -1,0 +1,5 @@
+[[rule]]
+name = "each programmes manager hears its own sessions largest folders"
+file = "src/claude_voice/temp_disk.py"
+find = '^\s*if lead and at\.programme\.code in held:$'
+replace = 'if at.programme is not None and at.programme.code in held:'
