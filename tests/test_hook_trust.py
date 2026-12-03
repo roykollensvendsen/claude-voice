@@ -69,6 +69,25 @@ def test_the_hook_trusts_allow_only_from_the_bridge_s_own_process(tmp_path, monk
     assert not phone_hook.send_record(CALL, tmp_path / "b.sock")
 
 
+def test_an_allow_the_hook_does_not_trust_is_logged(tmp_path, monkeypatch):
+    """The bridge used the yes up as it answered; a refused allow must not vanish without a word."""
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    monkeypatch.setattr(phone_hook, "_main_pid", lambda seconds: os.getpid() + 1)
+    listening(tmp_path / "a.sock", b"allow\n")
+    assert not phone_hook.send_record(CALL, tmp_path / "a.sock")
+    [logged] = (tmp_path / "claude-voice" / "hook-unreached.jsonl").read_text(encoding="utf-8").splitlines()
+    assert {k: v for k, v in json.loads(logged).items() if k != "at"} == {
+        "session": SESSION,
+        "kind": "record",
+        "tool": "Bash",
+        "why": phone_hook.NOT_TRUSTED,
+    }
+    monkeypatch.setattr(phone_hook, "_main_pid", lambda seconds: os.getpid())
+    listening(tmp_path / "b.sock", b"ok\n")
+    assert not phone_hook.send_record(CALL, tmp_path / "b.sock")  # a plain ok is nothing to log
+    assert len((tmp_path / "claude-voice" / "hook-unreached.jsonl").read_text(encoding="utf-8").splitlines()) == 1
+
+
 def test_only_allow_lets_a_call_run(tmp_path, monkeypatch):
     monkeypatch.setattr(phone_hook, "_main_pid", lambda seconds: os.getpid())
     listening(tmp_path / "a.sock", b"ok\n")

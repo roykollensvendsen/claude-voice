@@ -53,6 +53,9 @@ ALLOW = {
 #: Past this, the log of unreached boxes becomes hook-unreached.jsonl.1 and a new one starts:
 #: two files at most, as with boxes.jsonl.
 UNREACHED_BYTES = 2_000_000
+#: Why a call stayed refused though the bridge said allow: the hook could not confirm the
+#: answer came from the bridge in time. The owner's yes for it is used up all the same.
+NOT_TRUSTED = "allow not trusted; the owner's yes for this call is used up"
 
 
 class Bridge(Protocol):
@@ -286,7 +289,17 @@ def send_record(hook_input: dict[str, Any], path: Path | None) -> bool:
         return False
     record["hash"] = _hash_of(hook_input)
     deadline = time.monotonic() + RECORD_SECONDS
-    return _allowed(*_send(record, path), deadline)
+    answer, peer = _send(record, path)
+    allowed = _allowed(answer, peer, deadline)
+    _log_untrusted(record, answer != b"allow\n" or allowed)
+    return allowed
+
+
+def _log_untrusted(record: dict[str, str], fine: bool) -> None:
+    """One line in the unreached log when the bridge said allow and the hook could not trust it."""
+    # RULE: an allow the hook does not trust is logged
+    if not fine:
+        unreached({"session_id": record["session_id"], "kind": "record", "tool": record["tool"]}, NOT_TRUSTED)
 
 
 def _allowed(answer: bytes, peer: int | None, deadline: float) -> bool:
