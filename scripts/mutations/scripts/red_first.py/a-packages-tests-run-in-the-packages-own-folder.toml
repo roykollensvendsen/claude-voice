@@ -1,0 +1,5 @@
+[[rule]]
+name = "a packages tests run in the packages own folder"
+file = "scripts/red_first.py"
+find = '^\s*here = tree / project if project else tree$'
+replace = 'here = tree'
