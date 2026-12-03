@@ -1,0 +1,5 @@
+[[rule]]
+name = "a selected mutation run fails on any rule not killed and compares no total"
+file = "scripts/ratchet.py"
+find = '^\s*found \+= not_killed\(now\["mutation"\]\)$'
+replace = 'found += []'

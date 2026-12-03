@@ -1,0 +1,5 @@
+[[rule]]
+name = "a removed mutation row fails the selected run unless the body names it"
+file = "scripts/mutate.py"
+find = '^\s*return \[line for line in said if not line\.startswith\("changes the row"\) and line not in excused\]$'
+replace = 'return []'

@@ -1,0 +1,5 @@
+[[rule]]
+name = "a change to a whole table path selects every rule"
+file = "scripts/mutate.py"
+find = '^\s*if any\(matches\(path, whole\) for path in changed\):$'
+replace = 'if False:'

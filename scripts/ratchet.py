@@ -26,6 +26,11 @@ suite nor the mutations, so continuous integration still has the last word.
 integration passes the pull request's text). `--skip-mutation`, for a quick local look,
 runs no mutation on either side: it keeps the figures in `--levels` when given, and
 otherwise leaves mutation out of the comparison. Continuous integration never skips it.
+
+`--mutation selected` is what continuous integration runs (batch-only-checks v1.3). The
+mutation run takes only the rules the change since `--base` reaches, and each of them must
+be killed. Its total is then a part of the table, so no total is compared. Every other
+measure is compared as before. A full local `check` still compares the whole total.
 """
 
 from __future__ import annotations
@@ -317,20 +322,23 @@ def timed[T](run: Callable[[], T]) -> tuple[T, float, float | None]:
     return result, wall, (round(after - before, 1) if before is not None and after is not None else None)
 
 
-def mutation_command(report: Path | None) -> list[str]:
-    """The mutation run, asked to write its report rule by rule where the checks keep it."""
-    return ["uv", "run", "python", "scripts/mutate.py", *(["--json", str(report)] if report else [])]
+def mutation_command(report: Path | None, since: str | None = None) -> list[str]:
+    """The mutation run, asked to write its report rule by rule where the checks keep it.
+
+    With `since`, only the rules a change since that commit reaches (batch-only-checks v1.3)."""
+    selection = ["--files-changed-since", since] if since else []
+    return ["uv", "run", "python", "scripts/mutate.py", *selection, *(["--json", str(report)] if report else [])]
 
 
 def mutation_figures(
-    skip_mutation: bool, recorded: dict[str, Any] | None, mutations: Path | None
+    skip_mutation: bool, recorded: dict[str, Any] | None, mutations: Path | None, since: str | None = None
 ) -> dict[str, int] | None:
     """How many rules the mutation run saw guarded. A quick look keeps the recorded figures,
     or has none when nothing was recorded: then mutation is left out of the comparison."""
     if skip_mutation:
         # RULE: a quick measure with no recorded figures runs no mutation
         return recorded.get("mutation") if recorded else None
-    mutate = _run(*mutation_command(mutations))
+    mutate = _run(*mutation_command(mutations, since))
     tally = re.search(r"(\d+)/(\d+) rules turned off.*$", mutate.stdout, re.MULTILINE)
     killed, total = (int(tally[1]), int(tally[2])) if tally else (0, 1)
     if mutate.returncode:
@@ -371,7 +379,10 @@ class BaseUnmeasured(SystemExit):
 
 
 def measure(
-    skip_mutation: bool = False, recorded: dict[str, Any] | None = None, mutations: Path | None = None
+    skip_mutation: bool = False,
+    recorded: dict[str, Any] | None = None,
+    mutations: Path | None = None,
+    since: str | None = None,
 ) -> dict[str, Any]:
     """Every measure, from the tree as it is."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -388,7 +399,7 @@ def measure(
     type_errors = re.search(r"Found (\d+) errors?", types.stdout)
     return {
         "coverage": coverage,
-        "mutation": mutation_figures(skip_mutation, recorded, mutations),
+        "mutation": mutation_figures(skip_mutation, recorded, mutations, since),
         "tests": int(passed[1]) if passed else 0,
         "lint_errors": len(json.loads(lint.stdout or "[]")),
         "type_errors": int(type_errors[1]) if type_errors else 0,
@@ -457,12 +468,28 @@ def _differs(metric: str, recorded: Any, now: Any) -> bool:
     return abs(_score(now) - _score(recorded)) > wobble
 
 
-def compare(base: dict[str, Any], now: dict[str, Any], allowed: set[str], skip_mutation: bool = False) -> list[str]:
+def not_killed(figures: dict[str, int] | None) -> list[str]:
+    """What a selected mutation run left unguarded: every rule it took must be killed."""
+    if figures is None:
+        return ["mutation has no figure from the selected run"]
+    missed = figures["total"] - figures["killed"]
+    return [f"mutation: {missed} of {figures['total']} selected rules not killed"] if missed else []
+
+
+def compare(
+    base: dict[str, Any], now: dict[str, Any], allowed: set[str], skip_mutation: bool = False, selected: bool = False
+) -> list[str]:
     """What is wrong: a measure worse than the base without an exception, or a measure one side
     has no figure for. The time the suite takes is never one of them. Better levels need no
-    recording: main measures its own. Only a check asked to skip the mutation run may lack it."""
+    recording: main measures its own. Only a check asked to skip the mutation run may lack it.
+
+    A `selected` check ran only the rules its change reaches, so it compares no mutation total."""
     found = []
     for metric in (*HIGHER, *LOWER):
+        if metric == "mutation" and selected:
+            # RULE: a selected mutation run fails on any rule not killed and compares no total
+            found += not_killed(now["mutation"])
+            continue
         if metric not in base:
             continue  # a measure added since the base: nothing to compare with yet
         if base[metric] is None or now[metric] is None:
@@ -632,7 +659,16 @@ def main() -> int:
     parser.add_argument("--skip-mutation", action="store_true")
     parser.add_argument("--mutations", type=Path, help="where the mutation run writes its report, rule by rule")
     parser.add_argument("--fast", action="store_true", help="only what the code shows, and the rule rows: no suite")
+    parser.add_argument(
+        "--mutation",
+        choices=("all", "selected"),
+        default="all",
+        help="selected: mutate only the rules the change since --base reaches, each must be killed, no total",
+    )
     args = parser.parse_args()
+    if args.mutation == "selected" and args.skip_mutation:
+        parser.error("--mutation selected runs the selected rules; it cannot also skip the mutation run")
+    selected = args.mutation == "selected"
     stop_cleanly()
     if args.action == "measure":
         now = measure(args.skip_mutation)
@@ -648,17 +684,26 @@ def main() -> int:
         # RULE: a fast check never runs the suite or the mutations
         return said(fast(args.base))
     try:
-        base = base_levels(args.levels, lambda: measure_at(args.base, args.skip_mutation))
+        # a selected check compares no mutation total, so the base needs no mutation run
+        base = base_levels(args.levels, lambda: measure_at(args.base, args.skip_mutation or selected))
     except BaseUnmeasured as red:
         # RULE: the check names mains red suite and not the pull request
         print(str(red), file=sys.stderr)
         return BASE_UNMEASURED
-    now = measure(args.skip_mutation, base, args.mutations)
+    now = measure(args.skip_mutation, base, args.mutations, commit_of(args.base) if selected else None)
     if args.out:
         write_levels(args.out, now)
     for note in notes(now):
         print(note)
-    return said(compare(base, now, exceptions(os.environ.get("RATCHET_EXCEPTIONS", "")), args.skip_mutation))
+    allowed = exceptions(os.environ.get("RATCHET_EXCEPTIONS", ""))
+    return said(compare(base, now, allowed, args.skip_mutation, selected))
+
+
+def commit_of(ref: str) -> str:
+    """`ref` as a commit id, for the mutation run's selection; as given when this clone lacks it,
+    and the mutation run then takes every rule."""
+    sha = _run("git", "rev-parse", "--verify", "--quiet", "--end-of-options", f"{ref}^{{commit}}", cwd=ROOT)
+    return sha.stdout.strip() if sha.returncode == 0 else ref
 
 
 def said(found: list[str]) -> int:

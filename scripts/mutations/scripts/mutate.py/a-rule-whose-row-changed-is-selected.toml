@@ -1,0 +1,5 @@
+[[rule]]
+name = "a rule whose row changed is selected"
+file = "scripts/mutate.py"
+find = '^\s*return \[rule for rule in rows if rule in picked or _touches\(rule, touched, files_of, imports_of\)\]$'
+replace = 'return [rule for rule in rows if _touches(rule, touched, files_of, imports_of)]'

@@ -1,0 +1,5 @@
+[[rule]]
+name = "a rule whose test file changed is selected"
+file = "scripts/mutate.py"
+find = '^\s*if changed\.intersection\(tests\):$'
+replace = 'if False:'
