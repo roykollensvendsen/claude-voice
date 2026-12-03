@@ -1,0 +1,5 @@
+[[rule]]
+name = "a batch run without each job main requires passed is refused"
+file = "scripts/batch.py"
+find = '^    out \+= \[f"the batch.s run has no passed \{name\}, which main requires of a batch" for name in _unpassed\(rollup\)\]$'
+replace = "    pass"
