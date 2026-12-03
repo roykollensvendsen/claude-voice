@@ -71,6 +71,7 @@ from . import (
     prompts,
     renames,
     restarts,
+    role_start,
     roles,
     roster,
     routing,
@@ -96,8 +97,6 @@ from .tree import SessionTree
 
 MIN_TOKEN_CHARS = 32
 READ_ONLY = ToolAnnotations(read_only_hint=True)
-#: The approver role, retired (approver v4.1): a roles file may still name it, but it never starts.
-RETIRED_ROLE = "approver"
 SENDING_SAY = (
     "The message to {name} is on its way but not yet confirmed. Read the session's output "
     "with read_session_output in a moment to see that it arrived."
@@ -1776,29 +1775,19 @@ def build_server(
         raise ToolError(f"{name} was started but did not appear among the running sessions")
 
     async def launch_role(role: str, task: str | None) -> dict[str, Any]:
-        # RULE: the retired approver role never starts
-        if role == RETIRED_ROLE:
-            raise ToolError("The approver is retired, so it does not start; remove it from the roles file.")
-        table = role_table()
-        if role not in table:
-            raise LookupError(f"No role {role!r}; there are: {', '.join(sorted(table))}")
-        spec = table[role]
-        blockers = doctor.before_role(host, spec) if spec.get("guard") else []
-        # RULE: a contribute session does not start while something it needs is missing
-        if blockers:
-            raise ToolError(
-                "Not started; first: " + "; ".join(f"{b['title']}: {b['detail']}. Fix: {b['fix']}" for b in blockers)
-            )
-        folder = roles.folder_for(spec)
-        name = unused_name(str(spec.get("name") or role))
-        settings = roles.settings_for(spec, role)  # a role whose settings file is refused does not start
+        try:
+            start = role_start.checked(role, role_table(), host)
+        except role_start.Refused as exc:
+            raise ToolError(str(exc)) from None
+        folder = start.folder
+        name = unused_name(start.name)
         how, _, _ = how_to_start(str(folder), name, None, None)
         try:
             await start_background(
                 str(folder),
                 name,
-                prompt=roles.first_message(spec, folder, task),
-                settings=settings,
+                prompt=roles.first_message(start.spec, folder, task),
+                settings=start.settings,
                 **how,
             )
         except Exception as exc:

@@ -1,0 +1,50 @@
+"""What a role needs before it may start, checked in one place for every way a role starts.
+
+The bridge's `start_role` uses it today. A command that brings an ended role back will use it
+too (#602), so both pass the same checks and start with the same folder and settings.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from . import doctor, roles
+
+#: The approver role, retired (approver v4.1): a roles file may still name it, but it never starts.
+RETIRED_ROLE = "approver"
+
+
+class Refused(Exception):
+    """The role may not start; the text says why and what to do."""
+
+
+@dataclass(frozen=True)
+class Start:
+    """What one role starts with, once every check has passed."""
+
+    spec: dict[str, Any]
+    folder: Path
+    name: str
+    settings: str
+
+
+def checked(role: str, table: dict[str, dict[str, Any]], host: doctor.Host) -> Start:
+    """The role's folder, name and settings, or a refusal. An unknown role is a LookupError
+    that names the roles there are."""
+    # RULE: the retired approver role never starts
+    if role == RETIRED_ROLE:
+        raise Refused("The approver is retired, so it does not start; remove it from the roles file.")
+    if role not in table:
+        raise LookupError(f"No role {role!r}; there are: {', '.join(sorted(table))}")
+    spec = table[role]
+    blockers = doctor.before_role(host, spec) if spec.get("guard") else []
+    # RULE: a contribute session does not start while something it needs is missing
+    if blockers:
+        raise Refused(
+            "Not started; first: " + "; ".join(f"{b['title']}: {b['detail']}. Fix: {b['fix']}" for b in blockers)
+        )
+    folder = roles.folder_for(spec)
+    settings = roles.settings_for(spec, role)  # a role whose settings file is refused does not start
+    return Start(spec=spec, folder=folder, name=str(spec.get("name") or role), settings=settings)
