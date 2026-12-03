@@ -164,8 +164,18 @@ def _plain_command(command: str) -> tuple[list[str], int]:
             plain = bool(FLAG.fullmatch(word)) or _plain_path(word)
         # RULE: a box read to the voice carries only words known to be plain
         if plain:
-            shown.append(word)
+            shown.append(_said(word, i == 0))
     return shown, len(words) - len(shown)
+
+
+def _said(word: str, program: bool) -> str:
+    """How a plain word is read out. A name can hold a secret, so a path is said only as a
+    path, and a program run by its path only by a known program's name."""
+    if program:
+        name = Path(word).name if "/" in word else word
+        return name if name == word or name in SUBCOMMAND_PROGRAMS else "a program"
+    # RULE: a path is read to the voice by its kind never its name
+    return "a path" if _plain_path(word) else word
 
 
 def spoken(tool: str, text: str, cut: bool = False) -> str:
@@ -174,7 +184,7 @@ def spoken(tool: str, text: str, cut: bool = False) -> str:
         shown, left_out = _plain_command(text)
         line = " ".join(shown) + (f" and {left_out} more words" if left_out else "")
     elif tool in PATH_TOOLS and _plain_path(text) and not cut:
-        line = f"{tool} {text}"  # an edit's new text is never read out
+        line = f"{tool} a file"  # neither the file's name nor an edit's new text is read out
     else:
         line = tool
     return line if len(line) <= SPOKEN_INPUT else line[:SPOKEN_INPUT].rstrip() + "…"
