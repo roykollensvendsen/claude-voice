@@ -354,23 +354,46 @@ def _shape(command: str) -> tuple[bool, str | None]:
     # RULE: a git variable in the hook environment fails the plain shape
     if any(name.startswith("GIT_") and name not in HARMLESS_GIT for name in os.environ):
         return False, None
+    words = _plain_lines(command)
+    if words is None:
+        return False, None
+    after_cd, folder = _cd_folder(words)
+    if not after_cd:
+        return False, None
+    return _plain_push(words, folder)
+
+
+def _plain_lines(command: str) -> list[list[str]] | None:
+    """The words of the command's one or two lines, split at `&&`, or None when a line holds
+    anything unsafe or cannot be read."""
     # The raw command, so a redirection, whose target bash may run as a command, fails the shape.
     text = command.strip(" \t")
     head, joiner, tail = text.partition("&&")
     lines = [head, tail] if joiner else [head]
     # RULE: a second command never rides on a plain push
     if any(UNSAFE.search(line) for line in lines):
-        return False, None
+        return None
     try:
-        words = [shlex.split(line) for line in lines]
+        return [shlex.split(line) for line in lines]
     except ValueError:
-        return False, None
+        return None
+
+
+def _cd_folder(words: list[list[str]]) -> tuple[bool, str | None]:
+    """Whether a first line is a plain `cd <folder>`, and that folder; True and None with no
+    first line."""
     folder = None
-    if joiner:
+    if len(words) == 2:
         if len(words[0]) != 2 or words[0][0] != "cd" or not _literal(words[0][1]):
             return False, None
         # RULE: a push is judged by the remotes of the folder it runs in
         folder = words[0][1]
+    return True, folder
+
+
+def _plain_push(words: list[list[str]], folder: str | None) -> tuple[bool, str | None]:
+    """Whether the last line is `git push <words>` or `git -C <folder> push <words>` in the
+    plain shape, and the folder it runs in."""
     # RULE: a git setting given in the environment on the line fails the plain shape
     rest = words[-1][1:] if words[-1][:1] == ["git"] else []
     if rest[:1] == ["-C"]:
@@ -379,13 +402,18 @@ def _shape(command: str) -> tuple[bool, str | None]:
         folder, rest = _join(folder, rest[1]), rest[2:]
     if rest[:1] != ["push"]:
         return False, None
-    for word in rest[1:]:
+    return (True, folder) if _plain_args(rest[1:]) else (False, None)
+
+
+def _plain_args(args: list[str]) -> bool:
+    """Whether every word after `push` is an allowed option or a plain name."""
+    for word in args:
         # RULE: a push option outside the allowed few fails the plain shape
         if word.startswith("-") and word not in PUSH_OPTIONS and not LEASE.fullmatch(word):
-            return False, None
+            return False
         if word.startswith((":", "+", "~")):
-            return False, None
-    return True, folder
+            return False
+    return True
 
 
 def _segments(command: str) -> list[list[str]]:
@@ -409,9 +437,7 @@ def _pushes(
     starts in."""
     found = []
     segments = _segments(command)
-    # Another command on the line may set up an alias before git runs, so an alias is followed
-    # only on a line with no other command but `cd`.
-    alone = sum(1 for words in segments if words[:1] not in ([], ["cd"])) <= 1
+    alone = _alone(segments)
     for raw in segments:
         words, set_here = _without_environment(raw)
         if len(words) == 2 and words[0] == "cd":
@@ -425,6 +451,12 @@ def _pushes(
             if push is not None:
                 found.append(push)
     return found
+
+
+def _alone(segments: list[list[str]]) -> bool:
+    """Whether a line runs no command but git and `cd`. Another command on the line may set up
+    an alias before git runs, so an alias is followed only on such a line."""
+    return sum(1 for words in segments if words[:1] not in ([], ["cd"])) <= 1
 
 
 def _git_options(rest: list[str], folder: str | None) -> tuple[list[str], str | None, tuple[str, ...]]:
@@ -561,6 +593,12 @@ def _fork_only(push: Push, upstream: str, remote_url: Callable[[str], str | None
             "read where it goes. A contribute session pushes to a fork named by a plain GitHub address, "
             "such as git@github.com:<you>/<repo>.git or https://github.com/<you>/<repo>."
         )
+    return _reaches_upstream(urls, upstream)
+
+
+def _reaches_upstream(urls: str, upstream: str) -> str | None:
+    """Why a push to these addresses is refused when one is a repository of the upstream's
+    owner, or None."""
     owner = upstream.partition("/")[0].lower()
     reached = [url for url in urls.splitlines() if _owner_of(url) == owner]
     # RULE: a contribute session never pushes to the upstream repository
@@ -573,6 +611,16 @@ def _fork_only(push: Push, upstream: str, remote_url: Callable[[str], str | None
             f"then `gh pr create --repo {upstream}`. "
             f"For a role that works on the owner's own repository, the owner sets {TURN_ON} in its role entry."
         )
+    return None
+
+
+def _named_elsewhere(push: Push, folder: str | None) -> str | None:
+    """What an own-clone push names besides origin in the session's own folder, or None."""
+    positional = _positional(push.args)
+    if positional and positional[0] != "origin":
+        return f"the target {positional[0]} instead of origin"
+    if folder is not None:
+        return f"another folder, {folder}"
     return None
 
 
@@ -591,12 +639,7 @@ def _own_clone(
             f"but the clone's origin pushes to {origin or 'an address the guard could not read'}. "
             "Check it with `git remote get-url --push origin`.",
         )
-    own = None
-    positional = _positional(push.args)
-    if positional and positional[0] != "origin":
-        own = f"the target {positional[0]} instead of origin"
-    if own is None and folder is not None:
-        own = f"another folder, {folder}"
+    own = _named_elsewhere(push, folder)
     why = (
         f"This push names {own}, so it needs your yes."
         if own
