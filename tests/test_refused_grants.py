@@ -162,6 +162,16 @@ def test_a_yes_and_a_scan_never_touch_the_queue_at_once(held, monkeypatch):
     assert held_when == [True, True]
 
 
+def test_only_a_row_the_page_would_show_is_logged_as_offered(held, monkeypatch):
+    monkeypatch.setattr(boxes, "cause", lambda box, rules, home: boxes.OWNER_ONLY + "Bash(touch:*)")
+    held._offered(held.queue.add(SESSION, "", "Bash", HASH, "x", False, CALL, "/w"))
+    assert held.grants.log() == []
+    monkeypatch.setattr(boxes, "cause", lambda box, rules, home: boxes.NOT_AUTO)
+    other = {"command": "touch other.txt"}
+    held._offered(held.queue.add(SESSION, "", "Bash", phone_hook.call_hash("Bash", other, "/w"), "x", False, other, "/w"))
+    assert [x["event"] for x in held.grants.log()] == ["offered"]
+
+
 def test_a_no_takes_the_row_out_of_the_queue_and_is_logged(held):
     queued(held)
     assert held.refuse("Q1", "sign-in")

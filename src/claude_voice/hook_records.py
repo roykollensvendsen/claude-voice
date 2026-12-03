@@ -129,7 +129,8 @@ class Refusals:
 
     def _offered(self, row: denials.Row) -> None:
         """Log a new row the owner may say yes to."""
-        if self.grants is not None and not row.too_hidden:
+        # RULE: only a row the page would show is logged as offered
+        if self.grants is not None and self._offered_now(row):
             self.grants.note("offered", row)
 
     def _row(self, refusal: denials.Refusal, role: str) -> denials.Row | None:
