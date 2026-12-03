@@ -37,6 +37,20 @@ def test_a_session_waiting_past_the_limit_asks_a_question(world):
     assert later(clock, watch, 2, seen("waiting")) == [("s1", "asks")]
 
 
+def test_after_a_restart_a_session_already_waiting_is_told_within_the_limit_and_one_poll(world):
+    """The bridge's first look starts the count, so a wait from before a restart is told
+    no later than wait_s plus one poll after that look: within the two minutes promised."""
+    clock, watch = world
+    poll, first = 30, clock.now
+    said_at = None
+    for _ in range(10):
+        if later(clock, watch, 0, seen("waiting")):
+            said_at = clock.now
+            break
+        clock.now += poll
+    assert said_at is not None and said_at - first <= LIMITS.wait_s + poll <= 120
+
+
 def test_the_same_call_refused_three_times_in_ten_minutes_is_stuck(world):
     clock, watch = world
     later(clock, watch, 0, seen(size=1))
