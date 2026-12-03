@@ -56,14 +56,30 @@ def under_claude(monkeypatch):
     return seen
 
 
-def test_a_call_is_hashed_by_what_it_would_do():
-    bash = phone_hook.call_hash("Bash", {"command": "ls", "description": "list"})
-    assert bash == phone_hook.call_hash("Bash", {"command": "ls", "description": "other words"})
-    assert bash != phone_hook.call_hash("Bash", {"command": "ls", "dangerouslyDisableSandbox": True})
-    edit = phone_hook.call_hash("Edit", {"file_path": "/a", "old_string": "x", "new_string": "y"})
-    assert edit == phone_hook.call_hash("Edit", {"file_path": "/a", "old_string": "z", "new_string": "y"})
-    assert edit != phone_hook.call_hash("Edit", {"file_path": "/a", "old_string": "x", "new_string": "q"})
-    assert phone_hook.call_hash("Grep", {"a": 1, "b": 2}) == phone_hook.call_hash("Grep", {"b": 2, "a": 1})
+def test_a_call_s_hash_covers_everything_the_call_would_do():
+    """A yes for one call must fit no other (#413): every field that changes what runs counts."""
+    h = phone_hook.call_hash
+    bash = h("Bash", {"command": "ls", "description": "list"}, "/w")
+    assert bash == h("Bash", {"command": "ls", "description": "other words"}, "/w")  # words only
+    assert bash != h("Bash", {"command": "ls", "dangerouslyDisableSandbox": True}, "/w")
+    assert bash != h("Bash", {"command": "ls"}, "/elsewhere")  # the same command in another folder
+    edit = {"file_path": "/a", "old_string": "x", "new_string": "y"}
+    assert h("Edit", edit) != h("Edit", {**edit, "old_string": "z"})  # it replaces other text
+    assert h("Edit", edit) != h("Edit", {**edit, "replace_all": True})  # it replaces every match
+    assert h("Edit", edit) != h("Edit", {**edit, "new_string": "q"})
+    assert h("Edit", edit) != h("Edit", {**edit, "file_path": "/b"})
+    write = {"file_path": "/a", "content": "x"}
+    assert h("Write", write) != h("Write", {**write, "content": "y"})
+    assert h("Write", write) != h("Write", {**write, "file_path": "/b"})
+    assert h("Grep", {"a": 1, "b": 2}) == h("Grep", {"b": 2, "a": 1})
+    assert h("Grep", {"a": 1}) != h("Grep", {"a": 2})
+
+
+def test_the_hook_hashes_a_call_with_the_folder_it_runs_in(tmp_path, monkeypatch):
+    sent = []
+    monkeypatch.setattr(phone_hook, "_send", lambda record, path: sent.append(record))
+    phone_hook.send_record(hook_input(cwd="/w"), tmp_path / "hook.sock")
+    assert sent[0]["hash"] == phone_hook.call_hash("Bash", {"command": "touch made.txt"}, "/w")
 
 
 def test_a_record_line_that_is_too_long_or_not_four_strings_is_dropped():
