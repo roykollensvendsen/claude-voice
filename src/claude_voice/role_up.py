@@ -14,6 +14,7 @@ import json
 import os
 import re
 import sqlite3
+import stat
 import subprocess
 import time
 from collections.abc import Callable
@@ -124,6 +125,7 @@ def recorded(role: str, start: role_start.Start, store: _Settings) -> Record:
             "Start it fresh with start_role"
         )
     _same_model(role, held, start)
+    _same_mode(role, held, start)
     return Record(name=name, id=conversation, folder=folder)
 
 
@@ -136,6 +138,18 @@ def _same_model(role: str, held: dict[str, Any], start: role_start.Start) -> Non
         raise Refused(
             f"{role}'s model changed since it started: {held['model'] or 'none chosen'}, "
             f"now {start.model or 'none chosen'}. Start it fresh with start_role"
+        )
+
+
+def _same_mode(role: str, held: dict[str, Any], start: role_start.Start) -> None:
+    # RULE: a role started before mode pins is not woken
+    if "permission_mode" not in held:
+        raise Refused(f"{role} was started before permission mode pins; start it fresh with start_role")
+    # RULE: cv up wakes a role only in the permission mode it was started in
+    if held["permission_mode"] != start.mode:
+        raise Refused(
+            f"{role}'s permission mode changed since it started: {held['permission_mode'] or 'none'}, "
+            f"now {start.mode or 'none'}. Start it fresh with start_role"
         )
 
 
@@ -169,11 +183,14 @@ def _denies_of(settings: str) -> list[str]:
 def conversation_is_there(record: Record, projects: Path) -> None:
     """The conversation's transcript, written in the role's folder, must exist."""
     path = transcript_files.transcript_path(projects, record.folder, record.id)
+    first: dict[str, Any] = {}
     try:
-        with path.open(encoding="utf-8") as lines:
-            first = next((e for e in map(_entry, lines) if e.get("cwd")), {})
+        # RULE: cv up reads only a transcript that is a plain file
+        if stat.S_ISREG(path.lstat().st_mode):
+            with path.open(encoding="utf-8") as lines:
+                first = next((e for e in map(_entry, lines) if e.get("cwd")), {})
     except OSError:
-        first = {}
+        pass
     # RULE: cv up resumes only a conversation that was held in the role's folder
     if first.get("cwd") != record.folder:
         raise Refused(f"no conversation {record.id} was held in {record.folder}")

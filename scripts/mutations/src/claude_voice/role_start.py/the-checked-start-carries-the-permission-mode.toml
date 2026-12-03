@@ -1,0 +1,5 @@
+[[rule]]
+name = "the checked start carries the permission mode"
+file = "src/claude_voice/role_start.py"
+find = '^        mode = roles\.permission_mode\(spec\)$'
+replace = '        mode = None'

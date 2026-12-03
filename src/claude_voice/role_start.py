@@ -30,6 +30,7 @@ class Start:
     name: str
     settings: str
     model: str | None = None  # the full model id from the bridge settings; None when none is chosen
+    mode: str | None = None  # the permission mode from the owner's roles file; None to start as before
 
     @property
     def fingerprint(self) -> str:
@@ -62,4 +63,10 @@ def checked(role: str, table: dict[str, dict[str, Any]], host: doctor.Host, mode
         )
     folder = roles.folder_for(spec)
     settings = roles.settings_for(spec, role)  # a role whose settings file is refused does not start
-    return Start(spec=spec, folder=folder, name=str(spec.get("name") or role), settings=settings, model=model)
+    try:
+        # RULE: the checked start carries the permission mode
+        mode = roles.permission_mode(spec)
+    except LookupError as exc:
+        raise Refused(str(exc)) from None
+    name = str(spec.get("name") or role)
+    return Start(spec=spec, folder=folder, name=name, settings=settings, model=model, mode=mode)

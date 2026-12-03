@@ -66,7 +66,7 @@ def keep(folder, name="builder", conversation=ID, spec=None, **more):
     """The record start_role writes, with the fingerprint of the settings the role started with."""
     start = role_start.checked("builder", {"builder": spec or {"folder": folder}}, ReadyHost())
     held = {"name": name, "id": conversation, "pid": 1, "started": 0, "folder": folder}
-    held = {**held, "settings_sha256": start.fingerprint, "model": None, **more}
+    held = {**held, "settings_sha256": start.fingerprint, "model": None, "permission_mode": None, **more}
     Store(_state() / "bridge.db").set_setting("role:builder", held)
 
 
@@ -251,6 +251,18 @@ def test_cv_up_refuses_while_the_role_s_folder_lacks_the_rules_on_the_bridge_s_r
 def test_a_conversation_with_no_transcript_is_refused(place):
     transcript_files.transcript_path(_home() / ".claude" / "projects", place, ID).unlink()
     assert f"no conversation {ID}" in refused(place)
+
+
+def test_cv_up_reads_only_a_transcript_that_is_a_plain_file(place):
+    """A link in the transcript's place is not read, even when what it points at would pass."""
+    path = transcript_files.transcript_path(_home() / ".claude" / "projects", place, ID)
+    elsewhere = _home() / "elsewhere.jsonl"
+    path.rename(elsewhere)
+    path.symlink_to(elsewhere)
+    live = []
+    claude = Claude(live)
+    assert f"no conversation {ID} was held in" in refused(place, claude=claude, live=live)
+    assert claude.starts == []
 
 
 def test_cv_up_resumes_only_a_conversation_that_was_held_in_the_role_s_folder(place):

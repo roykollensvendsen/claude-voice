@@ -1,0 +1,5 @@
+[[rule]]
+name = "a launched role record keeps the permission mode it started in"
+file = "src/claude_voice/server.py"
+find = '^        pinned\["permission_mode"\] = mode$'
+replace = '        pass'

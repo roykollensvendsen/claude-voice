@@ -1,0 +1,5 @@
+[[rule]]
+name = "cv up wakes a role only in the permission mode it was started in"
+file = "src/claude_voice/role_up.py"
+find = '^    if held\["permission_mode"\] != start\.mode:$'
+replace = '    if False:'

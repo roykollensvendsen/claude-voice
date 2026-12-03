@@ -1901,7 +1901,7 @@ def build_server(
             raise ToolError(str(exc)) from None
         folder = start.folder
         name = unused_name(start.name)
-        mode = roles.permission_mode(start.spec)  # a role whose permission_mode is not dontAsk does not start
+        mode = start.mode  # checked with the rest of the start: only dontAsk, or none
         how, _, _ = how_to_start(str(folder), name, None, None)
         try:
             await start_background(
@@ -1927,6 +1927,8 @@ def build_server(
         pinned["settings_sha256"] = start.fingerprint
         # RULE: a launched role record keeps the model it started on
         pinned["model"] = start.model
+        # RULE: a launched role record keeps the permission mode it started in
+        pinned["permission_mode"] = mode
         store.set_setting(f"role:{role}", {**held, **pinned})
         return {"role": role, "name": name, "claude_session_id": found.get("sessionId"), "status": found.get("status")}
 
