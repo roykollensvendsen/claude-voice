@@ -237,7 +237,11 @@ The first is the phone's `sms_send_confirm`. It sends a text the voice has read
 back. The bridge offers a machine's tool with the machine's name in front, such
 as `phone-a_sms_send_confirm`. So the rule is written once for each machine in
 the table's own `machines` list and once for each machine in the bridge's
-settings, under both of the bridge's names. After `machines add` or
+settings, under both of the bridge's names. A phone approved on another
+laptop's agent is offered as `laptop-b_phone-a_sms_send_confirm`, so the rule is
+also written for each pair of those machines. When the settings can't be read,
+only the table's own machines are covered, and the command says which file to
+fix before running it again. After `machines add` or
 `machines approve` names a machine the table doesn't, the command says to run
 `claude-voice permissions` again, so its confirm is refused too. Drafting a text
 (`phone-a_sms_send_request`) and stopping it (`phone-a_sms_send_cancel`) are not

@@ -1,0 +1,5 @@
+[[rule]]
+name = "a phone behind another laptop has its confirm refused too"
+file = "src/claude_voice/permissions.py"
+find = '^\s*behind = \[f"\{peer\}_\{machine\}" for peer in named for machine in named if peer != machine\]$'
+replace = '    behind = []'
