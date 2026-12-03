@@ -1,0 +1,77 @@
+name: mutation-weekly
+
+# The whole mutation table, once a week, on main (batch-only-checks §9, v1.5). Every other run
+# mutates only the rules its change reaches; this is where main's full total lives, and where a
+# rule left unguarded becomes an issue. It runs on no pull request, so no branch rule needs it.
+on:
+  schedule:
+    # 03.00 Oslo time on Sundays, an hour after the nightly checks. The time zone keeps the hour
+    # through summer time.
+    - cron: "0 3 * * 0"
+      timezone: "Europe/Oslo"
+  workflow_dispatch:
+
+# Each job names the rights it needs; the run has none by default.
+permissions: {}
+
+jobs:
+  # Every rule, turned off in turn. A survivor fails this job, and is filed by the next.
+  mutation-weekly:
+    # A run by hand may name any branch; only main's own code runs here (c5).
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # No time limit, on purpose: this is the whole table, which grows with every rule (ADR-CV-021).
+    permissions:
+      contents: read
+    outputs:
+      survivors: ${{ steps.survivors.outputs.survivors }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+          version: "0.12.13"
+          python-version: "3.12"
+      - run: uv sync --locked --all-extras
+      - name: Every rule, turned off in turn
+        run: uv run python scripts/mutate.py --json "$RUNNER_TEMP/mutations.json"
+      # Main's report, rule by rule, for the code-health page; a record, never a gate.
+      - name: Keep main's mutation report with this run
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: quality-mutations
+          path: ${{ runner.temp }}/mutations.json
+          if-no-files-found: ignore
+      - name: The rules nothing guarded, for the issues job
+        id: survivors
+        if: ${{ !cancelled() && hashFiles(format('{0}/mutations.json', runner.temp)) != '' }}
+        run: uv run python scripts/mutation_issues.py survivors "$RUNNER_TEMP/mutations.json" >> "$GITHUB_OUTPUT"
+
+  # One issue per rule nothing guarded, or a comment on the one already open. Its token may
+  # write issues and nothing else, and it checks out its own script alone, with no credentials.
+  mutation-issues:
+    needs: mutation-weekly
+    # A survivor fails the weekly job, so this runs after a failure too, when it said survivors.
+    if: ${{ github.ref == 'refs/heads/main' && !cancelled() && needs.mutation-weekly.outputs.survivors != '' }}
+    runs-on: ubuntu-latest
+    # No time limit either: ci-limits reads any job that names the mutation run as running tests.
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts/mutation_issues.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      # The survivors reach the script through its environment, never through a shell line.
+      - name: File or comment on each survivor
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SURVIVORS: ${{ needs.mutation-weekly.outputs.survivors }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          REPO: ${{ github.repository }}
+        run: python3 -I scripts/mutation_issues.py file

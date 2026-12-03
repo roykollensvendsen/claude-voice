@@ -1,0 +1,5 @@
+[[rule]]
+name = "an issue without the survivor label is never touched"
+file = "scripts/mutation_issues.py"
+find = '^\s*if LABEL in \{label\["name"\] for label in issue\.get\("labels", \[\]\)\}:$'
+replace = 'if True:'

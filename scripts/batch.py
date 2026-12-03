@@ -11,6 +11,7 @@ its own:
 
 - `why_not`: why a pull request may not go into a batch, or nothing when it may;
 - `exceptions`: the Ratchet-Exception lines the batch body copies;
+- `rows_removed`: the Row removed lines the batch body copies, for its mutation run;
 - `pinned`: the members' "Red-first: existing behaviour" lines the batch body copies;
 - `culprit`: the pull request that breaks a batch, found by merge order;
 - `chain_refusals` and `patch_refusals`: whether the batch branch is what the record says,
@@ -224,6 +225,22 @@ def exceptions(members: Iterable[Member]) -> list[str]:
     return out
 
 
+def rows_removed(members: Iterable[Member]) -> list[str]:
+    """The Row removed lines every approving stamp of a pull request recorded, tagged.
+
+    The batch's selected mutation run fails on a row removed without one (batch-only-checks
+    v1.4). A stamp that kept no record copies nothing, so a line added after review fails closed.
+    """
+    out = []
+    for m in members:
+        recorded = [s.get("rows_removed") for s in _approving(m)]
+        lists = [set(map(str, r)) for r in recorded if isinstance(r, list)]
+        # RULE: only a removed row every stamp recorded is copied tagged with its pull request
+        agreed = set.intersection(*lists) if lists and len(lists) == len(recorded) else set()
+        out += [f"{row} (#{m.number})" for row in sorted(agreed)]
+    return out
+
+
 #: A line saying a test only pins behaviour that was already there, as red_first.py reads it.
 PINNED = re.compile(r"^[ \t]*(Red-first:[ \t]*existing behaviou?r[ \t]*[-–—].*?)[ \t]*$", re.MULTILINE)
 
@@ -418,7 +435,11 @@ RECORD = re.compile(r"<!-- batch-record\n(?P<lines>.*?)\n-->", re.S)
 
 
 def render_body(
-    record: Recorded, copied: Sequence[str], left_out: dict[int, list[str]], pins: Sequence[str] = ()
+    record: Recorded,
+    copied: Sequence[str],
+    left_out: dict[int, list[str]],
+    pins: Sequence[str] = (),
+    removed: Sequence[str] = (),
 ) -> str:
     """The batch pull request's body: for people at the top, and the record the script reads back."""
     lines = [
@@ -436,6 +457,9 @@ def render_body(
         "Tests the members say only pin behaviour already there, each at the start of its line,"
         " where red-first reads it:",
         *(list(pins) or ["none"]),
+        "",
+        "Mutation rows the members removed on purpose, each at the start of its line, where the mutation run reads it:",
+        *(list(removed) or ["none"]),
         "",
         "Left out:",
         *([f"- #{n}: {'; '.join(why)}" for n, why in sorted(left_out.items())] or ["- none"]),
@@ -756,7 +780,8 @@ def build(
     kept = local_record(where.state, branch)
     kept.parent.mkdir(parents=True, exist_ok=True)
     kept.write_text(json.dumps({"tiers": {str(e.number): e.tier for e in entries}}), encoding="utf-8")
-    body_file.write_text(render_body(record, exceptions(chosen), left_out, pinned(chosen)), encoding="utf-8")
+    body = render_body(record, exceptions(chosen), left_out, pinned(chosen), rows_removed(chosen))
+    body_file.write_text(body, encoding="utf-8")
     return [
         f"git -C {work} push origin {branch}",
         f"gh pr create --repo {repo} --draft --base main --head {branch}"

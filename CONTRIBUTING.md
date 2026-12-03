@@ -112,6 +112,19 @@ main after the batch merges
 A fork's pull request, dependabot's and the batch itself run every job.
 The batch copies each pull request's exception lines into its own body.
 
+Every run mutates only the rules its change reaches: a rule whose row, source
+file or test files changed. A change to what judges the run mutates every rule.
+Each rule it takes must be killed, and no total is compared. The whole table
+runs once a week, on main, and each rule nothing guards becomes an issue
+labelled `mutation-survivor`. A pull request that deletes a row, or moves it
+out of `scripts/mutations/`, says why, on a line of its own, and the reviewer
+judges it:
+
+<!-- not run: an example line in a pull request -->
+```
+Row removed: a write is kept - the store it guarded was deleted
+```
+
 Before a member is stamped, its builder quotes two quick commands in its body:
 `ratchet.py check --base origin/main --fast`, and
 `mutate.py --changed-since origin/main`, with each new or changed row KILLED.

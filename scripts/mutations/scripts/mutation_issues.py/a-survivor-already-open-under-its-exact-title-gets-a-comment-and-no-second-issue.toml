@@ -1,0 +1,5 @@
+[[rule]]
+name = "a survivor already open under its exact title gets a comment and no second issue"
+file = "scripts/mutation_issues.py"
+find = '^\s*if title in open_now:$'
+replace = 'if False:'
