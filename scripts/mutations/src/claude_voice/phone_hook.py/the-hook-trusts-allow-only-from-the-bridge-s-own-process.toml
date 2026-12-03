@@ -1,0 +1,5 @@
+[[rule]]
+name = "the hook trusts allow only from the bridge's own process"
+file = "src/claude_voice/phone_hook.py"
+find = '^\s*return answer == b"allow\\n" and peer is not None and from_bridge\(peer, deadline\)$'
+replace = '    return answer == b"allow\n"'

@@ -1,0 +1,5 @@
+[[rule]]
+name = "a pid a new process took while systemd was asked is no match"
+file = "src/claude_voice/phone_hook.py"
+find = '^\s*return before is not None and _main_pid\(deadline - time\.monotonic\(\)\) == pid and _process\(pid\) == before$'
+replace = '    return before is not None and _main_pid(deadline - time.monotonic()) == pid'
