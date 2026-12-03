@@ -1,0 +1,5 @@
+[[rule]]
+name = "a refused session hears its call is queued under the rows id"
+file = "src/claude_voice/hook_records.py"
+find = '^\s*f"Your \{row\.tool\} call was refused and is queued for the owner as \{row\.id\}\. "$'
+replace = 'f"Your {row.tool} call was refused. "'

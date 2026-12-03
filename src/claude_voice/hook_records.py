@@ -303,6 +303,27 @@ def said(row: denials.Row) -> str:
     return f"{row.id}: {who} was refused {row.tool}: {call}. Queued for the owner; nothing waits on it."
 
 
+def to_session(row: denials.Row) -> str:
+    """What the refused session hears once its call is queued. In dontAsk mode no hook hears a
+    refusal (see denials), so this comes after it, by the courier. It names the row the owner
+    will answer, and quotes nothing of the call back."""
+    # RULE: a refused session hears its call is queued under the rows id
+    return (
+        f"Your {row.tool} call was refused and is queued for the owner as {row.id}. "
+        "Carry on with other work, and don't try it again: the owner answers it from the queue."
+    )
+
+
+def messages(
+    rows: list[denials.Row], live: list[dict[str, Any]], address: Callable[[dict[str, Any]], str]
+) -> list[tuple[str, str]]:
+    """Each new row's line, as (address, text), for the running session it refused. A session
+    no longer running hears nothing; its row still waits for the owner."""
+    by_id = {str(d.get("sessionId")): d for d in live}
+    # RULE: a refusal is told only to the session it refused
+    return [(address(by_id[row.session]), to_session(row)) for row in rows if row.session in by_id]
+
+
 def _changed(path: Path) -> float:
     try:
         return path.stat().st_mtime

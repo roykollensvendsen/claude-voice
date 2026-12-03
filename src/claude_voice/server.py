@@ -999,12 +999,23 @@ def build_server(
         projects_dir, refusals_state, launched_roles, manager.store, count_refusal, told, repos.refused_yes
     )
 
-    def queue_refusals() -> None:
-        """Read new refusals from the transcripts; each new row is news the voice reads."""
+    def queue_refusals() -> list[tuple[str, str]]:
+        """Read new refusals from the transcripts; each new row is news the voice reads. Returns
+        what each refused session, still running, is to hear: (address, text)."""
+        queued = refusals.scan() if refusals else []
         # RULE: a refused call that matches its record is news for the voice
-        for row in refusals.scan() if refusals else []:
+        for row in queued:
             with looking:  # a look writes the same database; wait for it rather than share it
                 watcher.record(row.session, "refused", hook_records.said(row))
+        return hook_records.messages(queued, reachable(), address) if queued else []
+
+    async def tell_refusals() -> None:
+        """Queue new refusals, and tell each refused session on a task of its own that its call
+        waits for the owner. A line that fails is only logged: the row still waits."""
+        for name, text in await asyncio.to_thread(queue_refusals):
+            sent = asyncio.ensure_future(tell_one(name, text, what="a queued refusal"))
+            in_flight.add(sent)
+            sent.add_done_callback(in_flight.discard)
 
     @contextlib.asynccontextmanager
     async def lifespan(_server):
@@ -1043,7 +1054,7 @@ def build_server(
                     with background_step("temporary disk", failures):
                         await asyncio.to_thread(check_temp_disk)  # at most every ten minutes
                     with background_step("refusal queue", failures):
-                        await asyncio.to_thread(queue_refusals)
+                        await tell_refusals()
                     with background_step("update ended", failures):
                         await asyncio.to_thread(tell_update_ended)
                     with background_step("work board", failures):
@@ -1524,16 +1535,16 @@ def build_server(
             in_flight.add(sent)
             sent.add_done_callback(in_flight.discard)
 
-    async def tell_one(name: str, line: str) -> None:
-        """Send one manager one line, giving up after a while: it may still arrive, so it is
+    async def tell_one(name: str, line: str, what: str = "a waiting question") -> None:
+        """Send one session one line, giving up after a while: it may still arrive, so it is
         never sent again."""
         try:
             # RULE: a delivery about a waiting question gives up after its time
             out = await asyncio.wait_for(deliver(name, line), manager_delivery_seconds)
         except TimeoutError:
-            log.info("a waiting question told to %s: no answer in time; it may have arrived", name)
+            log.info("%s told to %s: no answer in time; it may have arrived", what, name)
             return
-        log.info("a waiting question told to %s: %s", name, out.get("delivered"))
+        log.info("%s told to %s: %s", what, name, out.get("delivered"))
 
     def holder_still_for(role: str) -> float | None:
         """From the claims door's thread: how long `role`'s sessions have shown no movement."""
@@ -3420,6 +3431,7 @@ def build_server(
     mcp.temp_disk_check = check_temp_disk  # type: ignore[attr-defined]  # for tests
     mcp.queue_refusals = queue_refusals  # type: ignore[attr-defined]  # for tests
     mcp.update_news_check = tell_update_ended  # type: ignore[attr-defined]  # for tests
+    mcp.refusals_tell = tell_refusals  # type: ignore[attr-defined]  # for tests
     mcp.refusals = refusals  # type: ignore[attr-defined]  # for tests
     mcp.deliveries_in_flight = in_flight  # type: ignore[attr-defined]  # for tests
     mcp.hints_check = lambda: tell_hints(fleet_recap())  # type: ignore[attr-defined]  # for tests
