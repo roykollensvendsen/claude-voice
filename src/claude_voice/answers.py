@@ -104,14 +104,17 @@ def numbered(question: dict[str, Any]) -> list[dict[str, Any]]:
     return [{"number": i, **option} for i, option in enumerate(question["options"], start=1)]
 
 
+def _about(p: dict[str, Any], names: dict[str, Any]) -> dict[str, Any]:
+    """What every waiting prompt read to the voice starts with: its id and its session, by name."""
+    return {"id": p["id"], "session": p["session"], "session_name": names.get(p["session"]) or "a session"}
+
+
 def waiting(book: prompts.Book, live: list[dict[str, Any]], session: str | None = None) -> list[dict[str, Any]]:
     """The questions a hook waits on, each with its session's name and numbered options."""
     names = {str(row.get("sessionId")): row.get("name") for row in live}
     return [
         {
-            "id": p["id"],
-            "session": p["session"],
-            "session_name": names.get(p["session"]) or "a session",
+            **_about(p, names),
             "text": p["question"]["text"],
             "header": p["question"]["header"],
             "options": numbered(p["question"]),
@@ -182,9 +185,7 @@ def boxes_waiting(book: prompts.Book, live: list[dict[str, Any]], session: str |
     names = {str(row.get("sessionId")): row.get("name") for row in live}
     return [
         {
-            "id": p["id"],
-            "session": p["session"],
-            "session_name": names.get(p["session"]) or "a session",
+            **_about(p, names),
             "tool": p.get("tool", ""),
             "input": spoken(str(p.get("tool", "")), str(p.get("input", "")), bool(p.get("cut"))),
             "asked_at": p["asked_at"],
