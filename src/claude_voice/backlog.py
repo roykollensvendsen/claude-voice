@@ -51,9 +51,12 @@ def count(text: str) -> Counts:
     open_items = [m for m in marks if not m & {"taken", "done"}]
     # RULE: an item marked blocked counts apart
     blocked = sum(1 for m in open_items if "blocked" in m)
+    return Counts(len(open_items) - blocked, blocked, _taken(marks))
+
+
+def _taken(marks: list[set[str]]) -> int:
     # RULE: an item taken and not done counts as taken
-    taken = sum(1 for m in marks if "taken" in m and "done" not in m)
-    return Counts(len(open_items) - blocked, blocked, taken)
+    return sum(1 for m in marks if "taken" in m and "done" not in m)
 
 
 def path(state: Path, written: str) -> Path:

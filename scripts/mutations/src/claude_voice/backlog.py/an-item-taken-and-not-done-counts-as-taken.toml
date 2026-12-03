@@ -1,5 +1,5 @@
 [[rule]]
 name = "an item taken and not done counts as taken"
 file = "src/claude_voice/backlog.py"
-find = '^\s*taken = sum\(1 for m in marks if "taken" in m and "done" not in m\)$'
-replace = '    taken = 0'
+find = '^    return sum\(1 for m in marks if "taken" in m and "done" not in m\)$'
+replace = '    return 0'

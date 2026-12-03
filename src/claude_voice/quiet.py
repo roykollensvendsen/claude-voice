@@ -56,13 +56,8 @@ class Watch(idle.Episodes):
     def _busy(self, p: Programme) -> backlog.Counts | None:
         """The work list's counts when an item is taken or waits; None otherwise. Raises
         OSError when the list cannot be read just now."""
-        if not p.backlog:
-            return None
-        try:
-            counts = backlog.read(self.state, p.backlog)
-        except backlog.Outside:
-            return None  # org check says why
-        return counts if counts.taken or counts.waiting else None
+        counts = self._counts(p)
+        return counts if counts and (counts.taken or counts.waiting) else None
 
     def look(self, chart: Chart, rows: list[dict[str, Any]], place: Callable[[dict[str, Any]], Place]) -> list[Flag]:
         """What to tell the voice now."""
