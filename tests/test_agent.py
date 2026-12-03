@@ -14,9 +14,9 @@ from mcp.client.streamable_http import streamable_http_client
 from claude_voice import agent
 from claude_voice.config import PluginSpec
 
-HUB = "100.66.86.99"
+HUB = "100.64.0.1"
 HUB_NODE = "nHUBstable"
-OTHER = "100.79.48.77"  # the phone: on the tailnet, never paired
+OTHER = "100.64.0.3"  # the phone: on the tailnet, never paired
 NODES = {HUB: (HUB_NODE, "hub-host"), OTHER: ("nPHONEstable", "phone-a")}
 HERE = "100.64.0.2"
 

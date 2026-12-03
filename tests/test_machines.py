@@ -16,7 +16,7 @@ from test_agent import private
 from claude_voice import agent, machines
 from claude_voice.config import ConfigError, MachineSpec, PluginSpec, load
 
-HUB = "100.66.86.99"
+HUB = "100.64.0.1"
 LAPTOP = "100.64.0.2"
 NODES = {HUB: ("nHUB", "hub-host"), LAPTOP: ("nLAPTOP", "laptop-host")}
 SPEC = MachineSpec(name="laptop-a", address=LAPTOP)
