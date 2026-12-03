@@ -44,13 +44,14 @@ class Refusal:
     tool: str
     input: dict[str, Any]
     uuid: str  # the transcript line that holds the refusal
+    cwd: str = ""  # the folder the session was in when it made the call
 
 
 @dataclass
 class _State:
     offsets: dict[str, int] = field(default_factory=dict)
     seen: list[str] = field(default_factory=list)
-    calls: dict[str, list[Any]] = field(default_factory=dict)  # tool_use_id -> [tool, input]
+    calls: dict[str, list[Any]] = field(default_factory=dict)  # tool_use_id -> [tool, input, cwd]
 
 
 def session_of(path: Path) -> str:
@@ -136,14 +137,15 @@ class Reader:
             if line.get("sessionId") != session:
                 continue
             for block in _blocks(line):
-                found += self._take(block, session, str(line.get("uuid") or ""))
+                found += self._take(block, session, line)
         self._save()
         return found
 
-    def _take(self, block: dict[str, Any], session: str, uuid: str) -> list[Refusal]:
+    def _take(self, block: dict[str, Any], session: str, line: dict[str, Any]) -> list[Refusal]:
         calls = self.state.calls
         if block.get("type") == "tool_use":
-            calls[str(block.get("id"))] = [str(block.get("name")), block.get("input") or {}]
+            # RULE: a call is kept with the folder its session was in
+            calls[str(block.get("id"))] = [str(block.get("name")), block.get("input") or {}, str(line.get("cwd") or "")]
             return []
         if block.get("type") != "tool_result" or not block.get("is_error"):
             return []
@@ -153,8 +155,9 @@ class Reader:
         if not refused or tool_use_id in self.state.seen or tool_use_id not in calls:
             return []
         self.state.seen.append(tool_use_id)
-        tool, given = calls.pop(tool_use_id)
-        return [Refusal(session, tool_use_id, tool, given, uuid)]
+        tool, given, *where = calls.pop(tool_use_id)
+        # a call kept before the folder was, by an older bridge, has none: its hash will not match
+        return [Refusal(session, tool_use_id, tool, given, str(line.get("uuid") or ""), str(where[0]) if where else "")]
 
 
 # -- the hook's own record of a call, and the match that makes a row (v1.3) -----------------
@@ -228,7 +231,7 @@ class Matcher:
     """Rows for the owner: a refusal in a transcript that matches the hook's own record of the
     call on session, tool_use_id, tool and hash. Each record makes at most one row."""
 
-    def __init__(self, binder: Binder, hash_of: Callable[[str, dict[str, Any]], str]) -> None:
+    def __init__(self, binder: Binder, hash_of: Callable[[str, dict[str, Any], str], str]) -> None:
         self.binder = binder
         self.hash_of = hash_of  # the hook's own hash of a call, so both sides work it out alike
         # by session and call id, so another session's record can never push out the genuine one
@@ -257,7 +260,8 @@ class Matcher:
         """The refusal as a row, when the hook recorded that very call; else None. A record
         that comes in after its refusal was read finds nothing: that refusal is never queued."""
         key = (refusal.session, refusal.tool_use_id)
-        want = Record(refusal.session, refusal.tool_use_id, refusal.tool, self.hash_of(refusal.tool, refusal.input))
+        call = self.hash_of(refusal.tool, refusal.input, refusal.cwd)
+        want = Record(refusal.session, refusal.tool_use_id, refusal.tool, call)
         with self.lock:
             # RULE: a refusal with no matching record gives no row
             if self.records.get(key) != want:

@@ -204,15 +204,24 @@ class HttpBridge:
             pass
 
 
-def call_hash(tool: str, given: dict[str, Any]) -> str:
-    """The sha256 of what a call would do: a command and its sandbox flag, a file's path and a
-    hash of its new text, or else the whole input with its keys sorted. The bridge works it out
-    again from the transcript, with this same function, and a row needs both to agree."""
+def _sha(text: Any) -> str:
+    return hashlib.sha256(str(text or "").encode()).hexdigest()
+
+
+def call_hash(tool: str, given: dict[str, Any], cwd: str = "") -> str:
+    """The sha256 of everything a call would do, so a yes for one call fits no other (#413):
+    a command with its sandbox flag and the folder it runs in; an edit's path, the text it
+    replaces, its new text and whether it replaces every match; a written file's path and
+    content; or else the whole input with its keys sorted. The bridge works it out again from
+    the transcript, with this same function, and a row needs both to agree."""
+    # RULE: a call's hash covers everything the call would do
     if tool == "Bash":
-        what: Any = [given.get("command"), bool(given.get("dangerouslyDisableSandbox"))]
-    elif tool in ("Edit", "Write"):
-        text = str(given.get("new_string" if tool == "Edit" else "content", ""))
-        what = [given.get("file_path"), hashlib.sha256(text.encode()).hexdigest()]
+        what: Any = [given.get("command"), bool(given.get("dangerouslyDisableSandbox")), cwd]
+    elif tool == "Edit":
+        old, new = _sha(given.get("old_string")), _sha(given.get("new_string"))
+        what = [given.get("file_path"), old, new, bool(given.get("replace_all"))]
+    elif tool == "Write":
+        what = [given.get("file_path"), _sha(given.get("content"))]
     else:
         what = given
     return hashlib.sha256(json.dumps([tool, what], sort_keys=True).encode()).hexdigest()
@@ -255,7 +264,7 @@ def send_record(hook_input: dict[str, Any], path: Path | None) -> None:
     # RULE: a call without its id or session sends no record
     if path is None or not (record["session_id"] and record["tool_use_id"]):
         return
-    record["hash"] = call_hash(record["tool"], hook_input.get("tool_input") or {})
+    record["hash"] = call_hash(record["tool"], hook_input.get("tool_input") or {}, str(hook_input.get("cwd") or ""))
     _send(record, path)
 
 

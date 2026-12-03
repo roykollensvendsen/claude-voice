@@ -71,7 +71,7 @@ class Refusals:
         self,
         projects_dir: Path,
         state_file: Path,
-        hash_of: Callable[[str, dict[str, Any]], str],
+        hash_of: Callable[[str, dict[str, Any], str], str],
         launched: Callable[[], dict[str, tuple[str, denials.Proc]]],
         is_claude: Callable[[int], bool],
         clock: Callable[[], float] = time.time,
@@ -108,7 +108,7 @@ class Refusals:
 
     def _row(self, refusal: denials.Refusal, role: str) -> denials.Row | None:
         masked = redact.mask(denials.what(refusal.tool, refusal.input))
-        call = self.matcher.hash_of(refusal.tool, refusal.input)
+        call = self.matcher.hash_of(refusal.tool, refusal.input, refusal.cwd)
         return self.queue.add(
             refusal.session,
             role,
