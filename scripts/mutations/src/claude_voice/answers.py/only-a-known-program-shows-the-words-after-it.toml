@@ -1,5 +1,5 @@
 [[rule]]
 name = "only a known program shows the words after it"
 file = "src/claude_voice/answers.py"
-find = '^\s*return 2 if Path\(words\[0\]\)\.name in SUBCOMMAND_PROGRAMS else 0$'
+find = '^\s*return 2 if _program_name\(words\[0\]\) in SUBCOMMAND_PROGRAMS else 0$'
 replace = '    return 2'

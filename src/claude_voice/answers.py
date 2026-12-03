@@ -19,7 +19,7 @@ import json
 import logging
 import re
 import shlex
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from . import prompts, transcripts
@@ -62,6 +62,8 @@ SUBCOMMAND_PROGRAMS = frozenset(
         "yarn",
     }
 )
+#: The folders a program run by its path may be named from; anywhere else, ./git may be any script.
+SYSTEM_BINS = frozenset({"/usr/bin", "/bin", "/usr/local/bin"})
 FLAG = re.compile(r"-[A-Za-z]|--[a-z][a-z0-9-]{0,30}")  # a bare flag, never one with its value joined on
 PATH = re.compile(r"[A-Za-z0-9._~/-]+")
 
@@ -143,7 +145,22 @@ def _plain_path(word: str) -> bool:
 def _subcommands(words: list[str]) -> int:
     """How many words straight after the program may be read as its subcommands."""
     # RULE: only a known program shows the words after it
-    return 2 if Path(words[0]).name in SUBCOMMAND_PROGRAMS else 0
+    return 2 if _program_name(words[0]) in SUBCOMMAND_PROGRAMS else 0
+
+
+def _program_name(word: str) -> str | None:
+    """The name a program is read by, or None when its name must not be said.
+
+    A script at ./git is not git, so a program run by a path is named only from a system folder.
+    """
+    if "/" not in word:
+        return word
+    path = PurePosixPath(word)
+    # RULE: a program run by a path is named only from a system folder
+    if str(path.parent) not in SYSTEM_BINS:
+        return None
+    # RULE: a program run by its path is named only when known
+    return path.name if path.name in SUBCOMMAND_PROGRAMS else None
 
 
 def _plain_command(command: str) -> tuple[list[str], int]:
@@ -172,9 +189,7 @@ def _said(word: str, program: bool) -> str:
     """How a plain word is read out. A name can hold a secret, so a path is said only as a
     path, and a program run by its path only by a known program's name."""
     if program:
-        name = Path(word).name if "/" in word else word
-        # RULE: a program run by its path is named only when known
-        return name if name == word or name in SUBCOMMAND_PROGRAMS else "a program"
+        return _program_name(word) or "a program"
     # RULE: a path is read to the voice by its kind never its name
     return "a path" if _plain_path(word) else word
 
