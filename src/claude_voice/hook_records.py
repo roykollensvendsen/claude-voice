@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import logging
 import socket
 import sys
 import threading
@@ -27,6 +28,8 @@ from typing import Any
 
 from claude_voice import boxes, denials, lineage, redact
 from claude_voice.grants import GRANT_SECONDS, Grants
+
+log = logging.getLogger("claude_voice.hook_records")
 
 #: The longest record line taken; a real one is a few hundred bytes.
 MAX_LINE = 4096
@@ -60,20 +63,49 @@ def claude_files(copies: list[str]) -> set[lineage.FileId]:
     return found
 
 
-def claude_check(copies: list[str]) -> Callable[[int], bool]:
+class ClaudeCheck:
     """Whether a process runs Claude Code, judged by its program file, never by its name. The
-    copies are taken once, here, as the bridge starts; a new version counts after a restart.
+    copies are taken once, as the bridge starts; a new version counts after a restart.
     A session still on a version the installer has since pruned stops counting after a
     restart, since its file is no longer there to be taken. That fails closed: its records
-    are dropped, never let through."""
-    known = claude_files(copies)
+    are dropped, never let through.
 
-    def is_claude(pid: int) -> bool:
+    A program in the versions folder of a known copy, but not itself known, is most likely
+    Claude Code updated since the bridge started. Its records are still dropped, but it is
+    logged once and kept, so update_status can say a restart would take it (#593)."""
+
+    def __init__(self, copies: list[str]) -> None:
+        self.known = claude_files(copies)
+        self.folders = {path.parent for path, _, _ in self.known if path.parent.name == "versions"}
+        self.unknown: dict[Path, None] = {}  # in the order seen
+
+    def __call__(self, pid: int) -> bool:
+        held = lineage.program_id(pid)
         # RULE: only a process running a copy of Claude Code counts as claude
         # RULE: a copy of Claude Code is known by the file it was as the bridge started
-        return lineage.program_id(pid) in known
+        if held in self.known:
+            return True
+        if held is not None:
+            self._seen(held[0])
+        return False
 
-    return is_claude
+    def _seen(self, path: Path) -> None:
+        """Note, once, a program beside the known versions that the bridge does not know."""
+        # RULE: an unknown copy beside known versions is logged once
+        if path.parent in self.folders and path not in self.unknown:
+            self.unknown[path] = None
+            log.warning(
+                "Claude Code %s is not known to the bridge; restart the bridge to queue its refusals", path.name
+            )
+
+    def unknown_versions(self) -> list[str]:
+        """The versions seen since the bridge started that it does not know, oldest first."""
+        return [path.name for path in self.unknown]
+
+
+def claude_check(copies: list[str]) -> ClaudeCheck:
+    """The check of which processes run Claude Code, with the copies as they are now."""
+    return ClaudeCheck(copies)
 
 
 class Refusals:
@@ -106,6 +138,11 @@ class Refusals:
         self.granted: dict[str, denials.Row] = {}  # rows the owner said yes to, by id, until used
         # The scan runs on a worker thread, a yes or no on the event loop: one at a time.
         self.lock = threading.Lock()
+
+    def unknown_versions(self) -> list[str]:
+        """Claude Code versions whose records are dropped until the bridge restarts."""
+        check = self.is_claude
+        return check.unknown_versions() if isinstance(check, ClaudeCheck) else []
 
     def _recent(self) -> list[Path]:
         """Transcripts, a subagent's too, changed lately."""
