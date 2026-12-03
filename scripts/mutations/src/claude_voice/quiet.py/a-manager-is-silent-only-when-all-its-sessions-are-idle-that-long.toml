@@ -1,0 +1,5 @@
+[[rule]]
+name = "a manager is silent only when all its sessions are idle that long"
+file = "src/claude_voice/quiet.py"
+find = '^\s*return bool\(managers\) and all\(idle\._idle_long\(d, since\) for d in managers\)$'
+replace = '        return True'

@@ -124,6 +124,17 @@ async def test_the_manager_and_the_voice_hear_once_that_every_builder_is_idle(br
     ]
 
 
+async def test_the_voice_hears_once_that_a_manager_is_silent_while_work_waits(bridge):
+    server, _ = bridge
+    cursor = (await call(server, "whats_new"))["cursor"]
+    await asyncio.wait_for(server.idle_check(), 5)
+    await asyncio.wait_for(server.idle_check(), 5)
+    news = (await call(server, "whats_new", cursor=cursor))["events"]
+    assert [e["text"] for e in news if e["kind"] == "silent_manager"] == [
+        "Acme Robots: the manager has been silent 30 minutes while 0 items are taken and 1 wait."
+    ]
+
+
 class Stuck:
     """A courier that takes the message and never answers."""
 

@@ -150,6 +150,17 @@ one being written, leaves the episode as it stands. Only the programme's name an
 sent, never an item's text. The bridge remembers the episodes it flagged while
 it runs, so a restart in the middle of one flags it once more.
 
+### A silent manager
+
+The same look also watches each programme's manager. When every running
+session of the `manager` role has been idle for 30 minutes, and the work list
+has items taken and not done, or waiting, the voice gets one `whats_new` item
+of kind `silent_manager`: "Acme Robots: the manager has been silent 30 minutes
+while 1 item is taken and 2 wait." It comes once per episode, with the same
+night rule. A manager that is busy, or waiting on a question, is never silent.
+A programme with no manager running is left alone. Nothing is sent to any
+session, and nothing is restarted or stopped.
+
 ## Which files the bridge reads
 
 Only files in folders it already knows: its own clone, the plugin folders in its
