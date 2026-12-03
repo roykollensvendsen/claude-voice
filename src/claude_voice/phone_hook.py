@@ -25,6 +25,7 @@ import json
 import os
 import shlex
 import socket
+import stat
 import sys
 import time
 import urllib.error
@@ -36,6 +37,7 @@ from typing import Any, Protocol
 TIMEOUT = 300  # seconds the hook waits for the phone before the box shows at the screen
 ENV_FILE = Path("~/.config/claude-voice/env")
 RECORD_SECONDS = 0.5  # the longest a call waits for the bridge to take its record
+RUN_USER = Path("/run/user")  # each user's runtime folder is here, named by the user's id
 #: Past this, the log of unreached boxes becomes hook-unreached.jsonl.1 and a new one starts:
 #: two files at most, as with boxes.jsonl.
 UNREACHED_BYTES = 2_000_000
@@ -216,10 +218,29 @@ def call_hash(tool: str, given: dict[str, Any]) -> str:
     return hashlib.sha256(json.dumps([tool, what], sort_keys=True).encode()).hexdigest()
 
 
-def record_socket() -> Path | None:
-    """Where the bridge takes the hook's records of calls, or None where there is no such place."""
-    runtime = os.environ.get("XDG_RUNTIME_DIR")
-    return Path(runtime) / "claude-voice" / "hook.sock" if runtime and sys.platform != "win32" else None
+def runtime_dir(base: Path | None = None) -> Path | None:
+    """The user's own runtime folder, /run/user/<uid>, named from the uid and never from the
+    environment: a session may run with no XDG_RUNTIME_DIR, or one pointing elsewhere (#610).
+    None unless it is a directory, not a link, owned by that uid and open to nobody else."""
+    if sys.platform == "win32" or not hasattr(os, "getuid"):
+        return None
+    uid = os.getuid()
+    folder = (base or RUN_USER) / str(uid)
+    try:
+        held = folder.lstat()
+    except OSError:
+        return None
+    # RULE: the runtime folder is used only when it is the user's own private directory
+    if not stat.S_ISDIR(held.st_mode) or held.st_uid != uid or stat.S_IMODE(held.st_mode) != 0o700:
+        return None
+    return folder
+
+
+def record_socket(base: Path | None = None) -> Path | None:
+    """Where the bridge takes the hook's records of calls, or None where there is no such place.
+    The hook and the bridge both name it here, so the two sides cannot disagree."""
+    runtime = runtime_dir(base)
+    return runtime / "claude-voice" / "hook.sock" if runtime else None
 
 
 def send_record(hook_input: dict[str, Any], path: Path | None) -> None:

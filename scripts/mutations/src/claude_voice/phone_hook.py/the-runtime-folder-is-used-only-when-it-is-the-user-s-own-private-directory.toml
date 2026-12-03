@@ -1,0 +1,5 @@
+[[rule]]
+name = "the runtime folder is used only when it is the user's own private directory"
+file = "src/claude_voice/phone_hook.py"
+find = '^\s*if not stat\.S_ISDIR\(held\.st_mode\) or held\.st_uid != uid or stat\.S_IMODE\(held\.st_mode\) != 0o700:$'
+replace = '    if False:'
