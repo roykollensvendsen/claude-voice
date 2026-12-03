@@ -1,0 +1,5 @@
+[[rule]]
+name = "a path is read to the voice by its kind never its name"
+file = "src/claude_voice/answers.py"
+find = '^\s*return "a path" if _plain_path\(word\) else word$'
+replace = '    return word'
