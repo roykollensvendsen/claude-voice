@@ -162,6 +162,26 @@ def test_line_8_another_machine_or_a_plugin_restart_goes_to_the_owner(place, too
     assert out.line == 8
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        "gh api -X PUT repos/owner-user/r/pulls/12/merge",
+        "gh api -XPUT repos/owner-user/r/pulls/12/merge -f merge_method=rebase",
+        "gh api --method=put repos/owner-user/r/pulls/12/merge/",
+        "gh api repos/owner-user/r/pulls/12/merge -f merge_method=squash",  # fields make it a POST
+    ],
+)
+def test_a_merge_through_the_api_goes_to_the_owner(place, command):
+    """Line 8 names a merge by GitHub's REST API in the owner's own account, as it names gh pr
+    merge (#587). In another account, line 4 has it first."""
+    assert line_of(command, place) == 8
+
+
+def test_asking_the_api_whether_a_pull_request_was_merged_is_not_a_merge(place):
+    assert line_of("gh api repos/owner-user/r/pulls/12/merge", place) != 8
+    assert line_of("gh api -X PUT repos/owner-user/r/pulls/12/reviews", place) != 8
+
+
 def test_line_8_merging_any_pull_request_goes_to_the_owner_for_now(place):
     """Step 2 lets the manager merge the session's own PR by rebase in the day; no record of it exists yet."""
     assert line_of("gh pr merge 331 --rebase", place) == 8
