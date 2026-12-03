@@ -15,11 +15,11 @@ One JSON line in, one JSON line out: {"do": "claim"|"release", "repo", "issue", 
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import json
 import socket
 import sys
 from collections.abc import Callable, Iterable
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -94,7 +94,7 @@ async def _take(
     reader: asyncio.StreamReader,
     writer: asyncio.StreamWriter,
 ) -> None:
-    with contextlib.suppress(Exception):
+    with suppress(Exception):
         raw = await asyncio.wait_for(reader.readline(), 2)
         role = await asyncio.to_thread(who, lineage.peer_pid(writer.get_extra_info("socket")))
         said = await asyncio.to_thread(answer, book, role, raw)
