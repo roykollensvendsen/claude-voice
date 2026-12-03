@@ -208,22 +208,28 @@ def _sha(text: Any) -> str:
     return hashlib.sha256(str(text or "").encode()).hexdigest()
 
 
+#: What each tool's call is hashed by, where the whole input would say too much or too little.
+_HASHED: dict[str, Callable[[dict[str, Any], str], list[Any]]] = {
+    # RULE: a call's hash covers everything the call would do
+    "Bash": lambda g, cwd: [g.get("command"), bool(g.get("dangerouslyDisableSandbox")), cwd],
+    "Edit": lambda g, cwd: [
+        g.get("file_path"),
+        _sha(g.get("old_string")),
+        _sha(g.get("new_string")),
+        bool(g.get("replace_all")),
+    ],
+    "Write": lambda g, cwd: [g.get("file_path"), _sha(g.get("content"))],
+}
+
+
 def call_hash(tool: str, given: dict[str, Any], cwd: str = "") -> str:
     """The sha256 of everything a call would do, so a yes for one call fits no other (#413):
     a command with its sandbox flag and the folder it runs in; an edit's path, the text it
     replaces, its new text and whether it replaces every match; a written file's path and
     content; or else the whole input with its keys sorted. The bridge works it out again from
     the transcript, with this same function, and a row needs both to agree."""
-    # RULE: a call's hash covers everything the call would do
-    if tool == "Bash":
-        what: Any = [given.get("command"), bool(given.get("dangerouslyDisableSandbox")), cwd]
-    elif tool == "Edit":
-        old, new = _sha(given.get("old_string")), _sha(given.get("new_string"))
-        what = [given.get("file_path"), old, new, bool(given.get("replace_all"))]
-    elif tool == "Write":
-        what = [given.get("file_path"), _sha(given.get("content"))]
-    else:
-        what = given
+    shape = _HASHED.get(tool)
+    what: Any = shape(given, cwd) if shape else given
     return hashlib.sha256(json.dumps([tool, what], sort_keys=True).encode()).hexdigest()
 
 
@@ -264,8 +270,14 @@ def send_record(hook_input: dict[str, Any], path: Path | None) -> None:
     # RULE: a call without its id or session sends no record
     if path is None or not (record["session_id"] and record["tool_use_id"]):
         return
-    record["hash"] = call_hash(record["tool"], hook_input.get("tool_input") or {}, str(hook_input.get("cwd") or ""))
+    record["hash"] = _hash_of(hook_input)
     _send(record, path)
+
+
+def _hash_of(hook_input: dict[str, Any]) -> str:
+    """The hash of the call in a hook's input, with the folder it runs in."""
+    given = hook_input.get("tool_input") or {}
+    return call_hash(str(hook_input.get("tool_name") or ""), given, str(hook_input.get("cwd") or ""))
 
 
 def _send(record: dict[str, str], path: Path) -> None:
