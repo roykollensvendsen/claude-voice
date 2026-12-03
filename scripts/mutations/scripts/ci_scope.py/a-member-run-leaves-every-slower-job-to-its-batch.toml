@@ -1,0 +1,5 @@
+[[rule]]
+name = "a member run leaves every slower job to its batch"
+file = "scripts/ci_scope.py"
+find = '^\s*runs = "false" if found == MEMBER else "true"$'
+replace = '        runs = "true"'

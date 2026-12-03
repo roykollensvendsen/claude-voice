@@ -1,6 +1,5 @@
-"""Which of CI's slower jobs a pull request runs, and the gate that adds the jobs up."""
+"""Which kind of run a pull request gets, and the gate that adds the jobs up."""
 
-import ast
 import fnmatch
 import pathlib
 import re
@@ -13,35 +12,36 @@ import ci_scope
 
 ROOT = pathlib.Path(__file__).parent.parent
 WORKFLOW = (ROOT / ".github" / "workflows" / "checks.yml").read_text(encoding="utf-8")
+REPO = "someone/claude-voice"
+OWNER = "someone"
 
 
-def ok(**outputs):
-    return {"result": "success", "outputs": {k: str(v).lower() for k, v in outputs.items()}}
+def ok(kind):
+    return {"result": "success", "outputs": {"kind": kind}}
 
 
-def test_only_a_pull_request_may_leave_out_the_slower_jobs():
+def kind(event="pull_request", author=OWNER, head_repo=REPO, head_ref="feat/x"):
+    return ci_scope.kind(event, author, OWNER, head_repo, REPO, head_ref)
+
+
+def test_only_the_owners_own_pull_request_from_this_repo_is_a_member():
+    assert kind() == "member"
+    assert kind(head_repo="stranger/claude-voice") == "full"  # a fork is never a member
+    assert kind(author="stranger") == "full"
+    assert kind(author="dependabot[bot]", head_ref="dependabot/uv/ruff-0.9") == "full"
     for event in ("push", "schedule", "workflow_dispatch"):
-        assert ci_scope.scope(event, []) == {"windows": True, "python313": True, "template": True}
-    assert ci_scope.scope("pull_request", ["src/claude_voice/mailbox.py"]) == {
-        "windows": False,
-        "python313": False,
-        "template": False,
-    }
+        assert kind(event=event) == "full", event
+    # a missing or empty value is never a member
+    assert kind(author="") == "full"
+    assert kind(head_repo="") == "full"
 
 
-def test_each_slower_job_runs_when_a_path_of_its_own_changes():
-    assert ci_scope.scope("pull_request", ["src/claude_voice/safe_git.py"])["windows"]
-    assert ci_scope.scope("pull_request", ["deploy/install.sh"])["windows"]
-    assert ci_scope.scope("pull_request", ["templates/plugin/README.md"])["template"]
-    assert not ci_scope.scope("pull_request", ["templates/plugin/README.md"])["windows"]
-    # a change to the lock or to CI itself can break any job
-    for path in ("uv.lock", ".github/workflows/checks.yml", "scripts/ci_scope.py"):
-        assert all(ci_scope.scope("pull_request", [path]).values()), path
-
-
-def test_a_change_to_the_shared_test_helpers_runs_everything():
-    for path in ("tests/conftest.py", "tests/fakes.py"):
-        assert all(ci_scope.scope("pull_request", [path]).values()), path
+def test_a_branch_name_only_ever_adds_checks():
+    assert kind(head_ref="integration/2026-12-03") == "full"
+    assert kind(head_ref="dependabot/uv/ruff-0.9") == "full"
+    # a branch merely named like a batch is still a member
+    for ref in ("integration-x", "feat/integration/y", "integration"):
+        assert kind(head_ref=ref) == "member", ref
 
 
 def git(repo, *args):
@@ -59,103 +59,82 @@ def test_a_moved_file_counts_under_its_old_path_as_well_as_its_new_one(tmp_path,
     assert sorted(ci_scope.changed("HEAD~1", "HEAD")) == ["moved.py", "safe_git.py"]
 
 
-def test_every_path_the_scope_lists_names_a_file():
+def test_every_path_that_runs_everything_names_a_file():
     tracked = subprocess.run(["git", "-C", str(ROOT), "ls-files"], check=True, capture_output=True, text=True)
     files = tracked.stdout.split()
-    for job, globs in ci_scope.JOBS.items():
-        for glob in globs:
-            assert any(fnmatch.fnmatch(f, glob) for f in files), f"{job}: {glob} names no file"
+    for glob in ci_scope.EVERYTHING:
+        assert any(fnmatch.fnmatch(f, glob) for f in files), f"{glob} names no file"
 
 
-def touches_processes_or_files(path):
-    """Whether a module starts or stops processes, copies files, sets their mode or joins
-    paths by hand: the things that behave differently on Windows."""
-    tree = ast.parse(path.read_text(encoding="utf-8"))
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import) and any(a.name in RISKY for a in node.names):
-            return True
-        if isinstance(node, ast.ImportFrom) and node.module in RISKY:
-            return True
-        if isinstance(node, ast.Attribute) and ast.unparse(node) in RISKY_CALLS:
-            return True
-    return False
+ALL_RAN = {name: {"result": "success"} for name in ("commits", "checks", "voice-checks")}
 
 
-RISKY = {"subprocess", "signal", "shutil"}
-RISKY_CALLS = {
-    "os.chmod",
-    "os.kill",
-    "os.path.join",
-    "asyncio.create_subprocess_exec",
-    "asyncio.create_subprocess_shell",
-}
+def test_the_gate_passes_a_skipped_job_only_when_its_kind_of_run_may_skip_it():
+    assert ci_scope.gate({"scope": ok("full"), **ALL_RAN, "windows": {"result": "success"}}) == []
+    for name in ("windows", "clean-install", "template", "quality", "checks"):
+        needs = {"scope": ok("full"), **ALL_RAN, name: {"result": "skipped"}}
+        assert ci_scope.gate(needs) == [f"{name}: skipped"], name
 
 
-def test_every_module_that_touches_processes_or_files_runs_windows_or_says_why_not():
-    modules = sorted((ROOT / "src" / "claude_voice").glob("*.py"))
-    for module in modules:
-        name = module.relative_to(ROOT).as_posix()
-        listed = any(fnmatch.fnmatch(name, glob) for glob in ci_scope.WINDOWS)
-        if touches_processes_or_files(module):
-            assert listed or ci_scope.WINDOWS_EXEMPT.get(name), f"{name} touches processes or files"
-        assert not (listed and name in ci_scope.WINDOWS_EXEMPT), f"{name} is both listed and exempt"
-    for name in ci_scope.WINDOWS_EXEMPT:
-        assert (ROOT / name).is_file(), f"{name} is exempt but names no file"
+def test_only_a_member_run_may_skip_a_job_and_only_one_on_its_list():
+    skipped = {name: {"result": "skipped"} for name in ("windows", "clean-install", "template", "quality")}
+    assert ci_scope.gate({"scope": ok("member"), **ALL_RAN, **skipped}) == []
+    assert len(ci_scope.gate({"scope": ok("full"), **ALL_RAN, **skipped})) == len(skipped)
+    for name in ("commits", "checks", "voice-checks"):
+        needs = {"scope": ok("member"), **ALL_RAN, **skipped, name: {"result": "skipped"}}
+        assert ci_scope.gate(needs) == [f"{name}: skipped"], name
 
 
-def test_the_gate_passes_a_skipped_job_only_when_the_scope_left_it_out():
-    ran = {"checks": {"result": "success"}, "quality": {"result": "success"}}
-    left_out = {"windows": {"result": "skipped"}, "template": {"result": "skipped"}}
-    assert ci_scope.gate({"scope": ok(windows=False, python313=False, template=False), **ran, **left_out}) == []
-    # the scope said windows runs, so a skipped windows is not a pass
-    assert ci_scope.gate({"scope": ok(windows=True, python313=False, template=False), **ran, **left_out}) == [
+def test_a_scope_that_did_not_say_member_leaves_nothing_out():
+    skipped = {"windows": {"result": "skipped"}}
+    assert ci_scope.gate({"scope": {"result": "failure"}, **ALL_RAN, **skipped})
+    assert ci_scope.gate({"scope": {"result": "success", "outputs": {}}, **ALL_RAN, **skipped}) == [
         "windows: skipped"
-    ]
-    # quality is never left out by the scope
-    assert ci_scope.gate(
-        {"scope": ok(windows=False, python313=False, template=False), "quality": {"result": "skipped"}}
-    )
-    # a scope that failed leaves nothing out
-    assert ci_scope.gate({"scope": {"result": "failure"}, **ran})
-
-
-def test_only_an_ordinary_pull_request_leaves_out_the_quality_run():
-    assert not ci_scope.quality("pull_request", "feat/x", "someone")
-    for event in ("push", "workflow_dispatch"):
-        assert ci_scope.quality(event, "", "someone"), event
-    # a branch merely named like a batch is not one
-    for ref in ("integration-x", "feat/integration/y", "integration"):
-        assert not ci_scope.quality("pull_request", ref, "someone"), ref
-
-
-def test_a_batch_runs_the_quality_run():
-    assert ci_scope.quality("pull_request", "integration/2026-11-24", "someone")
-    assert ci_scope.quality("pull_request", "integration/2026-11-24-2", "someone")
-
-
-def test_dependabots_own_pull_request_runs_the_quality_run():
-    assert ci_scope.quality("pull_request", "dependabot/uv/ruff-0.9", "dependabot[bot]")
-    assert not ci_scope.quality("pull_request", "dependabot/uv/ruff-0.9", "someone")
-
-
-def test_the_gate_passes_a_skipped_quality_run_only_when_the_scope_left_it_out():
-    needs = {"quality": {"result": "skipped"}}
-    assert ci_scope.gate({"scope": ok(windows=True, python313=True, template=True, quality=False), **needs}) == []
-    assert ci_scope.gate({"scope": ok(windows=True, python313=True, template=True, quality=True), **needs}) == [
-        "quality: skipped"
     ]
 
 
 def test_the_gate_fails_a_job_that_failed_or_was_cancelled():
     for result in ("failure", "cancelled"):
-        needs = {"scope": ok(windows=False, python313=False, template=False), "windows": {"result": result}}
+        needs = {"scope": ok("member"), "windows": {"result": result}}
         assert ci_scope.gate(needs) == [f"windows: {result}"]
 
 
 def test_the_gate_lets_dependabots_commits_job_skip_itself():
-    needs = {"scope": ok(windows=True, python313=True, template=True), "commits": {"result": "skipped"}}
+    needs = {"scope": ok("full"), "commits": {"result": "skipped"}}
     assert ci_scope.gate(needs, actor="dependabot[bot]") == []
     assert ci_scope.gate(needs, actor="someone") == ["commits: skipped"]
+
+
+def scope_env(monkeypatch, out, **overrides):
+    env = {
+        "EVENT": "pull_request",
+        "AUTHOR": OWNER,
+        "OWNER": OWNER,
+        "HEAD_REPO": REPO,
+        "REPO": REPO,
+        "HEAD_REF": "feat/x",
+        "GITHUB_OUTPUT": str(out),
+        **overrides,
+    }
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+
+
+def test_a_member_run_leaves_every_slower_job_to_its_batch(tmp_path, monkeypatch):
+    out = tmp_path / "out"
+    scope_env(monkeypatch, out)
+    assert ci_scope.main(["ci_scope.py", "scope"]) == 0
+    written = out.read_text(encoding="utf-8")
+    assert "kind=member\n" in written
+    for job in ("windows", "python313", "template", "quality"):
+        assert f"{job}=false\n" in written, job
+    out.write_text("", encoding="utf-8")
+    scope_env(monkeypatch, out, HEAD_REF="integration/2026-12-03")
+    ci_scope.main(["ci_scope.py", "scope"])
+    written = out.read_text(encoding="utf-8")
+    assert "kind=full\n" in written
+    for job in ("windows", "python313", "template", "quality"):
+        assert f"{job}=true\n" in written, job
 
 
 def jobs():
@@ -171,45 +150,45 @@ def job(name):
     return body.split(f"\n  {following[0]}:\n", 1)[0] if following else body
 
 
-def test_the_gate_waits_for_every_other_job_and_runs_whatever_they_did():
-    gate = job("gate")
-    listed = re.search(r"needs: \[([^\]]*)\]", gate).group(1)
-    # dependabot-batch is no check: it only reports a pass that quality already made
-    others = sorted(n for n in jobs() if n not in ("gate", "dependabot-batch"))
-    assert sorted(n.strip() for n in listed.split(",")) == others
-    assert "always()" in gate
+def needs_of(name):
+    found = re.search(r"needs: \[([^\]]*)\]", job(name))
+    return sorted(n.strip() for n in found.group(1).split(",")) if found else []
 
 
-def test_the_quality_run_reads_the_scope_and_runs_when_the_scope_failed():
-    quality = job("quality")
-    assert "    needs: scope\n" in quality
-    assert "!cancelled()" in quality
-    assert "needs.scope.outputs.quality != 'false'" in quality
-    assert "github.event_name != 'schedule'" in quality
+def test_the_gate_names_every_other_job_in_checks():
+    # dependabot-batch and the weekly jobs are no check of a pull request
+    others = sorted(n for n in jobs() if n not in ("gate", "dependabot-batch", "mutation-weekly", "mutation-issues"))
+    assert needs_of("gate") == others
+    assert "always()" in job("gate")
+
+
+def test_the_scope_reads_who_wrote_the_pull_request_and_from_where():
     scope = job("scope")
-    assert "quality: ${{ steps.scope.outputs.quality }}" in scope
-    assert "HEAD_REF: ${{ github.head_ref }}" in scope
-    assert "ACTOR: ${{ github.actor }}" in scope
+    for line in (
+        "kind: ${{ steps.scope.outputs.kind }}",
+        "AUTHOR: ${{ github.event.pull_request.user.login }}",
+        "OWNER: ${{ github.repository_owner }}",
+        "HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}",
+        "REPO: ${{ github.repository }}",
+        "HEAD_REF: ${{ github.head_ref }}",
+    ):
+        assert line in scope, line
+    assert "github.actor" not in scope
 
 
-def test_the_scope_writes_whether_the_quality_run_is_needed(tmp_path, monkeypatch):
-    out = tmp_path / "out"
-    for env, value in {
-        "EVENT": "pull_request",
-        "HEAD_REF": "integration/2026-11-24",
-        "ACTOR": "someone",
-        "GITHUB_OUTPUT": str(out),
-    }.items():
-        monkeypatch.setenv(env, value)
-    monkeypatch.setattr(ci_scope, "changed", lambda base, head: [])
-    monkeypatch.setenv("BASE", "a")
-    monkeypatch.setenv("HEAD", "b")
-    assert ci_scope.main(["ci_scope.py", "scope"]) == 0
-    assert "quality=true\n" in out.read_text(encoding="utf-8")
-    monkeypatch.setenv("HEAD_REF", "feat/x")
-    out.write_text("", encoding="utf-8")
-    ci_scope.main(["ci_scope.py", "scope"])
-    assert "quality=false\n" in out.read_text(encoding="utf-8")
+def test_the_slower_jobs_read_the_scope_and_run_when_it_failed():
+    for name in ("windows", "template", "quality"):
+        assert f"needs.scope.outputs.{name} != 'false'" in job(name), name
+        assert "!cancelled()" in job(name), name
+    clean = job("clean-install")
+    assert "    needs: scope\n" in clean
+    assert "needs.scope.outputs.kind != 'member'" in clean
+    assert "github.event_name != 'schedule'" in job("quality")
+    # the 3.13 leg still runs, so its check reports; only its steps are left out
+    checks = job("checks")
+    assert "needs.scope.outputs.python313 != 'false'" in checks
+    steps = checks.split("    steps:\n", 1)[1]
+    assert steps.count("        if: env.NEEDED == 'true'") == steps.count("      - ") - 1
 
 
 def test_dependabots_run_reports_the_batch_status_itself_and_nothing_else_can():
@@ -242,19 +221,9 @@ def test_a_push_to_main_stops_main_runs_still_going_and_nothing_else_does():
     assert cancel == f"${{{{ github.event_name == 'pull_request' || {main_push} }}}}"
 
 
-def test_the_slower_jobs_read_the_scope_and_still_report_when_left_out():
-    assert "needs.scope.outputs.windows != 'false'" in job("windows")
-    assert "needs.scope.outputs.template != 'false'" in job("template")
-    # the 3.13 leg still runs, so its required check reports; only its steps are left out
-    checks = job("checks")
-    assert "needs.scope.outputs.python313 != 'false'" in checks
-    steps = checks.split("    steps:\n", 1)[1]
-    assert steps.count("        if: env.NEEDED == 'true'") == steps.count("      - ") - 1
-
-
 def test_a_job_that_runs_the_tests_has_no_time_limit():
     """Time caps are removed, never raised (ADR-CV-021): a slow runner may take as long as it needs."""
-    runs_tests = [n for n in jobs() if any(w in job(n) for w in ("pytest", "clean_install.py", "ratchet.py"))]
+    runs_tests = [n for n in jobs() if any(w in job(n) for w in ("pytest", "clean_install.py", "ratchet.py", "mutate.py"))]
     assert {"windows", "clean-install", "checks", "voice-checks", "quality", "template"} <= set(runs_tests)
     assert [n for n in runs_tests if "timeout-minutes" in job(n)] == []
 
