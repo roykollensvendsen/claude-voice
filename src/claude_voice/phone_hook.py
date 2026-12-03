@@ -273,6 +273,13 @@ def record_socket(base: Path | None = None) -> Path | None:
     return runtime / "claude-voice" / "hook.sock" if runtime else None
 
 
+def claims_socket(base: Path | None = None) -> Path | None:
+    """Where a role claims an issue from the bridge, beside the hook's socket, or None where
+    there is no such place. The bridge and `cv claim` both name it here."""
+    sockets = record_socket(base)
+    return sockets.with_name("claims.sock") if sockets else None
+
+
 def send_record(hook_input: dict[str, Any], path: Path | None) -> bool:
     """Tell the bridge of a call before Claude Code decides it: the session, the call's id, the
     tool and the hash of what it would do. Nothing listening, or any error, sends nothing and

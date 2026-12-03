@@ -3487,11 +3487,10 @@ def _refusal_queue(proof: bool) -> dict[str, Any]:
     """Where the owner's bridge keeps refused calls' place and takes the hooks' records; none for a proof."""
     if proof:
         return {}
-    sockets = phone_hook.record_socket()
     return {
         "refusals_state": config.STATE_DIR.expanduser() / "denials.json",
-        "record_socket": sockets,
-        "claims_socket": sockets.with_name("claims.sock") if sockets else None,
+        "record_socket": phone_hook.record_socket(),
+        "claims_socket": phone_hook.claims_socket(),
     }
 
 

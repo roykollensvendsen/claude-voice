@@ -97,3 +97,19 @@ What `cv up` cannot check: the settings and model Claude Code saved for the
 session itself. Claude Code does not show them, so `cv up` trusts that it
 saved what `start_role` gave it. This was seen with Claude Code 2.1.335. When the role is not
 seen running within 30 seconds, it says so and points at `cv peek`.
+
+## Holding an issue: `cv claim` and `cv release`
+
+```
+cv claim owner/repo 614 --file src/claude_voice/claims.py
+cv release owner/repo 614
+```
+
+A role the bridge started runs these in its own terminal. `cv claim` holds the
+issue for that role, so no other role builds it at the same time. Each
+`--file` names a file the work expects to touch. It is only a note: two roles
+may name the same file. `cv release` lets the issue go again.
+
+The bridge names the holder by the role it started, never by anything typed.
+A terminal the bridge did not start as a role is refused. When the bridge is
+not running, both say so.
