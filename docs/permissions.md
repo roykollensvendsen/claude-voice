@@ -578,6 +578,12 @@ The bridge's own records of the roles it started are in the list too: its store,
 in `~/.local/state/claude-voice`. A command that brings a role back trusts
 them, so a session can read them but not write them.
 
+This refusal has a limit, and it is accepted. It covers the Edit and Write tools
+and the plain writing commands above. A session runs as the same user as the
+bridge. So a program it starts from the shell, such as `sqlite3` or `python`,
+can still change `bridge.db`. Only a separate user for sessions would close
+that, and none is planned.
+
 A repository's own `.claude/settings.json` and `.claude/settings.local.json` are
 refused too, in every clone. The owner changes them by hand, or through
 `claude-voice permissions`.
