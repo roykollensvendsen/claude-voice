@@ -82,6 +82,16 @@ class Episodes:
         hour = self.hour(now)
         return hour >= start or hour < end
 
+    def _counts(self, p: Programme) -> backlog.Counts | None:
+        """The programme's work list counts; None when it names no list, or one outside the
+        state folder. Raises OSError when the list cannot be read just now."""
+        if not p.backlog:
+            return None
+        try:
+            return backlog.read(self.state, p.backlog)
+        except backlog.Outside:
+            return None  # org check says why
+
 
 class Watch(Episodes):
     """Idle builders: the episodes flagged while the bridge runs, and the voice's held items."""
@@ -105,13 +115,8 @@ class Watch(Episodes):
     def _waiting(self, p: Programme) -> backlog.Counts | None:
         """The work list's counts when an item waits for a builder; None otherwise. Raises
         OSError when the list cannot be read just now."""
-        if not p.backlog:
-            return None
-        try:
-            counts = backlog.read(self.state, p.backlog)
-        except backlog.Outside:
-            return None  # org check says why
-        return counts if counts.waiting else None
+        counts = self._counts(p)
+        return counts if counts and counts.waiting else None
 
     def look(
         self, chart: Chart, rows: list[dict[str, Any]], place: Callable[[dict[str, Any]], Place]
