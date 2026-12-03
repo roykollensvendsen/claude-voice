@@ -141,6 +141,7 @@ LAYERS = {
             "temp_disk",
             "plugin_tip",
             "stuck",
+            "role_stall",
         ),
         1,
     ),  # parts, each about one thing
