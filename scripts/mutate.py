@@ -468,7 +468,7 @@ def main() -> int:
         print(f"no rows added or changed since {args.changed_since}")  # noqa: T201
         return 0
     if not rules:
-        print(f"no rules in {ROWS.relative_to(ROOT)} yet; add one file per rule the code enforces")  # noqa: T201
+        print(f"no rules in {ROWS.relative_to(ROOT).as_posix()} yet; add one file per rule the code enforces")  # noqa: T201
         return 0
     results = []
     lost: list[str] = []
