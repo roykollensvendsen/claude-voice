@@ -121,6 +121,29 @@ def test_every_writing_command_into_such_a_path_is_refused(rules, name, form, ve
     assert decision(rules, command) == "refused", command
 
 
+# What the bridge keeps about each role it started. A command that brings a role back (#602)
+# trusts these, so no session may write them; SQLite's journal files sit beside the store.
+RECORDS = [
+    ".local/state/claude-voice/bridge.db",
+    ".local/state/claude-voice/bridge.db-wal",
+    ".local/state/claude-voice/bridge.db-shm",
+    ".local/state/claude-voice/sessions.toml",
+]
+
+
+@pytest.mark.parametrize("name", RECORDS)
+def test_the_bridges_records_of_each_role_are_refused_to_edits_and_writing_commands(rules, name):
+    for tool in ("Edit", "Write"):
+        assert any(_covers(rule, f"{tool}(~/{name})") for rule in rules.deny), (tool, name)
+        assert any(_covers(rule, f"{tool}(/{HOME}/{name})") for rule in rules.deny), (tool, name)
+    for command in (f"tee ~/{name}", f"cp x {HOME}/{name}", f"sed -i s/a/b/ $HOME/{name}"):
+        assert decision(rules, command) == "refused", command
+
+
+def test_the_bridges_records_can_still_be_read(rules):
+    assert decision(rules, "cat ~/.local/state/claude-voice/sessions.toml") != "refused"
+
+
 @pytest.mark.parametrize(
     "name",
     [

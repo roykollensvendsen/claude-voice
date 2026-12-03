@@ -335,6 +335,7 @@
       ".config/gh/config.yml",
       ".config/messages-mcp/door.toml", ".config/messages-mcp/send.toml", ".config/messages-mcp/matrix-login.json",
       ".config/ntfy/server.yml",
+      ".local/state/claude-voice/bridge.db*", ".local/state/claude-voice/sessions.toml",
       ".config/uv/**", ".config/pip/**", ".pip/**", ".npmrc",
       ".vimrc", ".config/nvim/**", ".emacs", ".emacs.d/**"
     ],
