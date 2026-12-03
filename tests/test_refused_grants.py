@@ -1,0 +1,116 @@
+"""The owner's yes for one refused call, from the queue to the door (#413).
+
+The owner says yes to a row. The bridge keeps a grant for the session's own claude process.
+When that process records the very same call again, the door answers "allow" and the grant is
+used up. Nothing else ever gets "allow".
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from claude_voice import boxes, denials, grants, hook_records, phone_hook
+from claude_voice.store import Store
+
+SESSION = "11111111-2222-3333-4444-555555555555"
+CLAUDE = denials.Proc(4242, "777")
+OTHER = denials.Proc(5151, "888")
+CALL = {"command": "touch made.txt"}
+HASH = phone_hook.call_hash("Bash", CALL, "/w")
+
+
+@pytest.fixture
+def held(monkeypatch):
+    """The bridge's side with a grant store; every sender runs under the process `as_claude[0]`."""
+    as_claude = [CLAUDE]
+    monkeypatch.setattr(hook_records.lineage, "nearest", lambda pid, wanted: (*as_claude[0].__dict__.values(), False))
+    nowhere = Path("/nonexistent-cv-test")
+    found = hook_records.Refusals(
+        nowhere,
+        nowhere / "state.json",
+        phone_hook.call_hash,
+        dict,
+        lambda pid: True,
+        grants=grants.Grants(Store(":memory:").db),
+        home=nowhere,
+    )
+    found.as_claude = as_claude
+    found.matcher.binder.alive = lambda proc: True  # the made-up claude processes count as running
+    return found
+
+
+def line(tool_use_id="t2", call=HASH, session=SESSION):
+    body = {"session_id": session, "tool_use_id": tool_use_id, "tool": "Bash", "hash": call}
+    return json.dumps(body).encode() + b"\n"
+
+
+def queued(found, given=CALL, cwd="/w"):
+    """The refused call, bound to its claude process and waiting for the owner as row Q1."""
+    assert hook_records.keep(found, line("t1", phone_hook.call_hash("Bash", given, cwd)), 1)
+    return found.queue.add(SESSION, "", "Bash", phone_hook.call_hash("Bash", given, cwd), "x", False, given, cwd)
+
+
+def test_the_door_answers_allow_only_by_using_up_a_live_grant(held):
+    queued(held)
+    assert hook_records.answer(held, line(), 1) == b"ok\n"  # no yes yet
+    assert held.grant("Q1", "sign-in") == ""
+    assert hook_records.answer(held, line("t3", "cd" * 32), 1) == b"ok\n"  # another call
+    assert hook_records.answer(held, line(), 1) == b"allow\n"
+    assert hook_records.answer(held, line("t4"), 1) == b"ok\n"  # used up
+
+
+def test_a_grant_is_used_only_by_the_process_that_spoke_for_its_session(held):
+    queued(held)
+    assert held.grant("Q1", "sign-in") == ""
+    held.as_claude[0] = OTHER  # another live claude naming the same session
+    assert hook_records.answer(held, line(), 1) == b"ok\n"
+
+
+def test_a_grant_needs_a_live_process_for_its_session(held):
+    held.queue.add(SESSION, "", "Bash", HASH, "x", False, CALL, "/w")  # nothing bound it
+    assert held.grant("Q1", "sign-in") == "the session is gone"
+
+
+def test_an_owner_only_call_is_never_offered_granted_or_allowed(held, monkeypatch):
+    queued(held)
+    monkeypatch.setattr(boxes, "cause", lambda box, rules, home: boxes.OWNER_ONLY + "Bash(git push:*)")
+    assert held.grant("Q1", "sign-in") == "not offered"
+    monkeypatch.setattr(boxes, "cause", lambda box, rules, home: boxes.NOT_AUTO)
+    assert held.grant("Q1", "sign-in") == ""
+    # the owner's rules changed after the yes: the call is still not let through
+    monkeypatch.setattr(boxes, "cause", lambda box, rules, home: boxes.DENY_RULE + "Bash(touch:*)")
+    assert hook_records.answer(held, line(), 1) == b"ok\n"
+
+
+def test_a_row_the_owner_cannot_see_whole_is_never_offered(tmp_path):
+    found = hook_records.Refusals(tmp_path, tmp_path / "s.json", phone_hook.call_hash, dict, lambda pid: True)
+    big = denials.Refusal(SESSION, "t1", "Bash", {"command": "x" * hook_records.OFFER_CHARS}, "u", "/w")
+    relative = denials.Refusal(SESSION, "t2", "Write", {"file_path": "notes.txt", "content": "x"}, "u", "/w")
+    fine = denials.Refusal(SESSION, "t3", "Write", {"file_path": "/w/notes.txt", "content": "x"}, "u", "/w")
+    assert found._row(big, "").too_hidden
+    assert found._row(relative, "").too_hidden
+    assert not found._row(fine, "").too_hidden
+
+
+def test_a_no_takes_the_row_out_of_the_queue_and_is_logged(held):
+    queued(held)
+    assert held.refuse("Q1", "sign-in")
+    assert held.grant("Q1", "sign-in") == "gone"
+    assert [x["event"] for x in held.grants.log()] == ["no"]
+
+
+def test_every_hashed_field_is_named_for_the_owner():
+    edit = {"file_path": "/a", "old_string": "OLD", "new_string": "NEW", "replace_all": True}
+    assert denials.hashed("Edit", edit, "/w") == [
+        ("file", "/a"),
+        ("replaces", "OLD"),
+        ("with", "NEW"),
+        ("every match", "yes"),
+    ]
+    bash = denials.hashed("Bash", {"command": "ls", "dangerouslyDisableSandbox": True}, "/w")
+    assert bash == [("command", "ls"), ("sandbox off", "yes"), ("folder", "/w")]
+    assert denials.hashed("Write", {"file_path": "/a", "content": "C"}, "") == [("file", "/a"), ("content", "C")]
+    assert "deep" in denials.hashed("Grep", {"pattern": "deep"}, "")[0][1]

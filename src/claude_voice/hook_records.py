@@ -4,9 +4,11 @@ Before Claude Code decides a call, the phone hook sends one line: the session, t
 the tool and the hash of what the call would do. The bridge reads from the kernel which process
 sent it, finds the nearest process above that one running Claude Code's own program file (a
 name can be set to anything), and keeps the record only when that
-process speaks for the session (see denials.Binder). A record is all it takes: never a command,
-and the door never answers allow or deny. A line that is too long, or not one JSON object with
-those four strings, is dropped.
+process speaks for the session (see denials.Binder). A record is all it takes: never a command.
+The door answers "allow" only by using up a live grant, the owner's yes from the phone for that
+very call (#413); the hook trusts that answer only from the bridge's own process. Otherwise it
+answers "ok", and never deny. A line that is too long, or not one JSON object with those four
+strings, is dropped.
 """
 
 from __future__ import annotations
@@ -22,9 +24,12 @@ from pathlib import Path
 from typing import Any
 
 from claude_voice import boxes, denials, lineage, redact
+from claude_voice.grants import Grants
 
 #: The longest record line taken; a real one is a few hundred bytes.
 MAX_LINE = 4096
+#: The most a phone shows whole of one call; a longer call is never offered.
+OFFER_CHARS = 8000
 FIELDS = ("session_id", "tool_use_id", "tool", "hash")
 #: How long after its last change a transcript is still read for refusals.
 RECENT_SECONDS = 600
@@ -76,6 +81,9 @@ class Refusals:
         is_claude: Callable[[int], bool],
         clock: Callable[[], float] = time.time,
         matched: Callable[[denials.Refusal], None] = lambda refusal: None,
+        grants: Grants | None = None,
+        owner_only: frozenset[str] = frozenset(),
+        home: Path | None = None,
     ) -> None:
         self.projects_dir, self.launched, self.clock = projects_dir, launched, clock
         self.is_claude = is_claude
@@ -83,6 +91,8 @@ class Refusals:
         self.matcher = denials.Matcher(denials.Binder(alive), hash_of)
         self.reader = denials.Reader(state_file)
         self.queue = denials.Queue()
+        self.grants, self.owner_only, self.home = grants, owner_only, home or Path.home()
+        self.granted: dict[str, denials.Row] = {}  # rows the owner said yes to, by id, until used
 
     def _recent(self) -> list[Path]:
         """Transcripts, a subagent's too, changed lately."""
@@ -104,19 +114,62 @@ class Refusals:
                 self.matched(refusal)
                 if row := self._row(refusal, roles.get(refusal.session, ("", None))[0]):
                     rows.append(row)
+                    self._offered(row)
         return rows
+
+    def _offered(self, row: denials.Row) -> None:
+        """Log a new row the owner may say yes to."""
+        if self.grants is not None and not row.too_hidden:
+            self.grants.note("offered", row)
 
     def _row(self, refusal: denials.Refusal, role: str) -> denials.Row | None:
         masked = redact.mask(denials.what(refusal.tool, refusal.input))
         call = self.matcher.hash_of(refusal.tool, refusal.input, refusal.cwd)
+        whole = "\n".join(text for _, text in denials.hashed(refusal.tool, refusal.input, refusal.cwd))
+        # RULE: a row the owner cannot see whole is never offered
+        unseen = len(whole) > OFFER_CHARS or not denials.absolute(refusal.tool, refusal.input)
+        hidden = unseen or denials.too_hidden(masked, redact.HIDDEN)
         return self.queue.add(
-            refusal.session,
-            role,
-            refusal.tool,
-            call,
-            boxes.shown(masked),
-            denials.too_hidden(masked, redact.HIDDEN),
+            refusal.session, role, refusal.tool, call, boxes.shown(masked), hidden, refusal.input, refusal.cwd
         )
+
+    def kept_for_owner(self, row: denials.Row) -> bool:
+        """Whether the owner's own rules keep this call for the owner at the terminal, or refuse
+        it outright: then no tap on the phone may let it run."""
+        box = boxes.Box(row.tool, row.given, row.cwd, "dontAsk")
+        why = boxes.cause(box, boxes.rules_for(row.cwd, self.home, self.owner_only), self.home)
+        return why.startswith((boxes.OWNER_ONLY, boxes.DENY_RULE))
+
+    def grant(self, row_id: str, signin: str) -> str:
+        """The owner's yes for row `row_id`; empty when given, else why not."""
+        row = self.queue.rows.get(row_id)
+        if row is None or self.grants is None:
+            return "gone"
+        # RULE: an owner-only call is never offered granted or allowed
+        if row.too_hidden or self.kept_for_owner(row):
+            return "not offered"
+        proc = self.matcher.speaker(row.session)
+        if proc is None:
+            return "the session is gone"
+        self.grants.give(row, proc, signin)
+        del self.queue.rows[row_id]
+        self.granted[row_id] = row
+        return ""
+
+    def refuse(self, row_id: str, signin: str) -> bool:
+        """The owner's no for row `row_id`: it leaves the queue. Whether it was there."""
+        row = self.queue.rows.pop(row_id, None)
+        if row is not None and self.grants is not None:
+            self.grants.note("no", row, signin)
+        return row is not None
+
+    def allowed(self, record: denials.Record, proc: denials.Proc) -> bool:
+        """Whether this call, from the process that speaks for its session, uses up a live yes."""
+        if self.grants is None:
+            return False
+        row_id = self.grants.take(record.session, proc, record.tool, record.hash)
+        row = self.granted.pop(row_id, None) if row_id else None
+        return row is not None and not self.kept_for_owner(row)
 
 
 def said(row: denials.Row) -> str:
@@ -155,24 +208,40 @@ def _clear(path: Path) -> None:
 
 
 async def _take(refusals: Refusals, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-    """One record line; the same short answer whether it was kept or not."""
+    """One record line. The answer is "ok", whether it was kept or not, unless the call uses up
+    the owner's yes for it: then "allow"."""
     with contextlib.suppress(Exception):
         raw = await asyncio.wait_for(reader.readline(), 2)
-        keep(refusals, raw, lineage.peer_pid(writer.get_extra_info("socket")))
-        writer.write(b"ok\n")
+        writer.write(answer(refusals, raw, lineage.peer_pid(writer.get_extra_info("socket"))))
         await writer.drain()
     writer.close()
 
 
+def answer(refusals: Refusals, raw: bytes, sender: int | None) -> bytes:
+    """The door's answer to one record line from process `sender`."""
+    claimed = _claim(refusals, raw, sender)
+    # RULE: the door answers allow only by using up a live grant
+    if claimed is not None and refusals.allowed(*claimed):
+        return b"allow\n"
+    return b"ok\n"
+
+
 def keep(refusals: Refusals, raw: bytes, sender: int | None) -> bool:
     """Keep one record line from process `sender`, as the kernel named it; whether it was kept."""
+    return _claim(refusals, raw, sender) is not None
+
+
+def _claim(refusals: Refusals, raw: bytes, sender: int | None) -> tuple[denials.Record, denials.Proc] | None:
+    """The record, and the claude process it speaks for, when it was kept; else None."""
     record = parse(raw)
     if record is None or sender is None:
-        return False
+        return None
     found = lineage.nearest(sender, refusals.is_claude)
     # RULE: a socket peer with no claude ancestor is dropped
-    proc = denials.Proc(found[0], found[1]) if found else None
-    return refusals.matcher.record(record, proc, nested=bool(found and found[2]))
+    if not found:
+        return None
+    proc = denials.Proc(found[0], found[1])
+    return (record, proc) if refusals.matcher.record(record, proc, nested=bool(found[2])) else None
 
 
 def parse(raw: bytes) -> denials.Record | None:
