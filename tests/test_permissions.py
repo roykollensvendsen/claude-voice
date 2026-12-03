@@ -8,6 +8,7 @@ never run (deleting history, reading a secret). The owner's own rules are kept.
 
 import json
 import os
+import re
 from pathlib import Path, PurePosixPath
 
 import pytest
@@ -249,6 +250,83 @@ def test_every_command_allowed_to_read_a_file_is_refused_every_secret_file():
     for reader in readers:
         for path in files:
             assert f"Bash({reader} {path})" in rules.deny
+
+
+#: One path each secret-file pattern stands for, as the owner's machine has it.
+SECRET_EXAMPLES = {
+    "*.config/claude-voice/env*": "~/.config/claude-voice/env",
+    "*.config/claude-voice/machines/*": "~/.config/claude-voice/machines/laptop.json",
+    "*.config/dreame*": "~/.config/dreame/session.json",
+    "*.config/tv-mcp*": "~/.config/tv-mcp/keys.json",
+    "*.config/heatpump-mcp*": "~/.config/heatpump-mcp/config.toml",
+    "*.config/xbox-mcp*": "~/.config/xbox-mcp/tokens.json",
+    "*.config/ams-mcp*": "~/.config/ams-mcp/config.toml",
+    "*.config/mister-mcp*": "~/.config/mister-mcp/config.toml",
+    "*.config/garage-door*": "~/.config/garage-door/key",
+    # In another repository than the one the session works in, as the garage door's firmware is.
+    "*secrets.yaml*": "/elsewhere/garage-door/firmware/secrets.yaml",
+    "*.config/gh/hosts.yml*": "~/.config/gh/hosts.yml",
+    "*.claude/.credentials.json*": "~/.claude/.credentials.json",
+    "*.config/messages-mcp/*": "~/.config/messages-mcp/config.toml",
+    "*.config/ntfy/*": "~/.config/ntfy/client.yml",
+    "*.local/share/mautrix-meta/*": "~/.local/share/mautrix-meta/config.yaml",
+    "*.local/share/synapse/*": "~/.local/share/synapse/homeserver.yaml",
+    "*.local/share/sms-bridge/*": "~/.local/share/sms-bridge/token",
+    "*.local/share/ntfy/*": "~/.local/share/ntfy/user.db",
+    "*.local/state/ntfy/*": "~/.local/state/ntfy/cache.db",
+    "*.local/state/messages-mcp/sent.jsonl*": "~/.local/state/messages-mcp/sent.jsonl",
+}
+
+
+def _read_rule_covers(rule, path):
+    """Whether a Read rule's path pattern, in Claude Code's gitignore form, takes in this path.
+
+    `//` starts at the root and `~/` at the home folder. Any other pattern counts from the
+    session's own folder, so it never takes in a path outside it.
+    """
+    if rule.startswith("//"):
+        rule = rule[1:]
+    elif not rule.startswith("~/"):
+        rule = f"<the session's folder>/{rule}"
+    pattern = re.escape(rule).replace(r"/\*\*/", "/(.*/)?").replace(r"/\*\*", "/.*")
+    pattern = pattern.replace(r"\*\*/", "(.*/)?").replace(r"\*", "[^/]*")
+    return re.fullmatch(pattern, path) is not None
+
+
+def test_every_secret_file_is_refused_to_the_read_tool():
+    """The Read tool opens a file with no shell command, so each secret needs its own Read rule."""
+    rules = permissions.load()
+    files = json.loads(permissions.TABLE.read_text(encoding="utf-8"))["secrets"]["files"]
+    assert set(SECRET_EXAMPLES) == set(files), "each secret-file pattern needs an example here"
+    reads = [rule[len("Read(") : -1] for rule in rules.deny if rule.startswith("Read(")]
+    for shell_pattern, path in SECRET_EXAMPLES.items():
+        assert re.fullmatch(re.escape(shell_pattern).replace(r"\*", ".*"), path), shell_pattern
+        assert any(_read_rule_covers(read, path) for read in reads), f"no Read rule refuses {path}"
+        deeper = f"{PurePosixPath(path).parent}/more/inside"
+        if shell_pattern.endswith("/*"):
+            assert any(_read_rule_covers(read, deeper) for read in reads), f"no Read rule refuses {deeper}"
+
+
+def test_a_secret_that_may_sit_in_any_folder_is_refused_to_the_read_tool_from_the_root():
+    """A Read rule with neither `~/` nor `//` counts from the session's folder only, so the
+    garage door's firmware secrets in another repository need a rule from the root."""
+    reads = [rule[len("Read(") : -1] for rule in permissions.load().deny if rule.startswith("Read(")]
+    elsewhere = "/home/someone/garage-door/firmware/secrets.yaml"
+    assert any(read.startswith("//") and _read_rule_covers(read, elsewhere) for read in reads)
+
+
+def test_a_secret_read_rule_never_reaches_past_its_file():
+    """A Read rule for `env*` must not refuse the whole claude-voice folder, which a session reads."""
+    reads = [rule[len("Read(") : -1] for rule in permissions.load().deny if rule.startswith("Read(")]
+    for path in ("~/.config/claude-voice/settings.json", "~/.config/tv-notes.md", "/repo/src/secrets.py"):
+        assert not any(_read_rule_covers(read, path) for read in reads), path
+
+
+def test_each_device_plugins_own_folder_is_a_secret():
+    """The plugin folders hold their keys and sign-ins, as the vacuum's and the TV's do."""
+    files = json.loads(permissions.TABLE.read_text(encoding="utf-8"))["secrets"]["files"]
+    for plugin in ("heatpump-mcp", "xbox-mcp", "ams-mcp", "mister-mcp", "garage-door"):
+        assert f"*.config/{plugin}*" in files
 
 
 def test_copying_or_printing_a_secret_file_is_refused():

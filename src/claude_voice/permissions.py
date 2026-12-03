@@ -182,6 +182,24 @@ def _device_rules(devices: dict[str, Any]) -> tuple[list[str], list[str]]:
     return ask, deny
 
 
+def _read_rules(path: str) -> list[str]:
+    """The Read tool's rules for one secret-file pattern of the shell's form, such as `*.config/dreame*`.
+
+    The Read tool opens a file with no shell command, so each secret needs a rule of its own.
+    Its patterns are gitignore's: `~/` counts from the home folder and `//` from the root. A
+    pattern with neither counts only from the session's own folder, so a secret that may sit
+    in any folder is refused from the root.
+    """
+    bare = path.removeprefix("*")
+    # RULE: a secret that may sit in any folder is refused to the read tool from the root
+    if not bare.startswith("."):
+        return [f"Read(//**/{path})"]
+    home = f"~/{bare}"
+    if home.endswith("/*"):
+        return [f"Read({home}*)"]
+    return [f"Read({home})", f"Read({home}/**)"]
+
+
 def load(table: Path = TABLE, machines: Iterable[str] = ()) -> Rules:
     """The rules, each group flattened; every protected branch refused to every forced push
     and to every other push; every secret file refused to every reader; every device tool
@@ -196,6 +214,8 @@ def load(table: Path = TABLE, machines: Iterable[str] = ()) -> Rules:
     deny += _for_each_branch(protected["branches"], protected.get("other pushes", []))
     secrets = raw["secrets"]
     deny += [f"Bash({reader} {path})" for path in secrets["files"] for reader in secrets["readers"]]
+    # RULE: every secret file is refused to the read tool
+    deny += [rule for path in secrets["files"] for rule in _read_rules(path)]
     lost = raw.get("what cannot be got back", {"removers": [], "targets": []})
     # RULE: removing what cannot be got back is refused
     deny += [f"Bash({remover} {target})" for remover in lost["removers"] for target in lost["targets"]]
