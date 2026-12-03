@@ -340,8 +340,67 @@ async def test_a_refused_call_that_matches_its_record_is_news_for_the_voice(tmp_
     assert "touch made.txt" not in json.dumps(await call_tool(server, "list_pending_approvals"))
 
 
-def test_the_record_socket_lives_in_the_runtime_folder(monkeypatch, tmp_path):
-    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
-    assert phone_hook.record_socket() == tmp_path / "claude-voice" / "hook.sock"
-    monkeypatch.delenv("XDG_RUNTIME_DIR")
-    assert phone_hook.record_socket() is None
+def runtime(base, mode=0o700):
+    """The user's runtime folder under `base`, as /run/user/<uid> is."""
+    folder = base / str(os.getuid())
+    folder.mkdir()
+    folder.chmod(mode)
+    return folder
+
+
+def test_the_record_socket_lives_in_the_runtime_folder(tmp_path):
+    assert phone_hook.record_socket(tmp_path) is None
+    folder = runtime(tmp_path)
+    assert phone_hook.record_socket(tmp_path) == folder / "claude-voice" / "hook.sock"
+
+
+def test_the_runtime_folder_is_named_from_the_user_id_never_the_environment(monkeypatch, tmp_path):
+    """A session may run with no XDG_RUNTIME_DIR, or one pointing elsewhere (#610)."""
+    folder = runtime(tmp_path)
+    monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)
+    assert phone_hook.runtime_dir(tmp_path) == folder
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir(mode=0o700)
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(elsewhere))
+    assert phone_hook.runtime_dir(tmp_path) == folder
+
+
+@pytest.mark.parametrize("mode", [0o755, 0o750, 0o701])
+def test_the_runtime_folder_is_used_only_when_it_is_the_user_s_own_private_directory(tmp_path, mode):
+    """One open to others is not used; nor a link, a file, or another user's (below)."""
+    runtime(tmp_path, mode)
+    assert phone_hook.runtime_dir(tmp_path) is None
+
+
+def test_a_runtime_folder_that_is_a_link_is_not_used(tmp_path):
+    real = tmp_path / "real"
+    real.mkdir(mode=0o700)
+    (tmp_path / str(os.getuid())).symlink_to(real)
+    assert phone_hook.runtime_dir(tmp_path) is None
+
+
+def test_a_runtime_folder_that_is_a_file_is_not_used(tmp_path):
+    (tmp_path / str(os.getuid())).write_text("", encoding="utf-8")
+    assert phone_hook.runtime_dir(tmp_path) is None
+
+
+def test_a_runtime_folder_owned_by_another_user_is_not_used(monkeypatch, tmp_path):
+    """A folder named for one uid but owned by another, here by us, is refused."""
+    other = os.getuid() + 1
+    folder = tmp_path / str(other)
+    folder.mkdir()
+    folder.chmod(0o700)
+    monkeypatch.setattr(phone_hook.os, "getuid", lambda: other)
+    assert phone_hook.runtime_dir(tmp_path) is None
+
+
+def test_a_hook_with_no_runtime_variable_still_sends_its_record(monkeypatch, tmp_path):
+    """The record reaches the bridge's socket though the session has no XDG_RUNTIME_DIR (#610)."""
+    monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)
+    folder = runtime(tmp_path)
+    monkeypatch.setattr(phone_hook, "RUN_USER", tmp_path)
+    sent = []
+    monkeypatch.setattr(phone_hook, "_send", lambda record, path: sent.append(path))
+    hook_input = {"hook_event_name": "PreToolUse", "session_id": SESSION, "tool_use_id": "t1", "tool_name": "Bash"}
+    phone_hook.record_call({**hook_input, "tool_input": {"command": "ls"}})
+    assert sent == [folder / "claude-voice" / "hook.sock"]
