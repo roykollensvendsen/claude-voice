@@ -58,6 +58,14 @@ The steps, each run by the batch owner except where it says otherwise:
 The verdict files and the owner's yes records are plain files on this machine. They are read
 as the reviewers' and the manager's word, as every reviewer reads them today. They guard
 against slips and habits, not against a session that means harm.
+
+A reviewer's verdict file holds these fields, and this script reads each of them:
+
+- `by`, `verdict` (approve or changes), `head`, `patch_id`, `tier` and `at`;
+- `ratchet_exceptions`: the Ratchet-Exception lines the body held when the stamp was given;
+- `red_first`: the "Red-first: existing behaviour" lines the body held then;
+- `rows_removed`: the "Row removed: <rule> - <reason>" lines the reviewer read and accepted
+  (batch-only-checks v1.4). A batch copies a line only when every approving stamp recorded it.
 """
 
 from __future__ import annotations

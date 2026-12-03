@@ -1,0 +1,5 @@
+[[rule]]
+name = "a selection that reaches no rule passes the ratchet"
+file = "scripts/mutate.py"
+find = '^\s*print\("\\n0/0 rules turned off the test that names them"\)'
+replace = 'pass'

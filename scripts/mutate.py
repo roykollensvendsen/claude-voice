@@ -646,20 +646,35 @@ def _checked(parser: argparse.ArgumentParser) -> argparse.Namespace:
     return args
 
 
-def _unnamed_removals(since: str) -> bool:
+def judges_removals(event: str) -> bool:
+    """Whether this run judges removed rows: a pull request does, with the body that names them.
+
+    Main's push has no body. The batch that removed a row was judged on its pull request, so the
+    push that lands it is not judged again.
+    """
+    # RULE: removed rows are judged on pull requests and not again on mains push
+    return event != "push"
+
+
+def _unnamed_removals(since: str, root: pathlib.Path = ROOT) -> bool:
     """Say each row removed since `since` that the body in ROWS_REMOVED gives no reason for."""
-    base = selection_base(since)
-    gone = removed_rows(base, removals_named(os.environ.get("ROWS_REMOVED", ""))) if base else []
+    base = selection_base(since, root)
+    judged = base is not None and judges_removals(os.environ.get("GITHUB_EVENT_NAME", ""))
+    gone = removed_rows(base, removals_named(os.environ.get("ROWS_REMOVED", "")), root) if judged else []
     for line in gone:
         print(f"REMOVED  {line}")  # noqa: T201
+        # RULE: a removed row is named in the log as well
+        print(f"mutation: {line}", file=sys.stderr)  # noqa: T201
     if gone:
         print("Name each on a line of the body: Row removed: <rule> - <reason>")  # noqa: T201
     return bool(gone)
 
 
 def _nothing_selected(since: str, to: pathlib.Path | None) -> int:
-    """A selection that reaches no rule passes, and says so."""
+    """A selection that reaches no rule passes, and says so in the tally the ratchet reads."""
     print(f"no rule's row, source or tests changed since {since[:12]}")  # noqa: T201
+    # RULE: a selection that reaches no rule passes the ratchet
+    print("\n0/0 rules turned off the test that names them")  # noqa: T201
     publish(to, [])
     return 0
 

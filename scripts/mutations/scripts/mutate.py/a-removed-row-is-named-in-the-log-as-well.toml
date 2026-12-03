@@ -1,0 +1,5 @@
+[[rule]]
+name = "a removed row is named in the log as well"
+file = "scripts/mutate.py"
+find = '^\s*print\(f"mutation: \{line\}", file=sys\.stderr\)'
+replace = 'pass'
