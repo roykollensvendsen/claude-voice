@@ -50,7 +50,10 @@ def claude_files(copies: list[str]) -> set[lineage.FileId]:
 
 def claude_check(copies: list[str]) -> Callable[[int], bool]:
     """Whether a process runs Claude Code, judged by its program file, never by its name. The
-    copies are taken once, here, as the bridge starts; a new version counts after a restart."""
+    copies are taken once, here, as the bridge starts; a new version counts after a restart.
+    A session still on a version the installer has since pruned stops counting after a
+    restart, since its file is no longer there to be taken. That fails closed: its records
+    are dropped, never let through."""
     known = claude_files(copies)
 
     def is_claude(pid: int) -> bool:
