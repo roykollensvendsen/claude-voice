@@ -149,6 +149,19 @@ def test_the_phone_s_yes_is_off_unless_the_settings_turn_it_on(tmp_path):
         config.load(f, env=env)
 
 
+def test_a_yes_and_a_scan_never_touch_the_queue_at_once(held, monkeypatch):
+    """The scan adds rows on a worker thread; a yes or no takes them on the event loop."""
+    held_when = []
+    add, give = held.queue.add, held.grants.give
+    monkeypatch.setattr(held.queue, "add", lambda *a: (held_when.append(held.lock.locked()), add(*a))[1])
+    monkeypatch.setattr(held.grants, "give", lambda *a: (held_when.append(held.lock.locked()), give(*a))[1])
+    assert hook_records.keep(held, line("t1"), 1)
+    fine = denials.Refusal(SESSION, "t1", "Bash", CALL, "u", "/w")
+    assert held._row(fine, "") is not None  # the scan's way in
+    assert held.grant("Q1", "sign-in") == ""  # the page's way in
+    assert held_when == [True, True]
+
+
 def test_a_no_takes_the_row_out_of_the_queue_and_is_logged(held):
     queued(held)
     assert held.refuse("Q1", "sign-in")

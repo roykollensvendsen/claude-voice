@@ -18,6 +18,7 @@ import contextlib
 import json
 import socket
 import sys
+import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -100,6 +101,8 @@ class Refusals:
         self.queue = denials.Queue()
         self.grants, self.owner_only, self.home = grants, owner_only, home or Path.home()
         self.granted: dict[str, denials.Row] = {}  # rows the owner said yes to, by id, until used
+        # The scan runs on a worker thread, a yes or no on the event loop: one at a time.
+        self.lock = threading.Lock()
 
     def _recent(self) -> list[Path]:
         """Transcripts, a subagent's too, changed lately."""
@@ -136,9 +139,11 @@ class Refusals:
         # RULE: a row the owner cannot see whole is never offered
         unseen = len(whole) > OFFER_CHARS or not denials.absolute(refusal.tool, refusal.input)
         hidden = unseen or denials.too_hidden(masked, redact.HIDDEN)
-        return self.queue.add(
-            refusal.session, role, refusal.tool, call, boxes.shown(masked), hidden, refusal.input, refusal.cwd
-        )
+        # RULE: a yes and a scan never touch the queue at once
+        with self.lock:
+            return self.queue.add(
+                refusal.session, role, refusal.tool, call, boxes.shown(masked), hidden, refusal.input, refusal.cwd
+            )
 
     def kept_for_owner(self, row: denials.Row) -> bool:
         """Whether the owner's own rules keep this call for the owner at the terminal, or refuse
@@ -149,6 +154,10 @@ class Refusals:
 
     def grant(self, row_id: str, signin: str) -> str:
         """The owner's yes for row `row_id`; empty when given, else why not."""
+        with self.lock:
+            return self._grant(row_id, signin)
+
+    def _grant(self, row_id: str, signin: str) -> str:
         row = self.queue.rows.get(row_id)
         if row is None or self.grants is None:
             return "gone"
@@ -170,7 +179,8 @@ class Refusals:
 
     def refuse(self, row_id: str, signin: str) -> bool:
         """The owner's no for row `row_id`: it leaves the queue. Whether it was there."""
-        row = self.queue.rows.pop(row_id, None)
+        with self.lock:
+            row = self.queue.rows.pop(row_id, None)
         if row is not None and self.grants is not None:
             self.grants.note("no", row, signin)
         return row is not None
@@ -178,7 +188,9 @@ class Refusals:
     def offers(self) -> list[dict[str, Any]]:
         """The rows the owner may say yes to, each with every field its hash covers, whole: what
         the yes would let run is exactly what the page shows. Rows not offered are left out."""
-        return [_offer(row) for row in list(self.queue.rows.values()) if self._offered_now(row)]
+        with self.lock:
+            rows = list(self.queue.rows.values())
+        return [_offer(row) for row in rows if self._offered_now(row)]
 
     def _offered_now(self, row: denials.Row) -> bool:
         return not row.too_hidden and not self.kept_for_owner(row)
@@ -197,7 +209,8 @@ class Refusals:
         if self.grants is None:
             return False
         row_id = self.grants.take(record.session, proc, record.tool, record.hash)
-        row = self.granted.pop(row_id, None) if row_id else None
+        with self.lock:
+            row = self.granted.pop(row_id, None) if row_id else None
         return row is not None and not self.kept_for_owner(row)
 
 
