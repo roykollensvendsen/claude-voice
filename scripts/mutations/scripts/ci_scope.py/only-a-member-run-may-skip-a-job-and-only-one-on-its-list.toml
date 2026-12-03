@@ -1,0 +1,5 @@
+[[rule]]
+name = "only a member run may skip a job and only one on its list"
+file = "scripts/ci_scope.py"
+find = '^\s*skippable = set\(MEMBER_SKIPS\) if said.get\("outputs", \{\}\).get\("kind"\) == MEMBER else set\(\)$'
+replace = '    skippable = set(MEMBER_SKIPS)'

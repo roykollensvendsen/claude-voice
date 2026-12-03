@@ -1,23 +1,20 @@
-"""Which of CI's slower jobs a pull request needs, and whether the jobs that ran add up to a pass.
+"""Which kind of run a pull request gets, and whether the jobs that ran add up to a pass.
 
-    python3 scripts/ci_scope.py scope    # writes windows=, python313=, template=, quality= to GITHUB_OUTPUT
+    python3 scripts/ci_scope.py scope    # writes kind=, windows=, python313=, template=, quality= to GITHUB_OUTPUT
     python3 scripts/ci_scope.py gate     # reads NEEDS, the run's jobs and results, and exits 1 on a fail
 
-A push to main and the nightly run need every job. A pull request needs Windows, Python 3.13
-and the plugin template only when it changes a path that one of them is there to catch. The
-lists below are where a new path is added, on purpose; a test checks each one still names a file.
+There are two kinds of run (batch-only-checks v1). A `member` is the owner's own pull request
+from this repository that is not a batch: it runs the quick checks only, and its full checks
+run once, on the batch it goes into. Everything else is `full` and runs every job: a batch
+(an integration/ branch), a fork's pull request, dependabot, a push to main and the nightly run.
 
-The quality job, with the mutation run and the ratchet, runs once per batch of approved pull
-requests rather than on each one: see `quality` below.
-
-`gate` is the one job a branch rule can require instead of the many. A job skipped because
-the scope said so passes; one skipped for any other reason, cancelled or failed, does not.
-It runs only the standard library, so it needs no install step before it.
+`gate` is the one job a branch rule can require instead of the many. A member run may skip
+only the jobs on MEMBER_SKIPS; a full run may skip none. A job cancelled or failed never
+passes. It runs only the standard library, so it needs no install step before it.
 """
 
 from __future__ import annotations
 
-import fnmatch
 import json
 import os
 import subprocess
@@ -34,109 +31,32 @@ EVERYTHING = (
     "tests/fakes*.py",
 )
 
-# The files where the bridge touches files, processes or terminals, which differ on Windows.
-# A test fails when a module that does is neither here nor in WINDOWS_EXEMPT.
-WINDOWS = (
-    *EVERYTHING,
-    *(
-        f"src/claude_voice/{name}.py"
-        for name in (
-            "agent",
-            "boxes",
-            "cli",
-            "config",
-            "cpu_watch",
-            "cv",
-            "doctor",
-            "gitstatus",
-            "guard",
-            "held_folder",
-            "install*",
-            "invocation",
-            "known_plugins",
-            "metrics",
-            "org",
-            "permissions",
-            "plugin_tip",
-            "plugin_venv",
-            "plugins",
-            "presence",
-            "procs",
-            "renames",
-            "reposync",
-            "restarts",
-            "routing",
-            "safe_git",
-            "safefile",
-            "server",
-            "session_hook",
-            "shipped",
-            "software",
-            "steering",
-            "stalled",
-            "tailnet",
-            "temp_disk",
-            "terminals*",
-            "transcripts",
-            "updater",
-            "work",
-        )
-    ),
-    "deploy/*",
-    "scripts/clean_install.py",
-)
-
-# A module that touches processes or files, kept off the Windows list on purpose, with why.
-WINDOWS_EXEMPT: dict[str, str] = {}
-
-# Only a change of supported versions or of the tools can break one version and not the other.
-PYTHON313 = EVERYTHING
-
-# The template is rendered and put through its own gates, by the mutation runner and the ratchet.
-TEMPLATE = (
-    *EVERYTHING,
-    "templates/*",
-    "scripts/mutate.py",
-    "scripts/ratchet.py",
-    "tests/test_plugin_template.py",
-)
-
-JOBS = {"windows": WINDOWS, "python313": PYTHON313, "template": TEMPLATE}
+MEMBER = "member"
+FULL = "full"
+#: Branch names that only ever add checks: a batch, and dependabot's own branches.
+FULL_REFS = ("integration/", "dependabot/")
+#: The jobs a member run leaves to its batch. The 3.13 leg still reports, with its steps skipped.
+MEMBER_SKIPS = frozenset({"windows", "clean-install", "template", "quality"})
+#: The scope's outputs for the slower jobs, each read by that job's `if:`.
+SLOWER = ("windows", "python313", "template", "quality")
 
 
-def scope(event: str, paths: list[str]) -> dict[str, bool]:
-    """Which slower jobs this event needs: all of them, except on a pull request."""
-    # RULE: only a pull request may leave out the slower jobs
-    if event != "pull_request":
-        return dict.fromkeys(JOBS, True)
-    return {job: any(fnmatch.fnmatch(p, glob) for p in paths for glob in globs) for job, globs in JOBS.items()}
+def _ours(author: str, owner: str, head_repo: str, repo: str) -> bool:
+    """Whether the owner wrote the pull request, from a branch of this repository."""
+    # RULE: only the owners own pull request from this repo is a member
+    return bool(author) and author == owner and bool(head_repo) and head_repo == repo
 
 
-BATCH = "integration/"
-DEPENDABOT = "dependabot[bot]"
+def kind(event: str, author: str, owner: str, head_repo: str, repo: str, head_ref: str) -> str:
+    """`member` for the owner's own pull request from this repository, `full` for anything else.
 
-
-def quality(event: str, head_ref: str, actor: str) -> bool:
-    """Whether this run needs the quality job, which holds the mutation run and the ratchet.
-
-    An ordinary pull request leaves it out: it runs once on the batch the pull request is
-    merged in, an integration/ branch. A push to main still runs it, and so does dependabot's
-    own pull request, which is never in a batch. A branch name only ever adds the run.
+    It reads who wrote the pull request and where its branch is, which a push to it does not
+    change, never who pushed last. A missing value makes the run full.
     """
-    # RULE: only an ordinary pull request leaves out the quality run
-    a_pull_request = event == "pull_request"
-    if not a_pull_request:
-        return True
-    # RULE: a batch runs the quality run
-    if head_ref.startswith(BATCH):
-        return True
-    # RULE: dependabots own pull request runs the quality run
-    return actor == DEPENDABOT
-
-
-# Each job the scope can leave out, by the name it has in checks.yml.
-# RULE: the gate passes a skipped quality run only when the scope left it out
-LEFT_OUT = {"windows": "windows", "template": "template", "quality": "quality"}
+    if event != "pull_request" or not _ours(author, owner, head_repo, repo):
+        return FULL
+    # RULE: a branch name only ever adds checks
+    return FULL if head_ref.startswith(FULL_REFS) else MEMBER
 
 
 def gate(needs: dict[str, dict], actor: str = "") -> list[str]:
@@ -144,14 +64,14 @@ def gate(needs: dict[str, dict], actor: str = "") -> list[str]:
     said = needs.get("scope", {})
     if said.get("result") != "success":
         return [f"scope: {said.get('result', 'missing')}, so nothing can be left out"]
-    outputs = said.get("outputs", {})
-    skippable = {job for key, job in LEFT_OUT.items() if outputs.get(key) == "false"}
+    # RULE: only a member run may skip a job and only one on its list
+    skippable = set(MEMBER_SKIPS) if said.get("outputs", {}).get("kind") == MEMBER else set()
     if actor == "dependabot[bot]":
         skippable.add("commits")  # its messages are not a person's to fix; the job skips itself
     wrong = []
     for job, ran in sorted(needs.items()):
         result = ran.get("result")
-        # RULE: the gate passes a skipped job only when the scope left it out
+        # RULE: the gate passes a skipped job only when its kind of run may skip it
         if result == "success" or (result == "skipped" and job in skippable):
             continue
         wrong.append(f"{job}: {result}")
@@ -168,15 +88,14 @@ def changed(base: str, head: str) -> list[str]:
 
 def main(argv: list[str]) -> int:
     if argv[1:] == ["scope"]:
-        event = os.environ.get("EVENT", "")
-        paths = changed(os.environ["BASE"], os.environ["HEAD"]) if event == "pull_request" else []
-        found = scope(event, paths)
-        # RULE: the scope writes whether the quality run is needed
-        found["quality"] = quality(event, os.environ.get("HEAD_REF", ""), os.environ.get("ACTOR", ""))
+        facts = ("EVENT", "AUTHOR", "OWNER", "HEAD_REPO", "REPO", "HEAD_REF")
+        found = kind(*(os.environ.get(name, "") for name in facts))
+        # RULE: a member run leaves every slower job to its batch
+        runs = "false" if found == MEMBER else "true"
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-            for job, needed in found.items():
-                out.write(f"{job}={'true' if needed else 'false'}\n")
-                print(f"{job}: {'runs' if needed else 'left out, no path of its own changed'}")
+            out.write(f"kind={found}\n")
+            out.writelines(f"{job}={runs}\n" for job in SLOWER)
+        print(f"kind: {found}; the slower jobs {'run' if runs == 'true' else 'are left to the batch'}")
         return 0
     if argv[1:] == ["gate"]:
         wrong = gate(json.loads(os.environ["NEEDS"]), os.environ.get("ACTOR", ""))
