@@ -1,0 +1,5 @@
+[[rule]]
+name = "only a row the page would show is logged as offered"
+file = "src/claude_voice/hook_records.py"
+find = '^\s*if self\.grants is not None and self\._offered_now\(row\):$'
+replace = '        if self.grants is not None:'

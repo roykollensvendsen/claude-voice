@@ -322,7 +322,8 @@ def _field(given: dict[str, Any], cwd: str, key: str) -> str:
 
 def hashed(tool: str, given: dict[str, Any], cwd: str) -> list[tuple[str, str]]:
     """Every field of a call that its hash covers, named, for the owner to see whole before a
-    yes: what is in the hash is on the screen (phone_hook.call_hash)."""
+    yes: what is in the hash is on the screen (phone_hook.call_hash). A tool with no entry in
+    SHOWN, such as Read or NotebookEdit, is shown as its whole input, as JSON, under one name."""
     if tool not in SHOWN:
         return [("input", json.dumps(given, sort_keys=True, ensure_ascii=False, indent=1))]
     return [(name, _field(given, cwd, key)) for name, key in SHOWN[tool]]
