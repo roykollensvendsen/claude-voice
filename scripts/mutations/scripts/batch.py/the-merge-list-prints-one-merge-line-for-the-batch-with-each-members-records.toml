@@ -1,0 +1,5 @@
+[[rule]]
+name = "the merge list prints one merge line for the batch with each members records"
+file = "scripts/batch.py"
+find = '^\s*lines = \[f"gh pr merge \{number\} --repo \{repo\} --rebase --match-head-commit \{full_sha\(head\)\}"\]$'
+replace = '    lines = []'

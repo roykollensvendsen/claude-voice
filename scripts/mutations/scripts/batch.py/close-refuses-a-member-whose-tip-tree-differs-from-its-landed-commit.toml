@@ -1,0 +1,5 @@
+[[rule]]
+name = "close refuses a member whose tip tree differs from its landed commit"
+file = "scripts/batch.py"
+find = '^\s*if not landed or tree\(landed\) != tree\(e.tip\):$'
+replace = '        if not landed:'

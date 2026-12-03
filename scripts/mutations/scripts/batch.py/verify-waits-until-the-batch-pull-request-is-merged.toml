@@ -1,0 +1,5 @@
+[[rule]]
+name = "verify waits until the batch pull request is merged"
+file = "scripts/batch.py"
+find = '^\s*if batch_pr.get\("state"\) != "MERGED":$'
+replace = '    if False:'

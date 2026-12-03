@@ -1,0 +1,5 @@
+[[rule]]
+name = "close maps each member to the main commit at its tips place"
+file = "scripts/batch.py"
+find = '^\s*landed = main_chain\[k\] if k < len\(main_chain\) else ""$'
+replace = '        landed = main_chain[-1] if main_chain else ""'
