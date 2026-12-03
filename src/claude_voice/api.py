@@ -748,6 +748,9 @@ class EventApi:
         }
         if kind == "question":
             prompt["question"] = self._question(body)
+            # Boxes have their own log; a question gets one line here, never its text or options.
+            # RULE: an opened question is logged with its id session and kind never its text
+            log.info("prompt %s opened for %s: question", prompt["id"], boxes.shown(prompt["session"]))
         elif kind == "approval":
             self._approval(prompt, body)
         else:

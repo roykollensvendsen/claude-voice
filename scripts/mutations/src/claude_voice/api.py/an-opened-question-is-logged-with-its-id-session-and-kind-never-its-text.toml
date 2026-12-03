@@ -1,0 +1,5 @@
+[[rule]]
+name = "an opened question is logged with its id session and kind never its text"
+file = "src/claude_voice/api.py"
+find = '^\s*log\.info\("prompt %s opened for %s: question", prompt\["id"\], boxes\.shown\(prompt\["session"\]\)\)$'
+replace = 'pass'
