@@ -129,7 +129,9 @@ def _gh(args: list[str]) -> str:
 def main(argv: list[str]) -> int:
     if argv[1:2] == ["survivors"] and len(argv) == 3:  # noqa: PLR2004 - the command and its file
         figures = json.loads(pathlib.Path(argv[2]).read_text(encoding="utf-8"))
-        print(f"survivors={json.dumps(survivors(figures))}")  # noqa: T201
+        found = survivors(figures)
+        # RULE: a week with no survivors starts no issues job
+        print(f"survivors={json.dumps(found) if found else ''}")  # noqa: T201
         return 0
     if argv[1:] == ["file"]:
         found = json.loads(os.environ.get("SURVIVORS") or "[]")

@@ -84,6 +84,8 @@ from typing import Any
 _HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(_HERE), str(_HERE.parent / "src")]
 
+import mutate  # noqa: E402  # it reads the Row removed lines, so the batch reads them the same way
+import ratchet  # noqa: E402  # it reads the Ratchet-Exception lines, so the batch reads them the same way
 import red_first  # noqa: E402  # it is what reads the excuses, so the batch reads them the same way
 
 from claude_voice.tracker import verdicts  # noqa: E402
@@ -591,15 +593,47 @@ def _latest(rollup: Iterable[dict[str, Any]], name: str) -> dict[str, Any]:
     return runs[-1] if runs else {}
 
 
+#: The only jobs a batch's run may skip. The list is main's own: the batch's gate reads the scope
+#: from the batch tree, which a member could have changed so the batch reads as a member run.
+BATCH_MAY_SKIP = frozenset({"dependabot-batch"})
+
+
+def _skipped(rollup: Sequence[dict[str, Any]]) -> list[str]:
+    """The checks whose latest run in the batch was skipped, and that main does not let it skip."""
+    names = {str(c.get("name")) for c in rollup if c.get("__typename") == "CheckRun"}
+    return sorted(n for n in names - BATCH_MAY_SKIP if _latest(rollup, n).get("conclusion") == "SKIPPED")
+
+
 def run_refusals(rollup: Sequence[dict[str, Any]]) -> list[str]:
-    """Nothing when the batch's own run is wholly green and its gate passed; the gate is what
-    says no job was skipped."""
+    """Nothing when the batch's own run is wholly green, its gate passed and it skipped nothing
+    that main's own list does not allow."""
     gate = _latest(rollup, "gate")
     passed = gate.get("status") == "COMPLETED" and gate.get("conclusion") == "SUCCESS"
+    out = []
     # RULE: the merge list refuses a batch whose run is not wholly green with the gate passed
-    if passed and ci_green(rollup):
-        return []
-    return ["the batch's run is not wholly green at its head, with the gate passed"]
+    if not (passed and ci_green(rollup)):
+        out.append("the batch's run is not wholly green at its head, with the gate passed")
+    # RULE: a batch run that skipped a job main does not let it skip is refused
+    out += [f"the batch's run skipped {name}, which a batch must run" for name in _skipped(rollup)]
+    return out
+
+
+def body_refusals(body: str, members: Sequence[Member]) -> list[str]:
+    """Each kind of line CI reads from the batch body that differs from what the stamps recorded.
+
+    The body can be edited after the batch is built, so the lines are worked out again from the
+    stamps, and compared as the ratchet and the mutation run read them.
+    """
+    out = []
+    copied = {
+        "Ratchet-Exception": (ratchet.exceptions, exceptions(members)),
+        "Row removed": (mutate.removals_named, rows_removed(members)),
+    }
+    for kind, (read, recorded) in copied.items():
+        # RULE: the merge list refuses a body whose copied lines the stamps did not record
+        if read(body) != read("\n".join(recorded)):
+            out.append(f"the batch body's {kind} lines are not the ones the stamps recorded: build the batch again")
+    return out
 
 
 def close_lines(
@@ -897,6 +931,7 @@ def merge_commands(gh: Gh, repo: str, number: int, where: Where, owner_yes: Sequ
     refusals += merge_refusals(record.base, main_now, reasons)
     rollup = batch_pr.get("statusCheckRollup") or []
     refusals += run_refusals(rollup)
+    refusals += body_refusals(str(batch_pr.get("body") or ""), members)
     heads = status_targets(head, record.members[-1].tip, not refusals)
     if refusals or not heads:
         raise Stop("\n".join(refusals))

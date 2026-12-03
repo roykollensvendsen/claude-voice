@@ -371,7 +371,11 @@ def selection_base(before: str, root: pathlib.Path = ROOT) -> str | None:
 
 
 def files_changed(base: str, root: pathlib.Path = ROOT) -> list[str]:
-    """Every file changed since `base`, a moved file under both its names, and new untracked ones."""
+    """Every file changed since `base`, a moved file under both its names, and new untracked ones.
+
+    It diffs the checkout against `base`. On a pull request the checkout is GitHub's merge
+    commit, so a change main made after `base` is counted too, which selects more, never less.
+    """
     listed = _git(root, "diff", "--name-only", "--no-ext-diff", "--no-renames", base)
     named = _git(root, "ls-files", "--others", "--exclude-standard")
     if listed.returncode or named.returncode:
@@ -659,15 +663,19 @@ def judges_removals(event: str) -> bool:
 def _unnamed_removals(since: str, root: pathlib.Path = ROOT) -> bool:
     """Say each row removed since `since` that the body in ROWS_REMOVED gives no reason for."""
     base = selection_base(since, root)
-    judged = base is not None and judges_removals(os.environ.get("GITHUB_EVENT_NAME", ""))
-    gone = removed_rows(base, removals_named(os.environ.get("ROWS_REMOVED", "")), root) if judged else []
+    judged = judges_removals(os.environ.get("GITHUB_EVENT_NAME", ""))
+    # RULE: a base that cannot be traced fails the removed row check
+    untraced = judged and base is None
+    if untraced:
+        print(f"REMOVED  {since[:12]!r} cannot be traced here, so no row can be shown kept")  # noqa: T201
+    gone = removed_rows(base, removals_named(os.environ.get("ROWS_REMOVED", "")), root) if judged and base else []
     for line in gone:
         print(f"REMOVED  {line}")  # noqa: T201
         # RULE: a removed row is named in the log as well
         print(f"mutation: {line}", file=sys.stderr)  # noqa: T201
     if gone:
         print("Name each on a line of the body: Row removed: <rule> - <reason>")  # noqa: T201
-    return bool(gone)
+    return bool(gone) or untraced
 
 
 def _nothing_selected(since: str, to: pathlib.Path | None) -> int:
