@@ -1,0 +1,5 @@
+[[rule]]
+name = "settings that cannot be read are named with the fix"
+file = "src/claude_voice/cli.py"
+find = '^\s*sys\.stderr\.write\(note\)$'
+replace = '        pass'

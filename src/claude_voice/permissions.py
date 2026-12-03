@@ -151,10 +151,14 @@ def reapply_note(machine: str, command: str = "claude-voice", table: Path = TABL
 
 
 def _voice_only(voice: dict[str, Any], machines: Iterable[str]) -> list[str]:
-    """Each voice-only tool, for the table's machines and `machines`, under each bridge name."""
+    """Each voice-only tool, for the table's machines and `machines`, under each bridge name.
+    A machine behind another one's agent is offered as <peer>_<machine>, so each such pair
+    of named machines is written too."""
     named = _unique([*voice.get("machines", []), *machines])
+    # RULE: a phone behind another laptop has its confirm refused too
+    behind = [f"{peer}_{machine}" for peer in named for machine in named if peer != machine]
     # RULE: a confirm only the voice may call is refused to every session by every name
-    return [f"mcp__{s}__{m}_{tool}" for s in voice["servers"] for m in named for tool in voice["tools"]]
+    return [f"mcp__{s}__{m}_{tool}" for s in voice["servers"] for m in [*named, *behind] for tool in voice["tools"]]
 
 
 def _waivable(texts: list[str], ask: list[str]) -> list[str]:

@@ -861,13 +861,21 @@ def _waivers(rules: permissions.Rules, home: Path) -> waivers.Waivers:
 
 def _machine_names(env: Mapping[str, str]) -> list[str]:
     """The machines in the bridge's settings, whose voice-only confirms are refused; none when
-    the settings cannot be read, which leaves the shipped table's own machines refused."""
+    the settings cannot be read, which leaves the shipped table's own machines refused and
+    says so on stderr, with the fix."""
     from . import config as settings
 
     try:
         # RULE: every machine in the settings has its voice-only confirms refused
         return [spec.name for spec in settings.load(settings.FILE, env=env).machines]
-    except settings.ConfigError:
+    except (settings.ConfigError, ValueError, OSError) as exc:
+        where = env.get("CLAUDE_VOICE_CONFIG") or str(settings.FILE)
+        note = (
+            f"claude-voice: the bridge's settings can't be read ({exc}). Only the shipped table's own "
+            f"machines have their voice-only confirms refused. Fix {where}, then run: claude-voice permissions\n"
+        )
+        # RULE: settings that cannot be read are named with the fix
+        sys.stderr.write(note)
         return []
 
 
@@ -880,8 +888,8 @@ def _session_hooks(folders: list[Path], env: Mapping[str, str]) -> dict[Path, st
     own = roles.own_clone()
     try:
         terms = settings.load(settings.FILE, own_clone=own, env=env).personal_terms_file
-    except settings.ConfigError:
-        terms = None
+    except (settings.ConfigError, ValueError, OSError):
+        terms = None  # the machine names have already said the settings can't be read
     root = Path(env.get("CLAUDE_VOICE_ROOT", "~/src")).expanduser()
     chart = org.load(org.known_folders(root, [own, *folders]))
     return {

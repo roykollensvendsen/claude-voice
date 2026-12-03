@@ -723,6 +723,25 @@ def test_every_machine_in_the_settings_has_its_voice_only_confirms_refused(tmp_p
     assert "mcp__claude-voice__phone-b_sms_send_confirm" in read(repo)["permissions"]["deny"]
 
 
+def test_a_phone_behind_another_laptop_has_its_confirm_refused_too():
+    """A phone approved on a peer laptop's agent reaches the bridge as <peer>_<phone>_..."""
+    deny = permissions.load(machines=["laptop-b"]).deny
+    for server in BRIDGE_NAMES:
+        assert f"mcp__{server}__laptop-b_phone-a_sms_send_confirm" in deny
+        assert f"mcp__{server}__phone-a_phone-a_sms_send_confirm" not in deny, "no machine sits behind itself"
+
+
+def test_settings_that_cannot_be_read_are_named_with_the_fix(tmp_path, capsys):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    file = tmp_path / "config.toml"
+    file.write_text("[machines.phone-b\n", encoding="utf-8")  # not TOML
+    main(["permissions", str(repo)], env={"HOME": str(tmp_path), "CLAUDE_VOICE_CONFIG": str(file)})
+    err = capsys.readouterr().err
+    assert "settings can't be read" in err and str(file) in err and "claude-voice permissions" in err
+    assert "mcp__claude-voice__phone-a_sms_send_confirm" in read(repo)["permissions"]["deny"], "the table's own stays"
+
+
 def test_a_machine_the_table_does_not_name_is_told_to_re_apply_the_permissions(tmp_path, capsys):
     file = tmp_path / "config.toml"
     file.write_text("", encoding="utf-8")
