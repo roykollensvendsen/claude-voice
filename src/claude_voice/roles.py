@@ -209,7 +209,8 @@ def bridge_settings(role: dict[str, Any], pins_file: Path = PINS, home: Path | N
     denies = [*out.get("permissions", {}).get("deny", [])]
     # RULE: no role may write the packs or their records
     denies += _pack_denies(home or Path.home())
-    out["permissions"] = {"deny": denies}
+    # RULE: the pack denies are added beside the guards other permissions
+    out["permissions"] = {**out.get("permissions", {}), "deny": denies}
     return out
 
 

@@ -1,0 +1,5 @@
+[[rule]]
+name = "the pack denies are added beside the guards other permissions"
+file = "src/claude_voice/roles.py"
+find = '^\s*out\["permissions"\] = \{\*\*out\.get\("permissions", \{\}\), "deny": denies\}$'
+replace = '    out["permissions"] = {"deny": denies}'
