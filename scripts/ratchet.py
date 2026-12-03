@@ -144,6 +144,7 @@ LAYERS = {
             "stuck",
             "role_stall",
             "grants",
+            "claims",
         ),
         1,
     ),  # parts, each about one thing

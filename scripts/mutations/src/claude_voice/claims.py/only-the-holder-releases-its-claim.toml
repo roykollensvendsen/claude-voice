@@ -1,0 +1,5 @@
+[[rule]]
+name = "only the holder releases its claim"
+file = "src/claude_voice/claims.py"
+find = 'DELETE FROM claims WHERE repo=\? AND issue=\? AND holder=\?'
+replace = '                "DELETE FROM claims WHERE repo=? AND issue=?", (repo, issue)'

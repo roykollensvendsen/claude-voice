@@ -1,0 +1,5 @@
+[[rule]]
+name = "a claim's expected files grow and each change is logged"
+file = "src/claude_voice/claims.py"
+find = '^\s*if grown != had:$'
+replace = '        if False:'
