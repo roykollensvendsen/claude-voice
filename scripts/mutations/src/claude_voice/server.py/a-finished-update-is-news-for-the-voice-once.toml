@@ -1,0 +1,5 @@
+[[rule]]
+name = "a finished update is news for the voice once"
+file = "src/claude_voice/server.py"
+find = '^\s*if manager\.store\.get_setting\("update:told"\) == ended:$'
+replace = '        if False:'

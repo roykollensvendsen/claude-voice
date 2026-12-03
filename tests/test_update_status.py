@@ -124,6 +124,45 @@ async def test_the_voice_asks_how_the_last_update_went(tmp_path):
     assert (tmp_path / "update.json").read_text(encoding="utf-8") == json.dumps(ROLLED_BACK)
 
 
+async def update_news(server, cursor):
+    news = (await server_call(server, "whats_new", cursor=cursor))["events"]
+    return [e["text"] for e in news if e["kind"] == "update"]
+
+
+async def server_call(server, tool, **args):
+    async with Client(server) as mcp:
+        return (await mcp.call_tool(tool, args)).structured_content
+
+
+async def test_a_finished_update_is_news_for_the_voice_once(tmp_path):
+    server = bridge(tmp_path)
+    cursor = (await server_call(server, "whats_new"))["cursor"]
+    server.update_news_check()  # no log yet: nothing to tell
+    (tmp_path / "update.json").write_text(json.dumps(ROLLED_BACK), encoding="utf-8")
+    server.update_news_check()
+    server.update_news_check()
+    said = await update_news(server, cursor)
+    assert len(said) == 1 and "rolled back" in said[0] and "test_x.py::test_y" in said[0]
+
+
+async def test_an_update_told_before_the_bridge_restarted_is_not_told_again(tmp_path):
+    (tmp_path / "update.json").write_text(json.dumps(ROLLED_BACK), encoding="utf-8")
+    bridge(tmp_path).update_news_check()
+    again = bridge(tmp_path)  # the same store, as after the restart an update causes
+    cursor = (await server_call(again, "whats_new"))["cursor"]
+    again.update_news_check()
+    assert await update_news(again, cursor) == []
+
+
+async def test_an_update_still_running_is_not_news_yet(tmp_path):
+    running = {"running": True, "pid": os.getpid(), "started_at": STARTED, "steps": [step("check")]}
+    (tmp_path / "update.json").write_text(json.dumps(running), encoding="utf-8")
+    server = bridge(tmp_path)
+    cursor = (await server_call(server, "whats_new"))["cursor"]
+    server.update_news_check()
+    assert await update_news(server, cursor) == []
+
+
 async def test_a_second_update_names_the_step_the_running_one_is_on_and_when_it_started(tmp_path):
     running = {"running": True, "pid": os.getpid(), "started_at": STARTED, "steps": [step("check"), step("test")]}
     (tmp_path / "update.json").write_text(json.dumps(running), encoding="utf-8")
