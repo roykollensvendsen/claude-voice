@@ -1,0 +1,5 @@
+[[rule]]
+name = "a role started before mode pins is not woken"
+file = "src/claude_voice/role_up.py"
+find = '^    if "permission_mode" not in held:$'
+replace = '    if False:'

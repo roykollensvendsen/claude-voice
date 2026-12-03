@@ -1,0 +1,5 @@
+[[rule]]
+name = "cv up reads only a transcript that is a plain file"
+file = "src/claude_voice/role_up.py"
+find = '^        if stat\.S_ISREG\(path\.lstat\(\)\.st_mode\):$'
+replace = '        if True:'
