@@ -161,6 +161,24 @@ night rule. A manager that is busy, or waiting on a question, is never silent.
 A programme with no manager running is left alone. Nothing is sent to any
 session, and nothing is restarted or stopped.
 
+### A role with no movement
+
+A taken line in the work list names the role that took the item, by its code:
+`b6: taken 10:15`. The code must equal a role code in that programme's org file
+exactly. A session name, a title, another case or another programme's code
+names nothing.
+
+When none of that role's running sessions has moved for 30 minutes, the
+programme's manager gets one line: "Builder B6 has shown no movement for 30 min
+on a taken item." Movement means the conversation grew or the status changed.
+A session whose last entry is a tool call with no result yet never counts as
+still, so a long test run is left alone. A role with no running session is left
+to the idle check above.
+
+Only the role's name from the org file is sent, never the item's text. The
+episode ends when the role moves, or the item is done or no longer taken. The
+bridge never types into the working session, and stops or restarts nothing.
+
 ## Which files the bridge reads
 
 Only files in folders it already knows: its own clone, the plugin folders in its

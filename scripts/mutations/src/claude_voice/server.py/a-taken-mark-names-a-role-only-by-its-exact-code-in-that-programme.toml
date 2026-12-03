@@ -1,0 +1,5 @@
+[[rule]]
+name = "a taken mark names a role only by its exact code in that programme"
+file = "src/claude_voice/server.py"
+find = '^\s*for r in \(r for r in p\.roles if r\.code in codes\):$'
+replace = '            for r in (r for r in p.roles if r.code.lower() in {c.lower() for c in codes}):'

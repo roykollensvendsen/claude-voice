@@ -1,0 +1,5 @@
+[[rule]]
+name = "a role with an open tool call is never told"
+file = "src/claude_voice/role_stall.py"
+find = '^\s*if any\(s\.open_tool for s in role\.sessions\):$'
+replace = '        if False:'

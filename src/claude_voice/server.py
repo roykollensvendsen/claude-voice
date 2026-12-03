@@ -40,6 +40,7 @@ from . import (
     activity,
     answers,
     api,
+    backlog,
     boxes,
     calllog,
     config,
@@ -73,6 +74,7 @@ from . import (
     redact,
     renames,
     restarts,
+    role_stall,
     role_start,
     roles,
     roster,
@@ -947,6 +949,8 @@ def build_server(
                     with contextlib.suppress(Exception):
                         await tell_stuck()
                     with contextlib.suppress(Exception):
+                        await tell_role_stall()
+                    with contextlib.suppress(Exception):
                         await asyncio.to_thread(check_temp_disk)  # at most every ten minutes
                     with contextlib.suppress(Exception):
                         await asyncio.to_thread(queue_refusals)
@@ -1474,6 +1478,50 @@ def build_server(
             peer_told = asyncio.ensure_future(tell_one(name, line))
             in_flight.add(peer_told)
             peer_told.add_done_callback(in_flight.discard)
+
+    watching_roles = role_stall.Watch(clock=manager.clock)
+
+    def session_look(d: dict[str, Any]) -> role_stall.Session:
+        sid = str(d.get("sessionId"))
+        size, open_tool = stuck.transcript_state(transcript_path(projects_dir, d["cwd"], sid))
+        return role_stall.Session(sid, str(d.get("status")), size, open_tool)
+
+    def taken_codes(p: org.Programme) -> set[str]:
+        """The codes on the taken lines of `p`'s work list; none when it has none or it can't be read."""
+        if not p.backlog:
+            return set()
+        try:
+            return backlog.taken(backlog.text(watching_idle.state, p.backlog))
+        except (backlog.Outside, OSError):
+            return set()
+
+    def taken_roles(chart: org.Chart, rows: list[dict[str, Any]], place: Any) -> list[role_stall.Taken]:
+        """Each role a taken item names, with its running sessions."""
+        out = []
+        for p in chart.programmes:
+            codes = taken_codes(p)
+            # RULE: a taken mark names a role only by its exact code in that programme
+            for r in (r for r in p.roles if r.code in codes):
+                mine = [d for d in rows if place(d).programme is p and place(d).role is r]
+                out.append(role_stall.Taken(p.code, r.code, r.name, tuple(session_look(d) for d in mine)))
+        return out
+
+    def role_stall_now() -> list[tuple[str, str]]:
+        """Each line for a manager about a role with no movement, with the name it goes to."""
+        chart, rows = org_now(), reachable()
+        place = chart.placer()
+        flags = watching_roles.look(taken_roles(chart, rows, place))
+        by_code = {p.code: p for p in chart.programmes}
+        return [(name, f.to_manager()) for f in flags for name in managers_of(by_code[f.programme], rows, place)]
+
+    async def tell_role_stall() -> None:
+        """Tell a programme's manager once that a role has shown no movement on a taken item
+        (docs/org-chart.md, "A role with no movement")."""
+        for name, line in await asyncio.to_thread(role_stall_now):
+            # on a task of its own, like the other lines to a manager, so it holds up nothing
+            role_told = asyncio.ensure_future(tell_one(name, line))
+            in_flight.add(role_told)
+            role_told.add_done_callback(in_flight.discard)
 
     def keep_roster() -> None:
         """Write each running session's row to the sessions file, when the bridge keeps one."""
@@ -3161,6 +3209,7 @@ def build_server(
     mcp.deliveries_in_flight = in_flight  # type: ignore[attr-defined]  # for tests
     mcp.stalled_check = tell_stalled  # type: ignore[attr-defined]  # for tests
     mcp.stuck_check = tell_stuck  # type: ignore[attr-defined]  # for tests
+    mcp.role_stall_check = tell_role_stall  # type: ignore[attr-defined]  # for tests
     mcp.temp_disk_check = check_temp_disk  # type: ignore[attr-defined]  # for tests
     mcp.queue_refusals = queue_refusals  # type: ignore[attr-defined]  # for tests
     mcp.update_news_check = tell_update_ended  # type: ignore[attr-defined]  # for tests

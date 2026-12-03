@@ -1,0 +1,5 @@
+[[rule]]
+name = "a role with no movement on a taken item tells its manager once"
+file = "src/claude_voice/role_stall.py"
+find = '^\s*if key not in self\.told:$'
+replace = '            if True:'
