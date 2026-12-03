@@ -130,6 +130,39 @@ def test_with_the_option_a_rule_whose_source_imports_a_changed_module_is_selecte
     assert picked(["src/pkg/helper.py"], follow=True) == ["a source rule"]
 
 
+def test_a_selection_that_reaches_no_rule_passes_the_ratchet(tmp_path, capsys, monkeypatch):
+    """Review b1: the runner's own words for no rule, read by the ratchet as CI reads them."""
+    import ratchet
+
+    assert mutate._nothing_selected("a" * 40, None) == 0
+    said = capsys.readouterr().out
+    done = ratchet.subprocess.CompletedProcess([], 0, said, "")
+    monkeypatch.setattr(ratchet, "_run", lambda *args, **kwargs: done)
+    figures = ratchet.mutation_figures(False, None, None, since="a" * 40)
+    assert figures == {"killed": 0, "total": 0}
+    assert ratchet.not_killed(figures) == []
+
+
+def test_removed_rows_are_judged_on_pull_requests_and_not_again_on_mains_push():
+    """Review b2: the batch was judged with its body; main's push has no body to name them."""
+    assert mutate.judges_removals("pull_request") is True
+    assert mutate.judges_removals("") is True  # a local run judges them too
+    assert mutate.judges_removals("push") is False
+
+
+def test_a_removed_row_is_named_in_the_log_as_well(tmp_path, capsys, monkeypatch):
+    base, kept = rows_repo(tmp_path)
+    git(tmp_path, "rm", "-q", str(kept))
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request")
+    monkeypatch.delenv("ROWS_REMOVED", raising=False)
+    assert mutate._unnamed_removals(base, tmp_path) is True
+    said = capsys.readouterr()
+    assert "a kept rule" in said.out and "a kept rule" in said.err
+    # on main's push the same removal is not judged again
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "push")
+    assert mutate._unnamed_removals(base, tmp_path) is False
+
+
 def git(repo, *args):
     run = subprocess.run(
         ["git", "-C", str(repo), "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", *args],
