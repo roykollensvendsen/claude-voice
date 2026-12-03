@@ -2,8 +2,9 @@
 """Approved pull requests, tested together once before they reach main (ADR-CV-023).
 
 A batch is main with each cleared pull request's commits applied on top, in the order they
-were cleared, on a branch named integration/<date>[-n]. Continuous integration runs the
-quality job (the mutation run and the ratchet) once there, rather than on each pull request.
+were cleared, on a branch named integration/<date>[-n]. A member's own run holds the quick
+checks only; continuous integration runs every job once, on the batch, and the batch lands
+as one pull request, rebased (batch-only-checks v1).
 
 This module holds the judgement, with GitHub and git kept out, so each part can be tested on
 its own:
@@ -12,10 +13,17 @@ its own:
 - `exceptions`: the Ratchet-Exception lines the batch body copies;
 - `pinned`: the members' "Red-first: existing behaviour" lines the batch body copies;
 - `culprit`: the pull request that breaks a batch, found by merge order;
-- `merge_list`: the commands the manager runs once a batch is green, and the records each
-  one rests on. This script never merges;
-- `tree_check` and `after_failed_merge`: what to do once the merges ran;
-- `status_targets`: the heads that get the `batch` status main requires.
+- `chain_refusals` and `patch_refusals`: whether the batch branch is what the record says,
+  proved from git, since the body can be edited;
+- `merge_list`: the one merge command the manager runs once a batch is green, and the
+  records it rests on. This script never merges;
+- `status_targets`: the one head, the batch's, that gets the `batch` status main requires;
+- `tree_check` and `close_lines`: what main holds once the batch landed, and where each
+  member went.
+
+A fix the batch's first full run needs goes on the member's own branch, by its own builder,
+and the batch is built again (v1.2 b2). A commit the batch owner adds to the batch branch
+changes the next member's patch, and the merge list refuses it.
 
 A member that changes a gate file, one of the files that judge pull requests, is risky
 whatever its stamps say: both reviewers stamp it and the owner says yes. Build judges each
@@ -33,14 +41,15 @@ The steps, each run by the batch owner except where it says otherwise:
         outside the sandbox is `uv sync --frozen`, which installs each prefix's locked
         dependencies and builds the project: a member that changes the build system runs
         its build there, with the network
-    batch.py --repo O/R merge-list --pr N [--owner-yes N:SHA ...]
-        prints the status and merge lines; the manager runs them
+    batch.py --repo O/R merge-list --pr N [--owner-yes N:SHA ...] [--clone DIR]
+        prints the status line on the batch head and the batch's one merge line; the
+        manager runs them
     batch.py --repo O/R verify --pr N [--clone DIR]
-        after the last merge: main's tree, and main's own run there
-    batch.py --repo O/R close --pr N --note FILE
-        writes where each member landed, and prints the comment and close commands
+        after the merge: main's tree, and main's own run there
+    batch.py --repo O/R close --pr N [--clone DIR]
+        prints the command that closes each member with where it landed
     batch.py --repo O/R doctor
-        read-only: main requires `batch`, and no longer `quality`
+        read-only: main requires exactly `gate`, from GitHub Actions, and `batch`
 
 The verdict files and the owner's yes records are plain files on this machine. They are read
 as the reviewers' and the manager's word, as every reviewer reads them today. They guard
@@ -292,12 +301,15 @@ def culprit(order: Sequence[int], fails: Callable[[Sequence[int]], bool]) -> int
     return order[high - 1]
 
 
-def merge_list(members: Sequence[Member], repo: str) -> list[str]:
-    """One merge command per pull request, in batch order, each with the records it rests on."""
-    lines = []
+def merge_list(number: int, head: str, members: Sequence[Member], repo: str) -> list[str]:
+    """The one merge command for batch `number` at `head`, then each member's records, in order.
+
+    The batch lands as one pull request, rebased, so each member's commits keep their author.
+    """
+    # RULE: the merge list prints one merge line for the batch with each members records
+    lines = [f"gh pr merge {number} --repo {repo} --rebase --match-head-commit {full_sha(head)}"]
     for m in members:
-        # RULE: the merge list prints one rebase line per pull request in order with its records
-        lines.append(f"gh pr merge {m.number} --repo {repo} --rebase --match-head-commit {full_sha(m.head)}")
+        lines.append(f"  #{m.number} at {m.head}, patch {m.patch_id}")
         for s in _approving(m):
             lines.append(f"  stamp: {s.get('by')}, head {s.get('head')}, patch {s.get('patch_id')}, {s.get('file')}")
         if m.yes:
@@ -313,17 +325,6 @@ def tree_check(main_tree: str, batch_tree: str) -> list[str]:
     if main_tree != batch_tree:
         return [f"main's tree is {main_tree}, and the batch's is {batch_tree}: stop, and open an issue"]
     return []
-
-
-def after_failed_merge(order: Sequence[int], failed_at: int) -> list[str]:
-    """What to report when the merge of `failed_at` failed part-way through `order`."""
-    # RULE: a merge that fails part way stops and names the prefix that landed
-    landed = list(order[: order.index(failed_at)])
-    return [
-        f"merged: {', '.join(f'#{n}' for n in landed) or 'nothing'}",
-        f"failed: #{failed_at}; nothing after it was merged",
-        "main now holds a prefix that was never tested as such: wait for main's own run there, and tell the manager",
-    ]
 
 
 def read_stamps(reviews: Path, repo: str, number: int) -> list[dict[str, Any]]:
@@ -490,25 +491,112 @@ def main_run(since: Sequence[str], runs: Sequence[dict[str, Any]]) -> dict[str, 
     return None
 
 
-def protection_drift(contexts: Iterable[str]) -> list[str]:
-    """What is wrong with main's required checks, read-only: `batch` must be there, `quality` not."""
-    have = set(contexts)
+#: GitHub Actions' app, the only source the `gate` check may come from.
+ACTIONS_APP = 15368
+REQUIRED = ("gate", "batch")
+
+
+def protection_drift(checks: Iterable[dict[str, Any]]) -> list[str]:
+    """What is wrong with main's required checks, read-only: exactly `gate`, from GitHub
+    Actions, and `batch`, from any source."""
+    have = {str(c.get("context")): c.get("app_id") for c in checks}
     out = []
-    # RULE: doctor reports when main does not require batch or still requires quality
+    # RULE: doctor wants main to require exactly gate from actions and batch
+    if have.get("gate") != ACTIONS_APP:
+        out.append("main's protection does not require gate from GitHub Actions")
     if "batch" not in have:
         out.append("main's protection does not require batch")
-    if "quality" in have:
-        out.append("main's protection still requires quality")
+    extra = sorted(set(have) - set(REQUIRED))
+    out += [f"main's protection also requires {name}; only gate and batch should be required" for name in extra]
     return out
 
 
-def status_targets(recorded: dict[int, str], quality_head: str, batch_head: str, green: bool) -> list[str]:
-    """The heads that get the `batch` status: every recorded member head, and only after a
-    green quality run at the batch head as it is now."""
-    # RULE: the batch status goes only on recorded member heads after a green quality at the batch head
-    if not green or quality_head != batch_head:
+def status_targets(batch_head: str, last_tip: str, green: bool) -> list[str]:
+    """The one head that gets the `batch` status: the batch's own, at its last recorded tip,
+    once its whole run is green. A member head never gets it, so no member merges alone."""
+    # RULE: the batch status goes only on the batch head at its last tip after its whole run is green
+    if not green or batch_head != last_tip:
         return []
-    return [full_sha(head) for _, head in sorted(recorded.items())]
+    return [full_sha(batch_head)]
+
+
+def chain_refusals(chain: Sequence[str], entries: Sequence[Entry], head: str) -> list[str]:
+    """Why the recorded tips are not the batch branch as it stands; empty when they are.
+
+    `chain` is the branch's first-parent commits after the base, oldest first. Each recorded
+    tip must be on it, in order, the last one at its end and at the batch's head.
+    """
+    out = []
+    # RULE: the merge list refuses a batch head that is not its last recorded tip
+    if head != entries[-1].tip:
+        out.append(f"the batch's head {head} is not its last recorded tip {entries[-1].tip}: build the batch again")
+    at = [chain.index(e.tip) if e.tip in chain else -1 for e in entries]
+    ordered = all(a < b for a, b in zip(at, at[1:], strict=False))
+    # RULE: the recorded tips must be the batch branchs own first parent chain
+    if not chain or -1 in at or not ordered or at[-1] != len(chain) - 1:
+        out.append("the recorded tips are not the batch branch's own first-parent chain: build the batch again")
+    return out
+
+
+def patch_refusals(entries: Sequence[Entry], recomputed: dict[int, str]) -> list[str]:
+    """Each member whose patch as the branch holds it is not the one the body records.
+
+    The body can be edited, so the patch is worked out again from git, each member's step from
+    the tip before it. A commit added between two members changes the later one's patch.
+    """
+    # RULE: a members patch is recomputed from the branch and must equal the recorded one
+    return [
+        f"#{e.number}'s patch as applied is {recomputed.get(e.number, 'missing')[:SHORT]}, and the body"
+        f" records {e.patch_id[:SHORT]}: build the batch again"
+        for e in entries
+        if recomputed.get(e.number) != e.patch_id
+    ]
+
+
+def _latest(rollup: Iterable[dict[str, Any]], name: str) -> dict[str, Any]:
+    """The latest run of the check `name`, or an empty one when there is none."""
+    runs = sorted((c for c in rollup if c.get("name") == name), key=_age)
+    return runs[-1] if runs else {}
+
+
+def run_refusals(rollup: Sequence[dict[str, Any]]) -> list[str]:
+    """Nothing when the batch's own run is wholly green and its gate passed; the gate is what
+    says no job was skipped."""
+    gate = _latest(rollup, "gate")
+    passed = gate.get("status") == "COMPLETED" and gate.get("conclusion") == "SUCCESS"
+    # RULE: the merge list refuses a batch whose run is not wholly green with the gate passed
+    if passed and ci_green(rollup):
+        return []
+    return ["the batch's run is not wholly green at its head, with the gate passed"]
+
+
+def close_lines(
+    repo: str,
+    number: int,
+    entries: Sequence[Entry],
+    batch_chain: Sequence[str],
+    main_chain: Sequence[str],
+    tree: Callable[[str], str],
+) -> list[str]:
+    """The command that closes each member with where it landed on main.
+
+    The batch landed rebased onto its base, so the k-th commit after the base on main is the
+    k-th on the batch branch. Each member's tip and the main commit at its place must hold the
+    same tree.
+    """
+    lines, wrong = [], []
+    for e in entries:
+        k = batch_chain.index(e.tip) if e.tip in batch_chain else len(main_chain)
+        # RULE: close maps each member to the main commit at its tips place
+        landed = main_chain[k] if k < len(main_chain) else ""
+        # RULE: close refuses a member whose tip tree differs from its landed commit
+        if not landed or tree(landed) != tree(e.tip):
+            wrong.append(f"#{e.number}: main holds no commit with its tip's tree at its place; stop, and open an issue")
+            continue
+        lines.append(f'gh pr close {e.number} --repo {repo} --comment "Landed in #{number} as {landed}."')
+    if wrong:
+        raise Stop("\n".join(wrong))
+    return lines
 
 
 # The command. GitHub comes in as `gh`, a callable that runs `gh` with its arguments and returns
@@ -535,6 +623,16 @@ def git(where: Path, *args: str, stdin: str | None = None) -> str:
     # A repository's own hooks never run here: the batch applies other sessions' commits.
     command = ["git", "-C", str(where), "-c", "core.hooksPath=/dev/null", *args]
     return subprocess.run(command, input=stdin, text=True, capture_output=True, check=True).stdout.strip()
+
+
+def _patch_id(where: Path, before: str, after: str) -> str:
+    """The stable patch-id of the change from `before` to `after`, in full."""
+    return git(where, "patch-id", "--stable", stdin=git(where, "diff", before, after) + "\n").partition(" ")[0]
+
+
+def _chain(where: Path, base: str, ref: str) -> list[str]:
+    """`ref`'s first-parent commits after `base`, oldest first."""
+    return git(where, "rev-list", "--first-parent", "--reverse", f"{base}..{ref}").split()
 
 
 def real_gh(args: Sequence[str]) -> str:
@@ -616,7 +714,7 @@ def build(
         if after is None:
             left_out[m.number] = ["it does not apply cleanly on the batch so far"]
             continue
-        m.patch_id = git(work, "patch-id", "--stable", stdin=git(work, "diff", tip, after) + "\n").partition(" ")[0]
+        m.patch_id = _patch_id(work, tip, after)
         m.gates = gate_changes(work, tip, after)
         why = why_not(m, built)
         if why:
@@ -693,7 +791,8 @@ def kept_tiers(state: Path, branch: str) -> dict[str, str]:
 
 
 def _record(gh: Gh, repo: str, number: int) -> tuple[Recorded, dict[str, Any]]:
-    pr = json.loads(gh(["pr", "view", str(number), "--repo", repo, "--json", "body,headRefOid,statusCheckRollup"]))
+    fields = "body,headRefOid,statusCheckRollup,state"
+    pr = json.loads(gh(["pr", "view", str(number), "--repo", repo, "--json", fields]))
     record = parse_body(str(pr.get("body") or ""))
     if record is None:
         raise Stop(f"#{number} holds no batch record")
@@ -720,56 +819,69 @@ def bisect(
     return f"culprit: #{found}" if found else "no culprit: the failure did not come back"
 
 
-def _quality(pr: dict[str, Any]) -> dict[str, Any] | None:
-    """The latest quality run in a pull request's checks, or None when there is none."""
-    runs = sorted((c for c in pr.get("statusCheckRollup") or [] if c.get("name") == "quality"), key=_age)
-    return runs[-1] if runs else None
-
-
-def merge_commands(gh: Gh, repo: str, number: int, where: Where, owner_yes: Sequence[str]) -> list[str]:
-    """The status and merge lines for a green batch, after checking every member again."""
-    record, batch_pr = _record(gh, repo, number)
+def _members_now(
+    gh: Gh, repo: str, record: Recorded, where: Where, owner_yes: Sequence[str], patches: dict[int, str]
+) -> tuple[list[Member], dict[int, list[str]]]:
+    """Each member as GitHub and the stamps see it now, judged at its patch as the branch holds it."""
     vouched = attested(owner_yes)
     rows = read_jsonl(where.state / CHECKS_LOG)
     built = datetime.now().astimezone().isoformat()
-    main_now = json.loads(gh(["api", f"repos/{repo}/commits/main"]))["sha"]
-    trusted(ROOT, main_now)
     members, reasons = [], {}
     tiers = kept_tiers(where.state, record.branch)
     for e in record.members:
         pr = json.loads(gh(["pr", "view", str(e.number), "--repo", repo, "--json", FIELDS]))
         m = _member(pr, repo, where.reviews, rows, vouched)
-        m.patch_id = e.patch_id
+        m.patch_id = patches.get(e.number, e.patch_id)
         # RULE: a member the local record does not call low is risky at the merge list
         m.gates = [] if tiers.get(str(e.number)) == "low" else ["the local record does not call it low"]
         reasons[e.number] = ["it has a new commit since the batch was built"] if m.head != e.head else why_not(m, built)
         members.append(m)
-    refusals = merge_refusals(record.base, main_now, reasons)
-    quality = _quality(batch_pr) or {}
-    green = quality.get("status") == "COMPLETED" and quality.get("conclusion") == "SUCCESS"
-    last = record.members[-1].tip
-    heads = status_targets({e.number: e.head for e in record.members}, batch_pr["headRefOid"], last, green)
-    if not heads:
-        refusals.append(f"the batch's quality run is not green at its recorded head {last}")
-    # RULE: the merge list refuses a batch whose own checks are not all green
-    if not ci_green(batch_pr.get("statusCheckRollup") or []):
-        refusals.append("the batch's own checks are not green at its head")
-    if refusals:
+    return members, reasons
+
+
+def _from_git(clone: Path, record: Recorded, head: str) -> tuple[list[str], dict[int, str]]:
+    """What git says against the record: why the chain is wrong, and each member's patch as
+    the branch holds it. The patches are worked out only on a chain that holds."""
+    git(clone, "fetch", "--quiet", "origin", record.branch)
+    wrong = chain_refusals(_chain(clone, record.base, f"origin/{record.branch}"), record.members, head)
+    if wrong:
+        return wrong, {}
+    patches, before = {}, record.base
+    for e in record.members:
+        patches[e.number], before = _patch_id(clone, before, e.tip), e.tip
+    return patch_refusals(record.members, patches), patches
+
+
+def merge_commands(gh: Gh, repo: str, number: int, where: Where, owner_yes: Sequence[str], clone: Path) -> list[str]:
+    """The status and merge lines for a green batch, after checking it against git and every
+    member again. All or none: one refusal prints nothing to run."""
+    record, batch_pr = _record(gh, repo, number)
+    main_now = json.loads(gh(["api", f"repos/{repo}/commits/main"]))["sha"]
+    trusted(ROOT, main_now)
+    head = str(batch_pr["headRefOid"])
+    refusals, patches = _from_git(clone, record, head)
+    members, reasons = _members_now(gh, repo, record, where, owner_yes, patches)
+    refusals += merge_refusals(record.base, main_now, reasons)
+    rollup = batch_pr.get("statusCheckRollup") or []
+    refusals += run_refusals(rollup)
+    heads = status_targets(head, record.members[-1].tip, not refusals)
+    if refusals or not heads:
         raise Stop("\n".join(refusals))
-    return status_lines(repo, heads, record.branch, str(quality.get("detailsUrl"))) + merge_list(members, repo)
+    run_url = str(_latest(rollup, "gate").get("detailsUrl"))
+    return status_lines(repo, heads, record.branch, run_url) + merge_list(number, head, members, repo)
+
+
+def _landed(batch_pr: dict[str, Any], number: int) -> None:
+    """Stop unless the batch pull request is merged: before that, nothing of it is on main."""
+    # RULE: verify waits until the batch pull request is merged
+    if batch_pr.get("state") != "MERGED":
+        raise Stop(f"#{number} is {batch_pr.get('state')}, not merged: nothing of the batch landed")
 
 
 def verify(gh: Gh, repo: str, number: int, clone: Path) -> list[str]:
     """Whether main now holds the batch's tree, and how main's own run there went."""
-    record, _ = _record(gh, repo, number)
-    states = {
-        e.number: json.loads(gh(["pr", "view", str(e.number), "--repo", repo, "--json", "state"]))["state"]
-        for e in record.members
-    }
-    order = [e.number for e in record.members]
-    unmerged = [n for n in order if states[n] != "MERGED"]
-    if unmerged:
-        raise Stop("\n".join(after_failed_merge(order, unmerged[0])))
+    record, batch_pr = _record(gh, repo, number)
+    _landed(batch_pr, number)
     git(clone, "fetch", "--quiet", "origin", "main", record.branch)
     want = git(clone, "rev-parse", f"{record.members[-1].tip}^{{tree}}")
     since = []
@@ -809,27 +921,22 @@ def verify(gh: Gh, repo: str, number: int, clone: Path) -> list[str]:
     return lines
 
 
-def close(gh: Gh, repo: str, number: int, note: Path) -> list[str]:
-    """Write where each member landed, and return the commands that post it and close the batch.
-
-    The batch's branch is left for the manager to delete.
-    """
-    record, _ = _record(gh, repo, number)
-    lines = [f"Closed: this batch's pull requests now stand on main as follows ({record.branch}).", ""]
-    for e in record.members:
-        pr = json.loads(gh(["pr", "view", str(e.number), "--repo", repo, "--json", "state,mergeCommit"]))
-        landed = (pr.get("mergeCommit") or {}).get("oid")
-        merged = pr.get("state") == "MERGED" and landed
-        lines.append(
-            f"- #{e.number} landed as {landed}" if merged else f"- #{e.number} is {pr.get('state')}, not merged"
-        )
-    note.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    return [f"gh pr comment {number} --repo {repo} --body-file {note}", f"gh pr close {number} --repo {repo}"]
+def close(gh: Gh, repo: str, number: int, clone: Path) -> list[str]:
+    """The commands that close each member with where it landed. The batch pull request was
+    closed by its own merge; its branch is left for the manager to delete."""
+    record, batch_pr = _record(gh, repo, number)
+    _landed(batch_pr, number)
+    git(clone, "fetch", "--quiet", "origin", "main", record.branch)
+    batch_chain = _chain(clone, record.base, f"origin/{record.branch}")
+    main_chain = _chain(clone, record.base, "origin/main")
+    return close_lines(
+        repo, number, record.members, batch_chain, main_chain, lambda sha: git(clone, "rev-parse", f"{sha}^{{tree}}")
+    )
 
 
 def doctor(gh: Gh, repo: str) -> list[str]:
     checks = json.loads(gh(["api", f"repos/{repo}/branches/main/protection/required_status_checks"]))
-    return protection_drift(checks.get("contexts") or [])
+    return protection_drift(checks.get("checks") or [])
 
 
 def main(argv: Sequence[str] | None = None, gh: Gh = real_gh) -> int:
@@ -850,8 +957,8 @@ def main(argv: Sequence[str] | None = None, gh: Gh = real_gh) -> int:
     steps.choices["bisect"].add_argument("--copy", type=Path, required=True, help="a new folder for the runs")
     steps.choices["bisect"].add_argument("command", nargs="+")
     steps.choices["merge-list"].add_argument("--owner-yes", action="append", default=[], metavar="N:SHA")
-    steps.choices["verify"].add_argument("--clone", type=Path, default=Path("."))
-    steps.choices["close"].add_argument("--note", type=Path, required=True, help="where to write the comment")
+    for name in ("merge-list", "verify", "close"):
+        steps.choices[name].add_argument("--clone", type=Path, default=Path("."), help="a clone to fetch into")
     steps.add_parser("doctor", help="check main's required checks, read-only")
     args = parser.parse_args(argv)
     where = Where(args.reviews, args.state)
@@ -863,14 +970,14 @@ def main(argv: Sequence[str] | None = None, gh: Gh = real_gh) -> int:
         elif args.step == "bisect":
             lines = [bisect(gh, args.repo, args.pr, args.work, args.copy, args.command, _run)]
         elif args.step == "merge-list":
-            lines = merge_commands(gh, args.repo, args.pr, where, args.owner_yes)
+            lines = merge_commands(gh, args.repo, args.pr, where, args.owner_yes, args.clone)
         elif args.step == "verify":
             lines = verify(gh, args.repo, args.pr, args.clone)
         elif args.step == "close":
-            lines = close(gh, args.repo, args.pr, args.note)
+            lines = close(gh, args.repo, args.pr, args.clone)
         else:
             lines = doctor(gh, args.repo)
-            print("\n".join(lines or ["main's protection requires batch and not quality"]))
+            print("\n".join(lines or ["main's protection requires exactly gate and batch"]))
             return 1 if lines else 0
     except (Stop, ValueError) as stop:
         print(stop, file=sys.stderr)

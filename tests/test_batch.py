@@ -208,19 +208,18 @@ def test_a_failure_that_does_not_come_back_names_no_culprit():
     assert batch.culprit([1, 2, 3], flaky) is None
 
 
-def test_the_merge_list_prints_one_rebase_line_per_pull_request_in_order_with_its_records():
+def test_the_merge_list_prints_one_merge_line_for_the_batch_with_each_members_records():
     members = [member(number=4, stamps=BOTH, yes=YES), member(number=9, head=OTHER, stamps=[stamp(head=OTHER)])]
-    lines = batch.merge_list(members, "claude-voice")
+    tip = "f" * 40
+    lines = batch.merge_list(100, tip, members, "claude-voice")
     commands = [line for line in lines if line.startswith("gh ")]
-    assert commands == [
-        f"gh pr merge 4 --repo claude-voice --rebase --match-head-commit {HEAD}",
-        f"gh pr merge 9 --repo claude-voice --rebase --match-head-commit {OTHER}",
-    ]
+    assert commands == [f"gh pr merge 100 --repo claude-voice --rebase --match-head-commit {tip}"]
     text = "\n".join(lines)
+    assert text.index(f"#4 at {HEAD}") < text.index(f"#9 at {OTHER}")
     assert "claude-voice-1.voice-architect.json" in text
     assert "owner's yes: checked, u-1" in text
     attested = [member(number=4, stamps=BOTH, yes=batch.attested(["4:" + HEAD])[4])]
-    assert "owner's yes: manager-attested" in "\n".join(batch.merge_list(attested, "claude-voice"))
+    assert "owner's yes: manager-attested" in "\n".join(batch.merge_list(100, tip, attested, "claude-voice"))
 
 
 def test_the_tree_check_reports_a_difference_and_passes_only_on_equal_trees():
@@ -231,20 +230,11 @@ def test_the_tree_check_reports_a_difference_and_passes_only_on_equal_trees():
     ]
 
 
-def test_the_batch_status_goes_only_on_recorded_member_heads_after_a_green_quality_at_the_batch_head():
-    recorded = {4: HEAD, 9: OTHER}
-    assert batch.status_targets(recorded, quality_head="f" * 40, batch_head="f" * 40, green=True) == [HEAD, OTHER]
-    assert batch.status_targets(recorded, quality_head="f" * 40, batch_head="f" * 40, green=False) == []
-    assert batch.status_targets(recorded, quality_head="e" * 40, batch_head="f" * 40, green=True) == []
-
-
-def test_a_merge_that_fails_part_way_stops_and_names_the_prefix_that_landed():
-    report = batch.after_failed_merge([4, 9, 12], failed_at=9)
-    assert report == [
-        "merged: #4",
-        "failed: #9; nothing after it was merged",
-        "main now holds a prefix that was never tested as such: wait for main's own run there, and tell the manager",
-    ]
+def test_the_batch_status_goes_only_on_the_batch_head_at_its_last_tip_after_its_whole_run_is_green():
+    tip = "f" * 40
+    assert batch.status_targets(tip, last_tip=tip, green=True) == [tip]
+    assert batch.status_targets(tip, last_tip=tip, green=False) == []
+    assert batch.status_targets("e" * 40, last_tip=tip, green=True) == []
 
 
 @pytest.mark.parametrize("bad", ["", "abc", "A" * 40, "a" * 39])
@@ -481,11 +471,3 @@ def test_verify_waits_for_a_complete_main_run_at_the_batch_tree_or_later():
     failed = run(at_tree, "completed", "failure")
     assert batch.main_run(since, [run("9" * 40), failed]) == failed
     assert batch.main_run(since, [run(later), run(at_tree, "completed", "failure")]) == run(later)
-
-
-def test_doctor_reports_when_main_does_not_require_batch_or_still_requires_quality():
-    assert batch.protection_drift(["checks (3.12)", "batch"]) == []
-    assert batch.protection_drift(["checks (3.12)", "quality"]) == [
-        "main's protection does not require batch",
-        "main's protection still requires quality",
-    ]

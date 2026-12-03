@@ -1,0 +1,5 @@
+[[rule]]
+name = "the merge list refuses a batch whose run is not wholly green with the gate passed"
+file = "scripts/batch.py"
+find = '^\s*if passed and ci_green\(rollup\):$'
+replace = '    if True:'

@@ -103,11 +103,18 @@ worse says so in its pull request, on a line of its own:
 Ratchet-Exception: coverage - the module it covered was deleted
 ```
 
-The ratchet and the mutation run don't run on each pull request. They run once
-on a batch: the approved pull requests applied together on an `integration/`
-branch, and on main after the batch merges
+The owner's own pull request gets the quick checks only: commits, the suite on
+Python 3.12, voice-checks and the gate. Windows, the clean install, Python 3.13,
+the template, the ratchet and the mutation run run once, on a batch: the
+approved pull requests applied together on an `integration/` branch, and on
+main after the batch merges
 ([ADR-CV-023](decisions/ADR-CV-023-the-mutation-run-and-ratchet-run-once-per-batch.md)).
+A fork's pull request, dependabot's and the batch itself run every job.
 The batch copies each pull request's exception lines into its own body.
+
+Before a member is stamped, its builder quotes two quick commands in its body:
+`ratchet.py check --base origin/main --fast`, and
+`mutate.py --changed-since origin/main`, with each new or changed row KILLED.
 
 The suite has no time cap. The ratchet prints how long it took and fails
 nothing on it ([ADR-CV-021](decisions/ADR-CV-021-the-test-suite-has-no-time-cap.md)).
@@ -189,8 +196,16 @@ this, and continuous integration still refuses one that reaches a pull request.
 
 Only the manager merges, and only after both reviews. Approved pull requests
 land together, in a batch: `scripts/batch.py` builds the batch and prints the
-merge list, and the manager runs it (ADR-CV-023).
+merge list, and the manager runs it (ADR-CV-023). The batch lands as one pull
+request, rebased, so each member's commits keep their author. The `batch`
+status goes on the batch's head only, so no member can be merged alone. Each
+member is then closed with where it landed.
 The script itself never merges, and never sets a check result.
+
+When the batch's full run needs a fix, the fix goes on the member's own branch,
+by its own builder, never on the batch branch. The member is stamped again, and
+the batch is built again from main that day. If the fix cannot land that day,
+the member leaves the batch.
 
 A session the bridge starts for a role on this repository cannot merge either.
 Before each shell command, the guard refuses `gh pr merge` in any spelling, and

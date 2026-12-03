@@ -88,9 +88,7 @@ def test_only_a_member_run_may_skip_a_job_and_only_one_on_its_list():
 def test_a_scope_that_did_not_say_member_leaves_nothing_out():
     skipped = {"windows": {"result": "skipped"}}
     assert ci_scope.gate({"scope": {"result": "failure"}, **ALL_RAN, **skipped})
-    assert ci_scope.gate({"scope": {"result": "success", "outputs": {}}, **ALL_RAN, **skipped}) == [
-        "windows: skipped"
-    ]
+    assert ci_scope.gate({"scope": {"result": "success", "outputs": {}}, **ALL_RAN, **skipped}) == ["windows: skipped"]
 
 
 def test_the_gate_fails_a_job_that_failed_or_was_cancelled():
@@ -223,7 +221,9 @@ def test_a_push_to_main_stops_main_runs_still_going_and_nothing_else_does():
 
 def test_a_job_that_runs_the_tests_has_no_time_limit():
     """Time caps are removed, never raised (ADR-CV-021): a slow runner may take as long as it needs."""
-    runs_tests = [n for n in jobs() if any(w in job(n) for w in ("pytest", "clean_install.py", "ratchet.py", "mutate.py"))]
+    runs_tests = [
+        n for n in jobs() if any(w in job(n) for w in ("pytest", "clean_install.py", "ratchet.py", "mutate.py"))
+    ]
     assert {"windows", "clean-install", "checks", "voice-checks", "quality", "template"} <= set(runs_tests)
     assert [n for n in runs_tests if "timeout-minutes" in job(n)] == []
 

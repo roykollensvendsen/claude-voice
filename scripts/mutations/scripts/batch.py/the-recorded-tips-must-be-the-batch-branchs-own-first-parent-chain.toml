@@ -1,0 +1,5 @@
+[[rule]]
+name = "the recorded tips must be the batch branchs own first parent chain"
+file = "scripts/batch.py"
+find = '^\s*if not chain or -1 in at or not ordered or at\[-1\] != len\(chain\) - 1:$'
+replace = '    if False:'
