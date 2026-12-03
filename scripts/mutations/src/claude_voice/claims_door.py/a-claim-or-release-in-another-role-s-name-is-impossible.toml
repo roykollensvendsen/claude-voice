@@ -1,0 +1,5 @@
+[[rule]]
+name = "a claim or release in another role's name is impossible"
+file = "src/claude_voice/claims_door.py"
+find = '^        holder = role$'
+replace = '        holder = request.get("holder", role)'
