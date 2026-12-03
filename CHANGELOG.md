@@ -31,6 +31,11 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 - `scripts/mutate.py --changed-since <ref>` runs the mutation check on only the rows
   added or changed since that commit, so a batch finds a weak test before it is pushed.
 
+### Changed
+
+- The prompt sorting no longer sends a merge to the owner just because it is night.
+  Night work is a standing rule, so line 15 of the fixed list is retired.
+
 ### Fixed
 
 - A choice box no longer shows on the phone twice, as the question and as a

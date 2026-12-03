@@ -32,7 +32,7 @@ import subprocess
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -557,25 +557,6 @@ def start_up_and_identity(ask: Ask) -> bool:
     return False
 
 
-def _oslo_hour(now: datetime) -> int:
-    """The hour in Oslo: UTC+1, and UTC+2 from 01.00 UTC on March's last Sunday to October's."""
-    at = now.astimezone(UTC)
-
-    def last_sunday(month: int) -> datetime:
-        last = datetime(at.year, month + 1, 1, 1, tzinfo=UTC) - timedelta(days=1)
-        return last - timedelta(days=(last.weekday() + 1) % 7)
-
-    summer = last_sunday(3) <= at < last_sunday(10)
-    return (at + timedelta(hours=2 if summer else 1)).hour
-
-
-def night_merges(ask: Ask) -> bool:
-    """Line 15: a merge between 23.00 and 07.00 in Oslo."""
-    if 7 <= _oslo_hour(ask.now) < 23:
-        return False
-    return any(part[:3] == ["gh", "pr", "merge"] for part in ask.words()) or main_and_admin(ask)
-
-
 def outside_sandbox(ask: Ask) -> bool:
     """Line 16: a command asked to run outside the sandbox."""
     return bool(ask.given.get("dangerouslyDisableSandbox"))
@@ -648,7 +629,7 @@ FIXED: list[tuple[int, Callable[[Ask], bool]]] = [
     (12, _never),  # step 2: a plugin tool not marked read only; until then no plugin tool is a shape
     (13, bridge_state),
     (14, start_up_and_identity),
-    (15, night_merges),
+    (15, _never),  # retired: merges at night; night work is a standing rule since 02.12
     (16, outside_sandbox),
     (17, made_public),
     (18, installs),
