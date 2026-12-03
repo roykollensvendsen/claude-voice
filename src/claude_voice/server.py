@@ -818,10 +818,7 @@ def build_server(
         return {"remote_control": remote, "terminal": terminal}, str(opened), None
 
     def role_table() -> dict[str, dict[str, Any]]:
-        contribute = repos.paths.contribute
-        return roles.load(
-            roles_file, {"folder": str(contribute) if contribute else "", "upstream": repos.repos.claude_voice}
-        )
+        return role_start.table(repos, roles_file)
 
     VOICE_STORE[:] = [manager.store]
     PRESENCE[:] = [presence or Presence()]
@@ -1798,7 +1795,8 @@ def build_server(
         held = {"name": name, "id": str(found.get("sessionId")), "pid": pid, "started": lineage.start_ticks(pid)}
         # RULE: a role folder behind a link is recorded as the real folder
         real = await asyncio.to_thread(os.path.realpath, folder)  # Claude Code keys the transcript by it
-        store.set_setting(f"role:{role}", {**held, "folder": real})
+        # RULE: a launched role's record keeps the fingerprint of the settings it started with
+        store.set_setting(f"role:{role}", {**held, "folder": real, "settings_sha256": start.fingerprint})
         return {"role": role, "name": name, "claude_session_id": found.get("sessionId"), "status": found.get("status")}
 
     @tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False))

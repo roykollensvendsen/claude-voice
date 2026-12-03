@@ -1,0 +1,5 @@
+[[rule]]
+name = "cv up wakes only a conversation Claude Code keeps as a background session of the role's name"
+file = "src/claude_voice/role_up.py"
+find = '^    if entry\.get\("kind"\) != "background" or entry\.get\("name"\) != record\.name:$'
+replace = '    if False:'

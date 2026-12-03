@@ -1,0 +1,5 @@
+[[rule]]
+name = "cv up wakes the conversation with no flag that would make a copy"
+file = "src/claude_voice/role_up.py"
+find = '^    return \[cli, "--bg", "--resume", record\.id\]$'
+replace = '    return [cli, "--bg", "--resume", record.id, "--name", record.name]'

@@ -6,11 +6,12 @@ too (#602), so both pass the same checks and start with the same folder and sett
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from . import doctor, roles
+from . import config, doctor, roles
 
 #: The approver role, retired (approver v4.1): a roles file may still name it, but it never starts.
 RETIRED_ROLE = "approver"
@@ -28,6 +29,18 @@ class Start:
     folder: Path
     name: str
     settings: str
+
+    @property
+    def fingerprint(self) -> str:
+        """sha256 of the exact settings text Claude Code is handed. The role's record keeps it,
+        so a later wake can tell whether the role's definition changed since it started."""
+        return hashlib.sha256(self.settings.encode("utf-8")).hexdigest()
+
+
+def table(repos: config.Config, roles_file: Path | None) -> dict[str, dict[str, Any]]:
+    """Every role: the built-in ones, with the settings file's clone and upstream, then the owner's roles file."""
+    contribute = repos.paths.contribute
+    return roles.load(roles_file, {"folder": str(contribute) if contribute else "", "upstream": repos.repos.claude_voice})
 
 
 def checked(role: str, table: dict[str, dict[str, Any]], host: doctor.Host) -> Start:

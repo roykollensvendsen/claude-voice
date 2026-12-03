@@ -1,0 +1,5 @@
+[[rule]]
+name = "a copy of the conversation is never reported as the role coming back"
+file = "src/claude_voice/role_up.py"
+find = '^        if found:$'
+replace = 'if False:'

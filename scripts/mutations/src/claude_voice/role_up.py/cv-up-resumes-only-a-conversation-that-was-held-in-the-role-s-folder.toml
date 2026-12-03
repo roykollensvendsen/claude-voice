@@ -1,0 +1,5 @@
+[[rule]]
+name = "cv up resumes only a conversation that was held in the role's folder"
+file = "src/claude_voice/role_up.py"
+find = '^    if first\.get\("cwd"\) != record\.folder:$'
+replace = 'if False:'

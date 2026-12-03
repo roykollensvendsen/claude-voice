@@ -1,0 +1,5 @@
+[[rule]]
+name = "cv up refuses when Claude Code's session list cannot be read"
+file = "src/claude_voice/role_up.py"
+find = '^    if code or not isinstance\(found, list\):$'
+replace = 'if False:'

@@ -1,7 +1,8 @@
 """cv: the sessions file read from a terminal, the same locally and over SSH (docs/recovery.md).
 
 `cv ls` lists every role and what it is doing; `cv peek <role>` shows the last lines of its
-tmux pane. Neither changes anything: a pane is only read, never typed into.
+tmux pane. Neither changes anything: a pane is only read, never typed into. `cv up <role>`
+brings back a role the bridge started, whose session ended.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
-from . import events, roster
+from . import config, doctor, events, procs, role_start, role_up, roles, roster
 
 WIDTH = 39  # a line of `cv ls` stays under 40 characters, to fit a phone
 ORGANISATION_WIDTH = 10
@@ -103,7 +104,36 @@ def _home(env: Mapping[str, str]) -> Path:
     return Path(env.get("HOME") or Path.home())
 
 
-def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None, run: Run = _tmux) -> int:
+def machine(home: Path) -> role_up.Machine:
+    """The real computer, as `cv up` reads and runs it."""
+    repos = config.load(config.FILE, own_clone=roles.own_clone())
+    return role_up.Machine(
+        home=home,
+        table=role_start.table(repos, roles.USER_FILE),
+        host=doctor.RealHost(),
+        cli=procs.claude_or_fail(),
+        live=lambda: events.read_live(home / ".claude" / "sessions"),
+    )
+
+
+def up(role: str, home: Path, make: Callable[[Path], role_up.Machine] = machine) -> int:
+    """`cv up <role>`: bring the role back, or say why not."""
+    try:
+        out = role_up.up(role, make(home))
+    except (role_up.Refused, RuntimeError) as exc:
+        sys.stderr.write(f"cv: {str(exc).rstrip('.')}.\n")
+        return 1
+    for line in out:
+        sys.stdout.write(line + "\n")
+    return 0
+
+
+def main(
+    argv: list[str] | None = None,
+    env: Mapping[str, str] | None = None,
+    run: Run = _tmux,
+    make: Callable[[Path], role_up.Machine] = machine,
+) -> int:
     """Parse arguments and answer. Returns a process exit code."""
     home = _home(os.environ if env is None else env)
     parser = argparse.ArgumentParser(prog="cv", description=__doc__.splitlines()[0])
@@ -111,8 +141,16 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None, ru
     sub.add_parser("ls", help="list every role and what it is doing")
     peek_cmd = sub.add_parser("peek", help="show the last lines of a role's tmux pane")
     peek_cmd.add_argument("role", help="a role, or <organisation>/<role>")
+    up_cmd = sub.add_parser("up", help="bring back a role the bridge started, whose session ended")
+    up_cmd.add_argument("role", help="a role from the roles file, such as builder")
     parsed = parser.parse_args(sys.argv[1:] if argv is None else argv)
+    if parsed.command == "up":
+        return up(parsed.role, home, make)
+    return read(parsed, home, run)
 
+
+def read(parsed: argparse.Namespace, home: Path, run: Run) -> int:
+    """`cv ls` and `cv peek`: answer from the sessions file, changing nothing."""
     path = home / roster.FILE.relative_to("~")
     try:
         rows = roster.read(path)

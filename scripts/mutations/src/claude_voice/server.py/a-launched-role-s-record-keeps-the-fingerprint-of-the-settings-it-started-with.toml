@@ -1,0 +1,5 @@
+[[rule]]
+name = "a launched role's record keeps the fingerprint of the settings it started with"
+file = "src/claude_voice/server.py"
+find = '^        store\.set_setting\(f"role:\{role\}", \{\*\*held, "folder": real, "settings_sha256": start\.fingerprint\}\)$'
+replace = '        store.set_setting(f"role:{role}", {**held, "folder": real})'

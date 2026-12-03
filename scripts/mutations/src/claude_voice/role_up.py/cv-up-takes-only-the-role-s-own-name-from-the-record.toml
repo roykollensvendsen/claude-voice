@@ -1,0 +1,5 @@
+[[rule]]
+name = "cv up takes only the role's own name from the record"
+file = "src/claude_voice/role_up.py"
+find = '^    if name != start\.name and not'
+replace = 'if False:'
