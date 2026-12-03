@@ -75,9 +75,11 @@ class Refusals:
         launched: Callable[[], dict[str, tuple[str, denials.Proc]]],
         is_claude: Callable[[int], bool],
         clock: Callable[[], float] = time.time,
+        matched: Callable[[denials.Refusal], None] = lambda refusal: None,
     ) -> None:
         self.projects_dir, self.launched, self.clock = projects_dir, launched, clock
         self.is_claude = is_claude
+        self.matched = matched  # told each matched refusal, the repeats too (stuck.py)
         self.matcher = denials.Matcher(denials.Binder(alive), hash_of)
         self.reader = denials.Reader(state_file)
         self.queue = denials.Queue()
@@ -96,7 +98,11 @@ class Refusals:
         rows = []
         for path in self._recent():
             for refusal in self.reader.read(path):
-                if self.matcher.row(refusal) and (row := self._row(refusal, roles.get(refusal.session, ("", None))[0])):
+                if not self.matcher.row(refusal):
+                    continue
+                # RULE: every matched refusal is counted for a stuck session
+                self.matched(refusal)
+                if row := self._row(refusal, roles.get(refusal.session, ("", None))[0]):
                     rows.append(row)
         return rows
 

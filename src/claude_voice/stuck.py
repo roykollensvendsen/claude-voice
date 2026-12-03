@@ -18,11 +18,16 @@ here sets a time limit on anything, stops anything, or types into any session.
 
 from __future__ import annotations
 
+import json
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
 
 ASKS, REFUSED, QUIET = "asks", "refused", "quiet"
+#: How much of a transcript's end is read to find its last turn.
+TAIL_BYTES = 256 * 1024
 #: The line each running peer of a stuck session gets. Fixed here; only the role's name goes in.
 PEER_LINE = "{role} is stuck; don't wait on it."
 
@@ -80,6 +85,46 @@ class Spell:
 
     def peer_line(self) -> str:
         return PEER_LINE.format(role=self.seen.role)
+
+
+def call_key(tool: str, given: Any) -> str:
+    """The same refused call gives the same key. It is kept in memory only, never said or
+    stored, and needs none of the hook's hash, which may change."""
+    return json.dumps([tool, given], sort_keys=True, default=str)
+
+
+def _turns(path: Path) -> list[dict[str, Any]]:
+    """The user and assistant entries at the end of a transcript, oldest first."""
+    with path.open("rb") as f:
+        f.seek(max(0, path.stat().st_size - TAIL_BYTES))
+        lines = f.read().splitlines()
+    out = []
+    for line in lines:
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(entry, dict) and entry.get("type") in ("user", "assistant"):
+            out.append(entry)
+    return out
+
+
+def _tool_uses(entry: dict[str, Any]) -> list[Any]:
+    content = (entry.get("message") or {}).get("content")
+    if not isinstance(content, list):
+        return []
+    return [c for c in content if isinstance(c, dict) and c.get("type") == "tool_use"]
+
+
+def transcript_state(path: Path) -> tuple[int, bool]:
+    """How long the transcript is, and whether its last turn is a tool call with no result yet.
+    A missing or unreadable transcript is empty, with nothing open."""
+    try:
+        size = path.stat().st_size
+        turns = _turns(path)
+    except OSError:
+        return 0, False
+    return size, bool(turns) and bool(_tool_uses(turns[-1]))
 
 
 def peers(spell: Spell, running: list[Peer]) -> list[str]:

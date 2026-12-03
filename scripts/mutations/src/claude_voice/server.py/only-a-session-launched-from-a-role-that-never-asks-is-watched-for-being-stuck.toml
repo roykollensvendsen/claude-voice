@@ -1,0 +1,5 @@
+[[rule]]
+name = "only a session launched from a role that never asks is watched for being stuck"
+file = "src/claude_voice/server.py"
+find = '^\s*if not name or not never_asks\(table\.get\(name, \{\}\)\):$'
+replace = '            if not name:'

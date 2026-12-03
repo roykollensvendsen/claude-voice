@@ -504,6 +504,35 @@ the question.
 The bridge looks every 30 seconds. It reads a pane only once a session has waited
 past the limit, and once per prompt.
 
+## A session that can't ask, stuck
+
+A role whose roles entry has `permission_mode = "dontAsk"` starts a session that
+never shows the owner a box. When such a session is stuck anyway, the bridge
+says so. It watches only sessions it launched from such a role. Three things
+count, each on its own:
+
+- it waits for over `wait_s` seconds (90). For this session that can only be a
+  question;
+- the same call is refused `refusals` times (3) within `refusal_window_min`
+  minutes (10);
+- it is busy, but its conversation hasn't grown for `quiet_min` minutes (10). A
+  tool call that has no result yet never counts, so a long test run is left alone.
+
+The voice gets one `whats_new` item of kind `stuck`, naming the role from the
+roles table and never the call. The first two reach the voice at once. The
+third reaches it only while nobody is at the laptop.
+
+Each other running session of the same programme, its manager too, gets one
+line: "<role> is stuck; don't wait on it." It goes the same way as the lines to
+a manager. The stuck session itself, other programmes and stopped sessions get
+nothing.
+
+A spell ends when the session's conversation grows or its status changes. Each
+spell is said once. All of this lives in memory, so a restart starts afresh.
+The `[stuck]` section in the settings changes the numbers, or turns it off with
+`enabled = false`. A value that is not a positive number stops the bridge from
+loading its settings.
+
 ## The shared temporary disk
 
 Every session on the machine writes scratch files, worktrees and test output to
