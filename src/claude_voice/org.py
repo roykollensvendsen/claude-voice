@@ -22,6 +22,9 @@ from . import backlog, config, renames
 
 FILE = Path(".claude/org.toml")
 CODE = re.compile(r"[a-z][a-z0-9-]{0,31}")
+#: A name the voice says, and the bridge writes into a manager's line: letters, digits,
+#: spaces and . , ' ( ) - only, up to 64 characters, so no line break, backtick or colon.
+NAME = re.compile(r"[^\W_][\w .,'()-]{0,63}")
 KINDS = ("facts", "proposals", "decisions", "quality")  # what may be sent to a role
 LAST = 1_000_000  # the place of a programme that gives no order
 IDLE_AFTER_MIN = 15  # how long every builder is idle before it is flagged, unless the file says
@@ -139,6 +142,16 @@ def _list(body: dict[str, Any], key: str) -> tuple[str, ...]:
     return tuple(str(v) for v in (value if isinstance(value, list) else [value]))
 
 
+def _name(body: dict[str, Any], code: str, where: str, problems: list[str]) -> str:
+    """The name the file gives; the code when it gives none, or one that is not a plain name."""
+    text = _text(body, "name")
+    # RULE: a name in an org file that is not a plain name is left out and named
+    if text and not NAME.fullmatch(text):
+        problems.append(f"{where}: name {text!r} is left out; use letters, digits, spaces and . , ' ( ) -")
+        return code
+    return text or code
+
+
 def _code(value: Any, where: str) -> str:
     if not isinstance(value, str) or not CODE.fullmatch(value):
         raise OrgError(f"{where}: the code {value!r} is not lowercase letters, digits and dashes")
@@ -167,7 +180,7 @@ def _component(code: str, body: dict[str, Any], repo: Path, where: str, problems
     written = _list(body, "folders")
     return Component(
         code,
-        _text(body, "name") or code,
+        _name(body, code, f"{where} component {code}", problems),
         _list(body, "aliases"),
         _folders(repo, written, f"{where} component {code}", problems),
         _list(body, "remotes"),
@@ -175,12 +188,12 @@ def _component(code: str, body: dict[str, Any], repo: Path, where: str, problems
     )
 
 
-def _role(code: str, body: dict[str, Any], where: str) -> Role:
+def _role(code: str, body: dict[str, Any], where: str, problems: list[str]) -> Role:
     code = _code(code, where)
     component = body.get("component")
     return Role(
         code,
-        _text(body, "name") or code,
+        _name(body, code, f"{where} role {code}", problems),
         _text(body, "purpose"),
         _text(body, "limits"),
         _list(body, "sessions"),
@@ -232,12 +245,12 @@ def read(repo: Path, problems: list[str]) -> Programme | None:
     order = head.get("order")
     return Programme(
         code,
-        _text(head, "name") or code,
+        _name(head, code, str(path), problems),
         _list(head, "aliases"),
         order if isinstance(order, int) and not isinstance(order, bool) else LAST,
         repo,
         tuple(_component(k, v, repo, code, problems) for k, v in _tables(raw, "components")),
-        tuple(_role(k, v, code) for k, v in _tables(raw, "roles")),
+        tuple(_role(k, v, code, problems) for k, v in _tables(raw, "roles")),
         _text(head, "backlog"),
         _minutes(head, code, problems),
         head.get("idle_report") is True,
