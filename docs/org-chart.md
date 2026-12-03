@@ -85,6 +85,9 @@ send_here = ["quality", "facts"]
   A folder with a root or a drive, such as `/x`, `\x` or `C:/x`, is refused on
   every system, Windows included. A folder that is not relative is left out,
   with a warning.
+- A name is said aloud and written into a manager's lines, so it is a plain
+  name: letters, digits, spaces and `. , ' ( ) -`, up to 64 characters. Any
+  other name is left out with a warning, and the code stands in for it.
 - A remote is matched against the `git remote` addresses of the session's
   folder, when no folder matched.
 - `send_here` says what to send to the role: `facts`, `proposals`,

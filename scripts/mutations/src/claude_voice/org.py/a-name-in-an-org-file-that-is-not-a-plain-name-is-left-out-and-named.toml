@@ -1,0 +1,5 @@
+[[rule]]
+name = "a name in an org file that is not a plain name is left out and named"
+file = "src/claude_voice/org.py"
+find = '^    if text and not NAME\.fullmatch\(text\):$'
+replace = "    if False:"
