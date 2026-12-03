@@ -13,6 +13,7 @@ import asyncio
 import dataclasses
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -211,6 +212,24 @@ async def test_the_record_socket_is_bound_inside_a_folder_only_the_owner_can_ope
     finally:
         server.close()
         await server.wait_closed()
+
+
+async def test_no_child_process_inherits_the_record_socket(tmp_path):
+    """The kernel names the process that bound the socket as its peer; a child holding it could
+    answer as the bridge. So the listening socket is never handed down (#413)."""
+    server = await hook_records.serve(held(), tmp_path / "run" / "hook.sock")
+    try:
+        assert server.sockets and not any(s.get_inheritable() for s in server.sockets)
+    finally:
+        server.close()
+        await server.wait_closed()
+
+
+def test_no_bridge_code_hands_open_files_to_a_child_process():
+    """Python closes every inherited file in a child unless told otherwise; nothing here says so."""
+    src = Path(phone_hook.__file__).parent
+    handed = [p.name for p in src.rglob("*.py") if re.search(r"close_fds\s*=\s*False|pass_fds", p.read_text("utf-8"))]
+    assert handed == []
 
 
 async def test_without_peer_credentials_nothing_listens(monkeypatch, tmp_path):
