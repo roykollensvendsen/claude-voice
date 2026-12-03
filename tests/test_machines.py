@@ -5,6 +5,7 @@ stand-in for what Tailscale says about the other.
 """
 
 import asyncio
+import subprocess
 import time
 
 import httpx
@@ -13,7 +14,7 @@ from mcp.client import Client
 from mcp.server import MCPServer
 from test_agent import private
 
-from claude_voice import agent, machines
+from claude_voice import agent, machines, tailnet
 from claude_voice.config import ConfigError, MachineSpec, PluginSpec, load
 
 HUB = "100.64.0.1"
@@ -196,11 +197,58 @@ async def test_a_machine_that_does_not_answer_in_two_seconds_is_reported_not_wai
             )
 
         server = MCPServer("hub")
-        machines.start_approved(server, [SPEC], folder, http=asleep, whois=laptop.whois)
+        machines.start_approved(server, [SPEC], folder, http=asleep, whois=laptop.whois, ping=lambda address: True)
         started = time.monotonic()
         res = await call(server, "laptop-a_agent_info")
         assert time.monotonic() - started < 4
-        assert res.is_error and "laptop-a did not answer" in res.content[0].text
+        assert res.is_error and "laptop-a did not answer" in res.content[0].text  # any other failure: as before
+
+
+def refusing(spec, headers):
+    """The device is there, but nothing listens on the agent's port."""
+
+    def refuse(request):
+        raise httpx.ConnectError("[Errno 111] Connection refused") from ConnectionRefusedError(111, "refused")
+
+    return httpx.AsyncClient(transport=httpx.MockTransport(refuse), base_url=machines.url(spec), headers=headers)
+
+
+async def said_on_failure(laptop, folder, answers_ping):
+    pinged = []
+
+    def ping(address):
+        pinged.append(address)
+        return answers_ping
+
+    server = MCPServer("hub")
+    machines.start_approved(server, [SPEC], folder, http=refusing, whois=laptop.whois, ping=ping)
+    res = await call(server, "laptop-a_agent_info")
+    assert res.is_error and pinged == [LAPTOP]
+    return res.content[0].text
+
+
+async def test_a_device_whose_app_is_closed_is_told_apart_from_one_that_is_offline(laptop, tmp_path):
+    async with laptop:
+        folder = tmp_path / "hub"
+        await approve(laptop, folder)
+        closed = await said_on_failure(laptop, folder, answers_ping=True)
+        offline = await said_on_failure(laptop, folder, answers_ping=False)
+    assert "laptop-a is on the network, but the claude-voice app is not running" in closed
+    assert "open the claude-voice app on laptop-a" in closed
+    assert "laptop-a is offline" in offline and "app" not in offline
+
+
+def test_the_ping_of_a_device_has_a_short_time_limit(monkeypatch):
+    seen = {}
+
+    def run(command, **kw):
+        seen.update(command=command, **kw)
+        raise subprocess.TimeoutExpired(command, kw["timeout"])
+
+    monkeypatch.setattr(tailnet.subprocess, "run", run)
+    assert tailnet.ping("100.64.0.2") is False
+    assert seen["timeout"] <= 5 and "--timeout" in seen["command"]
+    assert tailnet.ping("192.168.1.2") is False  # off the tailnet: never asked
 
 
 # -- settings -------------------------------------------------------------------

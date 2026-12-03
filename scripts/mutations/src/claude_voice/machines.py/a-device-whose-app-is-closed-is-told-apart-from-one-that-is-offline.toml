@@ -1,0 +1,5 @@
+[[rule]]
+name = "a device whose app is closed is told apart from one that is offline"
+file = "src/claude_voice/machines.py"
+find = '^\s*if answers and _port_refused\(failure\):$'
+replace = '        if False:'
