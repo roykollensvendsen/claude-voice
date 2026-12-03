@@ -277,6 +277,38 @@ def imported_files(test_file: pathlib.Path, root: pathlib.Path = ROOT) -> set[st
     return found
 
 
+def source_imports(source: pathlib.Path, root: pathlib.Path = ROOT) -> set[str]:
+    """The files under src/ that a source file imports, read from its text without running it.
+
+    Used only with --follow-source-imports (batch-only-checks v1.2 f3), off until measured.
+    """
+    if not source.is_file():
+        return set()
+    dotted: set[str] = set()
+    for node in ast.walk(ast.parse(source.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import):
+            dotted |= {alias.name for alias in node.names}
+        elif isinstance(node, ast.ImportFrom):
+            dotted |= _from_names(node, source, root)
+    places = (f"src/{name.replace('.', '/')}{end}" for name in dotted for end in (".py", "/__init__.py"))
+    return {place for place in places if (root / place).is_file()}
+
+
+def _from_names(node: ast.ImportFrom, source: pathlib.Path, root: pathlib.Path) -> set[str]:
+    """The dotted names a `from` import may mean: its module, and each name as a module in it."""
+    module = node.module or ""
+    if node.level:
+        package = ".".join(source.relative_to(root / "src").parent.parts[: -(node.level - 1) or None])
+        module = f"{package}.{module}".strip(".")
+    return {module, *(f"{module}.{alias.name}" for alias in node.names)}
+
+
+def _source_reached(rule: dict, changed: set[str], sources_of: Callable[[str], set[str]] | None) -> bool:
+    """With the option on, whether the rule's source imports a changed module."""
+    # RULE: with the option a rule whose source imports a changed module is selected
+    return sources_of is not None and bool(changed.intersection(sources_of(rule["file"])))
+
+
 def _touches(rule: dict, changed: set[str], files_of: Callable[[str], list[str]], imports_of: Callable) -> bool:
     """Whether a change reaches what a rule's verdict rests on: its source, its tests, their helpers."""
     # RULE: a rule whose source changed is selected
@@ -304,17 +336,19 @@ def selected(
     whole: Iterable[str],
     files_of: Callable[[str], list[str]],
     imports_of: Callable[[str], set[str]],
+    sources_of: Callable[[str], set[str]] | None = None,
 ) -> list[dict]:
     """The rows a change reaches, in their order; every row when it reaches what judges them all.
 
     `fresh` holds the rows added or changed; `files_of` gives a test's files, `imports_of` a
-    test file's helpers under tests/.
+    test file's helpers under tests/, and `sources_of`, when given, a source file's imports.
     """
     # RULE: a change to a whole table path selects every rule
     if any(matches(path, whole) for path in changed):
         return list(rows)
     touched = set(changed)
     picked = _rows_changed(rows, touched, fresh)
+    picked += [rule for rule in rows if _source_reached(rule, touched, sources_of)]
     # RULE: a rule whose row changed is selected
     return [rule for rule in rows if rule in picked or _touches(rule, touched, files_of, imports_of)]
 
@@ -345,7 +379,7 @@ def files_changed(base: str, root: pathlib.Path = ROOT) -> list[str]:
     return sorted(set(listed.stdout.splitlines()) | set(named.stdout.splitlines()))
 
 
-def select_since(ref: str, root: pathlib.Path = ROOT) -> list[dict]:
+def select_since(ref: str, root: pathlib.Path = ROOT, follow_sources: bool = False) -> list[dict]:
     """The rows whose rule a change since `ref` reaches; every row when it cannot be traced."""
     rows = all_rows(root / TABLE.relative_to(ROOT), root / ROWS.relative_to(ROOT))
     base = selection_base(ref, root)
@@ -359,6 +393,7 @@ def select_since(ref: str, root: pathlib.Path = ROOT) -> list[dict]:
         whole_table_paths(root),
         files_naming,
         lambda path: imported_files(root / path, root),
+        (lambda path: source_imports(root / path, root)) if follow_sources else None,
     )
 
 
@@ -629,10 +664,10 @@ def _nothing_selected(since: str, to: pathlib.Path | None) -> int:
     return 0
 
 
-def _chosen(changed_since_ref: str | None, files_since: str | None) -> list[dict]:
+def _chosen(changed_since_ref: str | None, files_since: str | None, follow_sources: bool = False) -> list[dict]:
     """The rows this run takes: a selection, the rows changed, or every row."""
     if files_since is not None:
-        return select_since(files_since)
+        return select_since(files_since, follow_sources=follow_sources)
     return changed_since(changed_since_ref) if changed_since_ref else all_rows()
 
 
@@ -652,6 +687,12 @@ def main() -> int:
         help="run only the rules whose row, source or tests changed since this commit; every rule"
         " when it is not an ancestor here. ROWS_REMOVED holds the body that names removed rows",
     )
+    parser.add_argument(
+        "--follow-source-imports",
+        action="store_true",
+        help="with --files-changed-since, also the rules whose source imports a changed src/ module;"
+        " off until two batches have measured it",
+    )
     args = _checked(parser)
 
     check_self()
@@ -662,7 +703,7 @@ def main() -> int:
         return 1
     # RULE: an empty rule table is not a crash
     # A scaffolded repository starts with a table of comments and no rows.
-    rules = in_order(_chosen(args.changed_since, args.files_changed_since))
+    rules = in_order(_chosen(args.changed_since, args.files_changed_since, args.follow_source_imports))
     if not rules and args.files_changed_since is not None:
         return _nothing_selected(args.files_changed_since, args.json)
     if not rules and args.changed_since:

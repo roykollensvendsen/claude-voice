@@ -1,0 +1,5 @@
+[[rule]]
+name = "with the option a rule whose source imports a changed module is selected"
+file = "scripts/mutate.py"
+find = '^\s*return sources_of is not None and bool\(changed\.intersection\(sources_of\(rule\["file"\]\)\)\)$'
+replace = 'return False'
