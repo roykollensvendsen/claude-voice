@@ -489,14 +489,39 @@ def _deletes(part: list[str]) -> bool:
     return False
 
 
+#: A pull request's merge in GitHub's REST API: PUT repos/<owner>/<repo>/pulls/<n>/merge (#587).
+API_MERGE = re.compile(r"(^|/)repos/[^/]+/[^/]+/pulls/\d+/merge/?$")
+#: The gh api options that send fields, which make the default method POST, not GET; a short
+#: one may have its value joined (-fkey=value).
+API_FIELDS = ("-f", "-F", "--field", "--raw-field", "--input")
+
+
+def _api_method(part: list[str]) -> str:
+    """The method one gh api call uses: as given by -X or --method (-XPUT too), else POST when
+    it sends fields, else GET."""
+    given = _values(part, "-X", "--method") + [w[2:] for w in part if w.startswith("-X") and len(w) > 2]
+    if given:
+        return given[-1].upper()
+    sends = any(w[:2] in API_FIELDS or w.split("=", 1)[0] in API_FIELDS for w in part)
+    return "POST" if sends else "GET"
+
+
+def _api_standing(part: list[str]) -> bool:
+    """Whether one gh api call merges a pull request or deletes a branch."""
+    method = _api_method(part)
+    # RULE: a merge through the api goes to the owner
+    if method != "GET" and any(API_MERGE.search(w) for w in part):
+        return True
+    return method == "DELETE" and any("/git/refs" in w for w in part)
+
+
 def _standing(part: list[str]) -> bool:
     if _deletes(part):
         return True
     if part[:3] == ["gh", "pr", "merge"]:  # step 2 lets a manager merge the session's own pull request
         return True
     if part[:2] == ["gh", "api"]:
-        method = (_values(part, "-X", "--method") or ["GET"])[-1].upper()
-        return method == "DELETE" and any("/git/refs" in w for w in part)
+        return _api_standing(part)
     return (
         part[0] in ("claude-voice", "cv")
         and len(part) > 1

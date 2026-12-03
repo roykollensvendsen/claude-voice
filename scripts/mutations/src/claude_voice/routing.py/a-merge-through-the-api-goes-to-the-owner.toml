@@ -1,0 +1,5 @@
+[[rule]]
+name = "a merge through the api goes to the owner"
+file = "src/claude_voice/routing.py"
+find = '^\s*if method != "GET" and any\(API_MERGE\.search\(w\) for w in part\):$'
+replace = '        if False:'
