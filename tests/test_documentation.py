@@ -68,6 +68,16 @@ def test_the_contributing_guide_gives_the_first_line_limit_the_suite_checks():
     assert f"{rule} of at most {FIRST_LINE_CHARS} characters" in guide
 
 
+def test_the_plugin_standard_asks_a_request_to_end_the_turn_as_the_bridge_does():
+    """A plugin's question ends with the same stop the bridge gives the voice (#423)."""
+    from claude_voice.server import DEFAULT_RULES
+
+    stop = "end your turn at once. Say nothing else until the owner answers."
+    assert DEFAULT_RULES["wait_for_yes"].endswith(stop)
+    standard = " ".join(read("docs/plugin-standard.md").split())
+    assert f'"After reading the question aloud, {stop}"' in standard
+
+
 def test_checking_plugin_tools_first_lines_is_on_the_deferred_list():
     """The bridge checks only its own tools' first lines; the plugins' wait for a trigger."""
     assert "Checking the first line of each plugin tool" in read("decisions/deferred.md")
