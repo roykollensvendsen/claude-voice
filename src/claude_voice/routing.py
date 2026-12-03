@@ -404,12 +404,12 @@ def money(ask: Ask) -> bool:
 
 
 def _gh_api_writes(part: list[str]) -> tuple[bool, str]:
-    """Whether a `gh api` call writes, and the path it names."""
-    method = (_values(part, "-X", "--method") or ["GET"])[-1].upper()
-    fields = any(w in ("-f", "-F", "--field", "--raw-field", "--input") or w.startswith("--field=") for w in part)
+    """Whether a `gh api` call writes, and the path it names, without a leading slash."""
     takes_value = {"-X", "--method", "-f", "-F", "--field", "--raw-field", "--input", "-H", "--header", "-q", "--jq"}
     path = next((w for i, w in enumerate(part[2:], 2) if not w.startswith("-") and part[i - 1] not in takes_value), "")
-    return method != "GET" or fields, path
+    # RULE: a write through the api in another account is seen with a joined method
+    # RULE: a leading slash in an api path names the same repository
+    return _api_method(part) != "GET", path.lstrip("/")
 
 
 def _elsewhere(part: list[str], own: str) -> bool:

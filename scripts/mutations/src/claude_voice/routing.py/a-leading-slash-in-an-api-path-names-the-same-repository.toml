@@ -1,0 +1,5 @@
+[[rule]]
+name = "a leading slash in an api path names the same repository"
+file = "src/claude_voice/routing.py"
+find = '^\s*return _api_method\(part\) != "GET", path\.lstrip\("/"\)$'
+replace = '    return _api_method(part) != "GET", path'

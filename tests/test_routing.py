@@ -177,6 +177,16 @@ def test_a_merge_through_the_api_goes_to_the_owner(place, command):
     assert line_of(command, place) == 8
 
 
+def test_a_leading_slash_in_an_api_path_names_the_same_repository(place):
+    """gh api takes /repos/... as well as repos/...; both name the owner's own repository."""
+    assert line_of("gh api -X PUT /repos/owner-user/r/pulls/12/merge", place) == 8
+    assert line_of("gh api -X POST /repos/someone-else/r/issues -f title=x", place) == 4
+
+
+def test_a_write_through_the_api_in_another_account_is_seen_with_a_joined_method(place):
+    assert line_of("gh api -XPOST repos/someone-else/r/issues", place) == 4
+
+
 def test_asking_the_api_whether_a_pull_request_was_merged_is_not_a_merge(place):
     assert line_of("gh api repos/owner-user/r/pulls/12/merge", place) != 8
     assert line_of("gh api -X PUT repos/owner-user/r/pulls/12/reviews", place) != 8
