@@ -573,6 +573,11 @@ refused. Two gaps are not caught here, and the command gate will close both:
 - a copy into such a folder that names only the folder, such as `cp x/.bashrc ~/`,
   `rsync -a d/ ~/` or `cp -t ~ .profile`.
 
+The bridge's own records of the roles it started are in the list too: its store,
+`bridge.db` with its journal files, and the sessions file `sessions.toml`, both
+in `~/.local/state/claude-voice`. A command that brings a role back trusts
+them, so a session can read them but not write them.
+
 A repository's own `.claude/settings.json` and `.claude/settings.local.json` are
 refused too, in every clone. The owner changes them by hand, or through
 `claude-voice permissions`.
