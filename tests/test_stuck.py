@@ -252,3 +252,19 @@ def test_a_session_that_stops_is_forgotten(world):
     later(clock, watch, 0, seen("waiting"))
     later(clock, watch, 60)  # gone
     assert later(clock, watch, 60, seen("waiting")) == []
+
+
+def test_refusals_of_a_session_the_watch_does_not_see_are_forgotten(world):
+    clock, watch = world
+    watch.refused("other", "h1")  # a session the bridge did not launch from a role that never asks
+    watch.refused("s1", "h1")
+    later(clock, watch, 0, seen())
+    assert set(watch.refusals) == {("s1", "h1")}
+
+
+def test_a_refused_call_with_no_refusal_left_in_the_window_is_dropped(world):
+    clock, watch = world
+    later(clock, watch, 0, seen(size=1))
+    watch.refused("s1", "h1")
+    later(clock, watch, 11 * 60, seen(size=2))
+    assert watch.refusals == {}

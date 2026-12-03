@@ -1,0 +1,5 @@
+[[rule]]
+name = "a refused call with no refusal left in the window is dropped"
+file = "src/claude_voice/stuck.py"
+find = '^            if not times:$'
+replace = "            if False:"
