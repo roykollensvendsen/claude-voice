@@ -1,0 +1,5 @@
+[[rule]]
+name = "a restart of the bridge ends every grant"
+file = "src/claude_voice/grants.py"
+find = '^\s*for row in self\.db\.execute\("DELETE FROM refused_grants RETURNING row, session, tool, hash"\)\.fetchall\(\):$'
+replace = '            for row in []:'

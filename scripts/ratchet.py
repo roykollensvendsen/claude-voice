@@ -143,6 +143,7 @@ LAYERS = {
             "plugin_tip",
             "stuck",
             "role_stall",
+            "grants",
         ),
         1,
     ),  # parts, each about one thing
