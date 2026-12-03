@@ -323,7 +323,7 @@ def test_a_row_too_masked_to_read_is_not_read_out():
     assert "[hidden]" not in said and hook_records.TOO_HIDDEN in said and "session 11111111" in said
 
 
-def bridge(tmp_path):
+def bridge(tmp_path, **more):
     (tmp_path / "live").mkdir()
     (tmp_path / "projects" / "-home-x").mkdir(parents=True)
     m = SessionManager(Store(tmp_path / "b.db"), project_root=tmp_path, client_factory=FakeClaude())
@@ -336,7 +336,23 @@ def bridge(tmp_path):
         projects_dir=tmp_path / "projects",
         refusals_state=tmp_path / "state.json",
         proof=True,  # starts no plugins, whatever settings it finds
+        **more,
     )
+
+
+async def test_the_bridge_tells_a_running_session_of_the_owner_s_yes(tmp_path):
+    sent = []
+
+    async def deliver(name, said):
+        sent.append((name, said))
+        return {"delivered": True}
+
+    server = bridge(tmp_path, deliver=deliver)
+    record = {"pid": os.getpid(), "sessionId": SESSION, "cwd": str(tmp_path), "name": "builder", "status": "idle"}
+    (tmp_path / "live" / f"{os.getpid()}.json").write_text(json.dumps(record))
+    server.refusals.tell(SESSION, hook_records.told("Q1"))
+    await asyncio.gather(*server.deliveries_in_flight)
+    assert sent == [("builder", hook_records.told("Q1"))]
 
 
 async def call_tool(server, name, **args):

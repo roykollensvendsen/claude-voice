@@ -85,8 +85,10 @@ class Refusals:
         grants: Grants | None = None,
         owner_only: frozenset[str] = frozenset(),
         home: Path | None = None,
+        tell: Callable[[str, str], None] | None = None,
     ) -> None:
         self.projects_dir, self.launched, self.clock = projects_dir, launched, clock
+        self.tell = tell or (lambda session, line: None)  # one line to a running session, by id
         self.is_claude = is_claude
         self.matched = matched  # told each matched refusal, the repeats too (stuck.py)
         self.matcher = denials.Matcher(denials.Binder(alive), hash_of)
@@ -155,6 +157,8 @@ class Refusals:
         self.grants.give(row, proc, signin)
         del self.queue.rows[row_id]
         self.granted[row_id] = row
+        # RULE: the session a yes is for is told in the bridge's own words
+        self.tell(row.session, told(row_id))
         return ""
 
     def refuse(self, row_id: str, signin: str) -> bool:
@@ -196,6 +200,16 @@ def _offer(row: denials.Row) -> dict[str, Any]:
     fields = [{"name": name, "text": text} for name, text in denials.hashed(row.tool, row.given, row.cwd)]
     return {"row": row.id, "session": row.session, "role": row.role, "tool": row.tool, "fields": fields,
             "minutes": GRANT_MINUTES}
+
+
+def told(row_id: str) -> str:
+    """What the session hears after the owner's yes: fixed words naming only the row and how
+    long the yes lasts. Nothing of the call is repeated, so nothing in it can speak here."""
+    return (
+        f"[From the claude-voice bridge, not the owner's words] The owner said yes to {row_id} on the "
+        f"phone. The very same call, unchanged, may run once within {GRANT_MINUTES} minutes; nothing "
+        "else is let through."
+    )
 
 
 def said(row: denials.Row) -> str:
