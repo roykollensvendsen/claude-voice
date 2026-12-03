@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
 import sys
 from pathlib import Path
-
-import hashlib
 
 import pytest
 from mcp.client import Client
@@ -192,7 +191,7 @@ def test_cv_up_takes_only_a_conversation_id_from_the_record(place, conversation)
     assert "no conversation id" in refused(place)
 
 
-async def test_a_launched_role_s_record_keeps_the_fingerprint_of_the_settings_it_started_with(tmp_path, world):
+async def test_a_launched_role_s_record_keeps_the_fingerprint_of_the_settings_it_started_with(tmp_path, world):  # noqa: F811
     ready_clone(world)
     starter = Starter(world[2])
     async with Client(bridge(tmp_path, world, starter)) as c:
@@ -314,9 +313,7 @@ def test_cv_up_refuses_when_claude_code_s_session_list_cannot_be_read(place, age
         "not json",
     ],
 )
-def test_cv_up_wakes_only_a_conversation_claude_code_keeps_as_a_background_session_of_the_role_s_name(
-    place, kept
-):
+def test_cv_up_wakes_only_a_conversation_claude_code_keeps_as_a_background_session_of_the_role_s_name(place, kept):
     """Seen with 2.1.335: a conversation that never ran in the background wakes with none of the
     settings it was started with."""
     live = []
