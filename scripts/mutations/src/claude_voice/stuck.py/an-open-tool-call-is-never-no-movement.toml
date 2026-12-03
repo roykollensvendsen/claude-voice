@@ -1,0 +1,5 @@
+[[rule]]
+name = "an open tool call is never no movement"
+file = "src/claude_voice/stuck.py"
+find = '^\s*if s\.status == "busy" and not s\.open_tool and now - self\.size\[s\.session\]\[1\] >= self\.limits\.quiet_min \* 60:$'
+replace = '        if s.status == "busy" and now - self.size[s.session][1] >= self.limits.quiet_min * 60:'
