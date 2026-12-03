@@ -170,6 +170,7 @@ LAYERS = {
         2,
     ),
     **dict.fromkeys(("api", "phone_hook", "agent", "fleet", "hook_records"), 3),  # the doors in from outside
+    "claims_door": 3,  # the door a role claims an issue through
     "plugin_tools": 3,  # writes the settings file through settings_edit, for the command line
     "role_up": 3,  # brings an ended role back through role_start's checks, for the command line
     "quiet": 3,  # the silent-manager look, built on idle's episode memory
