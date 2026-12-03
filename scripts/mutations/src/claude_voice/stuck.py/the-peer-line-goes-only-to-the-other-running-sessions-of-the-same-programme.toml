@@ -1,0 +1,5 @@
+[[rule]]
+name = "the peer line goes only to the other running sessions of the same programme"
+file = "src/claude_voice/stuck.py"
+find = '^\s*if p\.programme != programme or p\.session == stuck_one or p\.session in told:$'
+replace = '        if False:'

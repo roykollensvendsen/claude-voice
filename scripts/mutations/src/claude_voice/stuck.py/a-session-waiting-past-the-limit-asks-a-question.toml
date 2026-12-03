@@ -1,0 +1,5 @@
+[[rule]]
+name = "a session waiting past the limit asks a question"
+file = "src/claude_voice/stuck.py"
+find = '^\s*if s\.status == "waiting" and now - self\.status\[s\.session\]\[1\] > self\.limits\.wait_s:$'
+replace = '        if False:'

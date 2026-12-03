@@ -1,0 +1,5 @@
+[[rule]]
+name = "a spell is said once until the session moves"
+file = "src/claude_voice/stuck.py"
+find = '^\s*if self\._moved\(s, now\):$'
+replace = '            if self._moved(s, now) or True:'

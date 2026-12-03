@@ -1,0 +1,5 @@
+[[rule]]
+name = "the same call refused three times in ten minutes is stuck"
+file = "src/claude_voice/stuck.py"
+find = '^\s*if key\[0\] == session and len\(times\) >= self\.limits\.refusals:$'
+replace = '            if False:'

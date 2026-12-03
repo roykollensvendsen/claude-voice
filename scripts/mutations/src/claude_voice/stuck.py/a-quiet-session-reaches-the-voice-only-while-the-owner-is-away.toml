@@ -1,0 +1,5 @@
+[[rule]]
+name = "a quiet session reaches the voice only while the owner is away"
+file = "src/claude_voice/stuck.py"
+find = '^\s*return self\.condition == QUIET$'
+replace = '        return False'
