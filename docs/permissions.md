@@ -469,8 +469,12 @@ session says about it.
   money, writes in another account, the rules and configuration, plugin
   approval, the owner's own list, the standing rules, anything that can't be
   read safely, main and admin, typing into another terminal, device tools, the
-  bridge's state, start-up and identity files, merges at night, the sandbox,
-  making something public, installs, and stopping processes.
+  bridge's state, start-up and identity files, the sandbox, making something
+  public, installs, and stopping processes.
+- **Line 15 is retired.** It sent a merge at night to the owner. Night work
+  became a standing rule on 02.12, so the hour no longer matters. A merge still
+  goes to the owner under lines 8 and 10. The number stays, so counts by line
+  keep their meaning.
 - **The shapes** say what a manager may answer at all: reading and editing
   inside the session's own repo, everyday git and test commands, the read
   tools with only the options on their list, and three bridge tools by name.

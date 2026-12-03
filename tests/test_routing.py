@@ -247,9 +247,12 @@ def test_line_14_a_git_hook_goes_to_the_owner(place):
     )
 
 
-def test_line_15_a_merge_at_night_goes_to_the_owner(place):
-    assert 15 in bash("gh pr merge 12 --rebase", place, now=NIGHT).lines
-    assert 15 not in bash("gh pr merge 12 --rebase", place, now=DAY).lines
+def test_line_15_is_retired_so_a_merge_at_night_is_judged_as_in_the_day(place):
+    """The owner made night work a standing rule on 02.12, so the hour no longer sends a merge to the owner."""
+    for command in ("gh pr merge 12 --rebase", "gh pr merge 12 --admin --rebase"):
+        at_night, in_the_day = bash(command, place, now=NIGHT), bash(command, place, now=DAY)
+        assert 15 not in at_night.lines, command
+        assert at_night.lines == in_the_day.lines, command
 
 
 def test_line_16_a_command_outside_the_sandbox_goes_to_the_owner(place):
