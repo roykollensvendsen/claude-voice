@@ -95,6 +95,14 @@ def test_no_role_may_write_the_packs_or_their_records(tmp_path, manager, path):
     assert decision(denied(found), f"cat {full}") != "refused"
 
 
+def test_the_pack_denies_are_added_beside_the_guards_other_permissions(pins, monkeypatch):
+    guard = {"permissions": {"allow": ["Bash(git status)"], "deny": ["Bash(git push --force)"], "ask": ["WebFetch"]}}
+    monkeypatch.setattr(roles, "guard_settings", lambda role: json.dumps(guard))
+    found = roles.bridge_settings({"name": "builder"}, pins, HOME)["permissions"]
+    assert found["allow"] == ["Bash(git status)"] and found["ask"] == ["WebFetch"]
+    assert found["deny"][0] == "Bash(git push --force)" and len(found["deny"]) > 1
+
+
 def test_the_push_guard_stays_for_a_role_that_asks_for_it(pins):
     found = settings({"name": "contribute", "guard": True, "upstream": "owner/repo"}, pins)
     (guard,) = [h["command"] for m in found["hooks"]["PreToolUse"] for h in m["hooks"]]
