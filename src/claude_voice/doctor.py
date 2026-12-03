@@ -23,6 +23,31 @@ from .config import STATE_DIR
 
 STATUSLINE_FILE = "statusline"  # a folder of one file per session
 STATUSLINE_FRESH = 6 * 3600
+#: The owner's own Claude Code settings, whose `model` governs terminal sessions.
+CLAUDE_SETTINGS = Path("~/.claude/settings.json")
+
+
+def _own_model(settings: Path) -> str | None:
+    try:
+        model = json.loads(settings.expanduser().read_text(encoding="utf-8")).get("model")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return model if isinstance(model, str) and model else None
+
+
+def model_drift(bridge_model: str | None, settings: Path = CLAUDE_SETTINGS) -> dict[str, Any]:
+    """Whether the bridge's model for roles and Claude Code's own model differ. Only read."""
+    own = _own_model(settings)
+    # RULE: a bridge model that differs from the claude code model is named
+    drift = bridge_model is not None and own is not None and own != bridge_model
+    return check(
+        "model_drift",
+        "One model for roles and terminal sessions",
+        not drift,
+        f"roles start on {bridge_model}, terminal sessions on {own}" if drift else "no two models disagree",
+        affects="which model a role runs on compared with your own sessions",
+        fix="Set [sessions] model or your Claude Code model so they match; nothing is changed for you",
+    )
 
 
 class Host(Protocol):
@@ -365,8 +390,9 @@ def examine(
     state_dir: Path = STATE_DIR,
     port: int = 8811,
     roles: Iterable[str] = (),
+    model: str | None = None,
 ) -> dict[str, Any]:
-    """Every check, the required ones first."""
+    """Every check, the required ones first. `model` is the bridge's [sessions] model."""
     signed_in, detail = host.login()
     checks = [
         check(
@@ -401,6 +427,7 @@ def examine(
         _statusline(state_dir),
         _session_hook(host),
         _approver_left(state_dir, roles),
+        model_drift(model),
     ]
     if role is not None:
         folder, clone = _role_clone(role)

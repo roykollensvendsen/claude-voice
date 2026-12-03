@@ -66,7 +66,7 @@ def keep(folder, name="builder", conversation=ID, spec=None, **more):
     """The record start_role writes, with the fingerprint of the settings the role started with."""
     start = role_start.checked("builder", {"builder": spec or {"folder": folder}}, ReadyHost())
     held = {"name": name, "id": conversation, "pid": 1, "started": 0, "folder": folder}
-    held = {**held, "settings_sha256": start.fingerprint, **more}
+    held = {**held, "settings_sha256": start.fingerprint, "model": None, **more}
     Store(_state() / "bridge.db").set_setting("role:builder", held)
 
 

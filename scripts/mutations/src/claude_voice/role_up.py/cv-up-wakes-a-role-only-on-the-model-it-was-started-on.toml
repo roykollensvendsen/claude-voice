@@ -1,0 +1,5 @@
+[[rule]]
+name = "cv up wakes a role only on the model it was started on"
+file = "src/claude_voice/role_up.py"
+find = '^    if held\["model"\] != start\.model:$'
+replace = '    if False:'

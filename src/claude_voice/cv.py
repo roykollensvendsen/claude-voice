@@ -113,6 +113,7 @@ def machine(home: Path) -> role_up.Machine:
         host=doctor.RealHost(),
         cli=procs.claude_or_fail(),
         live=lambda: events.read_live(home / ".claude" / "sessions"),
+        model=repos.sessions.model,
     )
 
 

@@ -1,0 +1,5 @@
+[[rule]]
+name = "a model setting that is not a full model id is refused"
+file = "src/claude_voice/config.py"
+find = '^    if not isinstance\(value, str\) or not MODEL_ID\.fullmatch\(value\):$'
+replace = '    if not isinstance(value, str):'

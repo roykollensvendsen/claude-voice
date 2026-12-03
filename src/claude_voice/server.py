@@ -1896,7 +1896,7 @@ def build_server(
 
     async def launch_role(role: str, task: str | None) -> dict[str, Any]:
         try:
-            start = role_start.checked(role, role_table(), host)
+            start = role_start.checked(role, role_table(), host, model=repos.sessions.model)
         except role_start.Refused as exc:
             raise ToolError(str(exc)) from None
         folder = start.folder
@@ -1907,6 +1907,8 @@ def build_server(
             await start_background(
                 str(folder),
                 name,
+                # RULE: a launched role starts on the bridge model
+                model=start.model,
                 prompt=roles.first_message(start.spec, folder, task),
                 settings=start.settings,
                 **({"permission_mode": mode} if mode else {}),
@@ -1920,8 +1922,12 @@ def build_server(
         held = {"name": name, "id": str(found.get("sessionId")), "pid": pid, "started": lineage.start_ticks(pid)}
         # RULE: a role folder behind a link is recorded as the real folder
         real = await asyncio.to_thread(os.path.realpath, folder)  # Claude Code keys the transcript by it
+        pinned: dict[str, Any] = {"folder": real}
         # RULE: a launched role's record keeps the fingerprint of the settings it started with
-        store.set_setting(f"role:{role}", {**held, "folder": real, "settings_sha256": start.fingerprint})
+        pinned["settings_sha256"] = start.fingerprint
+        # RULE: a launched role record keeps the model it started on
+        pinned["model"] = start.model
+        store.set_setting(f"role:{role}", {**held, **pinned})
         return {"role": role, "name": name, "claude_session_id": found.get("sessionId"), "status": found.get("status")}
 
     @tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False))
@@ -2122,7 +2128,9 @@ def build_server(
 
     def doctor_report() -> dict[str, Any]:
         table = role_table()
-        report = doctor.examine(host, table.get("contribute"), port=bridge_port, roles=table)
+        report = doctor.examine(
+            host, table.get("contribute"), port=bridge_port, roles=table, model=repos.sessions.model
+        )
         report["checks"] += [*config.check_paths(repos), launch.check(repos.sessions, find_program, desktop)]
         return report
 

@@ -29,6 +29,7 @@ runs from, so the file is only needed to change something:
     remote_control = true                       # a session the bridge starts is reachable from the Claude app
     launch = "terminal"                         # or "background": where a started session runs
     terminal_command = "kitty --directory {cwd}"  # default: the first of gnome-terminal, kgx, konsole, xterm
+    model = "claude-opus-5-5"                   # the full model id start_role starts roles on; default: none passed
 
     [work]
     board_url = "https://github.com/users/you/projects/1"  # the board the work page links to;
@@ -107,6 +108,12 @@ class Sessions:
     remote_control: bool = True
     launch: str = "terminal"
     terminal_command: str | None = None
+    model: str | None = None  # the full model id the bridge starts roles on; None passes none (#609)
+
+
+#: A full model id, such as claude-opus-5-5. An alias ("opus") names other models over time.
+#: The one suffix allowed, [1m], picks the context size of that same model, so it is kept on purpose.
+MODEL_ID = re.compile(r"claude(?:-[a-z0-9]+)*-[0-9]+(?:-[a-z0-9]+)*(?:\[1m\])?")
 
 
 PLUGIN_NAME = re.compile(r"[a-z][a-z0-9_]{0,31}")
@@ -392,7 +399,16 @@ def _sessions(raw: dict[str, Any]) -> Sessions:
     if not isinstance(remote, bool):
         raise ConfigError(f"[sessions] remote_control = {remote!r} is not true or false")
     command = raw.get("terminal_command")
-    return Sessions(remote, launch, str(command) if command else None)
+    return Sessions(remote, launch, str(command) if command else None, _model(raw.get("model")))
+
+
+def _model(value: Any) -> str | None:
+    if value is None:
+        return None
+    # RULE: a model setting that is not a full model id is refused
+    if not isinstance(value, str) or not MODEL_ID.fullmatch(value):
+        raise ConfigError(f"[sessions] model = {value!r} is not a full model id, such as claude-opus-5-5")
+    return value
 
 
 def _remotes(folder: Path) -> list[str]:
