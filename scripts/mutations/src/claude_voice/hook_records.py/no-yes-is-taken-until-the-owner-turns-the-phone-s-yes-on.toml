@@ -1,0 +1,5 @@
+[[rule]]
+name = "no yes is taken until the owner turns the phone's yes on"
+file = "src/claude_voice/hook_records.py"
+find = '^\s*if not self\.yes_on:$'
+replace = '        if False:'

@@ -946,7 +946,9 @@ def build_server(
     in_flight: set[asyncio.Future[Any]] = set()  # the bridge's own deliveries still under way
     # the session a yes is for hears it; reachable is defined further down, and read at each yes
     told = _session_teller(lambda: reachable(), deliver, manager_delivery_seconds, in_flight)
-    refusals = _refusals(projects_dir, refusals_state, launched_roles, manager.store, count_refusal, told)
+    refusals = _refusals(
+        projects_dir, refusals_state, launched_roles, manager.store, count_refusal, told, repos.refused_yes
+    )
 
     def queue_refusals() -> None:
         """Read new refusals from the transcripts; each new row is news the voice reads."""
@@ -3397,6 +3399,7 @@ def _refusals(
     store: Store,
     matched: Callable[[denials.Refusal], None],
     tell: Callable[[str, str], None],
+    yes_on: bool,
 ) -> hook_records.Refusals | None:
     """The owner's queue of refused calls, or None where the bridge was given no place for it.
     The copies of Claude Code a session may run are found once, as the bridge starts; the
@@ -3415,6 +3418,7 @@ def _refusals(
         grants=Grants(store.db),
         owner_only=permissions.owner_only_asks(),
         tell=tell,
+        yes_on=yes_on,
     )
 
 

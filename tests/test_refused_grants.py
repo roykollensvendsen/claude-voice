@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from claude_voice import boxes, denials, grants, hook_records, phone_hook, server
+from claude_voice import boxes, config, denials, grants, hook_records, phone_hook, server
 from claude_voice.store import Store
 
 SESSION = "11111111-2222-3333-4444-555555555555"
@@ -37,6 +37,7 @@ def held(monkeypatch):
         lambda pid: True,
         grants=grants.Grants(Store(":memory:").db),
         home=nowhere,
+        yes_on=True,
     )
     found.as_claude = as_claude
     found.matcher.binder.alive = lambda proc: True  # the made-up claude processes count as running
@@ -127,6 +128,25 @@ async def test_a_yes_reaches_a_running_session_without_holding_up_the_page():
     assert sent == [] and len(in_flight) == 1  # the page's answer never waits on the courier
     await asyncio.gather(*in_flight)
     assert sent == [("builder-d7", "line")]
+
+
+def test_no_yes_is_taken_until_the_owner_turns_the_phone_s_yes_on(held):
+    queued(held)
+    held.yes_on = False
+    assert held.decide("Q1", True, "sign-in") == (409, {"error": hook_records.YES_OFF})
+    assert held.grants.log() == [] and "Q1" in held.queue.rows  # nothing kept; the row still waits
+    assert held.decide("Q1", False, "sign-in") == (200, {"row": "Q1", "said": "no"})  # a no still works
+
+
+def test_the_phone_s_yes_is_off_unless_the_settings_turn_it_on(tmp_path):
+    env = {"HOME": str(tmp_path)}
+    assert config.load(tmp_path / "none.toml", env=env).refused_yes is False
+    f = tmp_path / "c.toml"
+    f.write_text("[refused]\nyes_from_phone = true\n")
+    assert config.load(f, env=env).refused_yes is True
+    f.write_text('[refused]\nyes_from_phone = "yes"\n')
+    with pytest.raises(config.ConfigError):
+        config.load(f, env=env)
 
 
 def test_a_no_takes_the_row_out_of_the_queue_and_is_logged(held):

@@ -10,6 +10,7 @@ test_refused_grants.py shows.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 import os
 import socket
@@ -22,7 +23,7 @@ import pytest
 from fakes import FakeClaude
 from mcp.client import Client
 
-from claude_voice import denials, hook_records, phone_hook
+from claude_voice import config, denials, hook_records, phone_hook
 from claude_voice.server import build_server
 from claude_voice.sessions import SessionManager
 from claude_voice.store import Store
@@ -324,7 +325,7 @@ def test_a_row_too_masked_to_read_is_not_read_out():
 
 
 def bridge(tmp_path, **more):
-    (tmp_path / "live").mkdir()
+    (tmp_path / "live").mkdir(parents=True)
     (tmp_path / "projects" / "-home-x").mkdir(parents=True)
     m = SessionManager(Store(tmp_path / "b.db"), project_root=tmp_path, client_factory=FakeClaude())
     return build_server(
@@ -338,6 +339,13 @@ def bridge(tmp_path, **more):
         proof=True,  # starts no plugins, whatever settings it finds
         **more,
     )
+
+
+def test_the_bridge_takes_the_phone_s_yes_only_as_its_settings_say(tmp_path):
+    settings = config.load(tmp_path / "none.toml", env={"HOME": str(tmp_path)})
+    assert bridge(tmp_path / "a", repo_config=settings).refusals.yes_on is False
+    on = dataclasses.replace(settings, refused_yes=True)
+    assert bridge(tmp_path / "b", repo_config=on).refusals.yes_on is True
 
 
 async def test_the_bridge_tells_a_running_session_of_the_owner_s_yes(tmp_path):
