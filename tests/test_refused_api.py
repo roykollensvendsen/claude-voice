@@ -30,6 +30,9 @@ def web(tmp_path):
     asked: list[tuple[str, bool, str]] = []
     answers = {"Q1": (200, {"row": "Q1", "said": "yes"}), "Q2": (409, {"error": "not offered"})}
 
+    def offers() -> list[dict[str, Any]]:
+        return [{"row": "Q1", "tool": "Bash", "fields": [{"name": "command", "text": "ls"}], "minutes": 15}]
+
     def decide(row: str, yes: bool, signin: str) -> tuple[int, dict[str, Any]]:
         asked.append((row, yes, signin))
         return answers.get(row, (404, {"error": "gone"}))
@@ -50,6 +53,7 @@ def web(tmp_path):
         prs=None,  # type: ignore[arg-type]
         news=lambda c: {},
         refused=decide,
+        offers=offers,
     )
     routes = Routes()
     events.routes(routes)
@@ -103,6 +107,20 @@ async def test_the_page_hears_why_a_row_is_not_offered(web):
         said = await client.post("/api/v1/refused/Q2", json={"yes": True}, headers=OWN)
     assert said.status_code == 409
     assert said.json() == {"error": "not offered"}
+
+
+async def test_only_the_signed_in_page_reads_a_refused_call_whole(web):
+    client, _ = web
+    async with client:
+        assert (await client.get("/api/v1/refused")).status_code == 401
+        bearer = {"Authorization": f"Bearer {SECRET}"}
+        assert (await client.get("/api/v1/refused", headers=bearer)).status_code == 401
+        await signed_in(client)
+        assert (await client.get("/api/v1/refused", headers=bearer)).status_code == 401
+        seen = await client.get("/api/v1/refused")
+    assert seen.status_code == 200
+    assert seen.headers["cache-control"] == "no-store"
+    assert seen.json()["rows"][0]["fields"] == [{"name": "command", "text": "ls"}]
 
 
 def test_no_voice_tool_reaches_the_owner_s_yes():

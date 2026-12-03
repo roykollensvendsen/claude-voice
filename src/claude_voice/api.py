@@ -293,6 +293,7 @@ class EventApi:
         offered: Callable[[], list[str]] | None = None,
         local_port: int = LOCAL_PORT,
         refused: Callable[[str, bool, str], tuple[int, dict[str, Any]]] | None = None,
+        offers: Callable[[], list[dict[str, Any]]] | None = None,
     ) -> None:
         self.store = store
         self.local_port = local_port  # the only port a request may count as from here on
@@ -336,6 +337,7 @@ class EventApi:
         self.offered = _or_else(offered, lambda: [])  # the names of the tools this bridge offers now
         # The owner's yes or no for a refused call (hook_records.Refusals.decide); None without a queue.
         self.refused = refused
+        self.offers = _or_else(offers, lambda: [])  # the refused calls offered for a yes, whole
 
     def routes(self, mcp: Any) -> None:
         route = mcp.custom_route
@@ -375,6 +377,7 @@ class EventApi:
         route("/api/v1/calls/totals", methods=["GET"])(self.call_totals)
         route("/api/v1/calls/recent", methods=["GET"])(self.recent_calls)
         route("/api/v1/calls/day/{day}/{tool}", methods=["GET"])(self.day_calls)
+        route("/api/v1/refused", methods=["GET"])(self.refused_list)
         route("/api/v1/refused/{row}", methods=["POST"])(self.refused_answer)
 
     # -- who is asking ---------------------------------------------------------------
@@ -794,6 +797,14 @@ class EventApi:
             return JSONResponse({"error": reason}, 409)
         answers.settle(prompt, body, "page" if self._cookie(request) else "bearer", HUB.publish)
         return JSONResponse({"id": prompt["id"], "answered": True})
+
+    async def refused_list(self, request: Request) -> Response:
+        """The refused calls the owner may say yes to, each shown whole (#413). A call is shown
+        as it would run, unmasked, so only the signed-in page reads it, never the voice."""
+        # RULE: only the signed-in page reads a refused call whole
+        if await self._bearer(request) or not self._cookie(request):
+            return JSONResponse({"error": "sign in on the page"}, 401)
+        return JSONResponse({"rows": self.offers()}, headers={"Cache-Control": "no-store"})
 
     async def refused_answer(self, request: Request) -> Response:
         """The owner's yes or no, from the page, for one refused call in the queue (#413)."""
