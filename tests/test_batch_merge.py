@@ -4,6 +4,7 @@ doctor wants main to require."""
 
 import json
 import pathlib
+import re
 import subprocess
 import sys
 
@@ -58,6 +59,7 @@ class Batch:
         self.state = tmp_path / "state"
         self.gate = "SUCCESS"
         self.quality = "SUCCESS"
+        self.missing: set[str] = set()  # jobs the batch's run does not report at all
         self.batch_head = self.head
         self.main = self.base
 
@@ -97,10 +99,11 @@ class Batch:
         if number == BATCH_PR:
             rollup = [
                 check("quality", self.quality),
-                check("windows"),
+                *(check(name) for name in BATCH_JOBS),
                 check("dependabot-batch", "SKIPPED"),
                 {**check("gate", self.gate), "detailsUrl": GATE_URL},
             ]
+            rollup = [c for c in rollup if c["name"] not in self.missing]
             return json.dumps({"body": self.body, "headRefOid": self.batch_head, "statusCheckRollup": rollup})
         head = {4: HEAD_4, 9: HEAD_9}[number]
         return json.dumps(
@@ -117,6 +120,11 @@ class Batch:
     def merge_list(self):
         where = batch.Where(self.reviews, self.state)
         return batch.merge_commands(self.gh, REPO, BATCH_PR, where, [], self.clone)
+
+
+#: The jobs a real batch run reports besides quality and the gate, as on #615.
+BATCH_JOBS = ("scope", "commits", "windows", "clean-install", "template", "voice-checks")
+BATCH_JOBS += ("checks (3.12)", "checks (3.13)", "red-first")
 
 
 def check(name, conclusion="SUCCESS"):
@@ -214,6 +222,27 @@ def test_a_batch_run_that_skipped_a_job_main_does_not_let_it_skip_is_refused(mad
     built = made()
     built.quality = "SKIPPED"
     assert "skipped quality" in refused(built)
+
+
+@pytest.mark.parametrize("gone", ["quality", "template", "red-first", "checks (3.13)"])
+def test_a_batch_run_without_each_job_main_requires_passed_is_refused(made, gone):
+    """#605: a member could take a job out of the workflow and out of the gate's needs. The run
+    would then be green with nothing skipped, so main's script keeps its own list of jobs."""
+    built = made()
+    built.missing = {gone}
+    assert f"has no passed {gone}, which main requires of a batch" in refused(built)
+
+
+def test_main_requires_of_a_batch_every_job_its_pull_request_checks_run():
+    """The list in main's script follows the workflows: each job a pull request runs, the
+    weekly jobs and dependabot's own job left out, and the Python versions spelled as CI does."""
+    flows = pathlib.Path(__file__).parent.parent / ".github" / "workflows"
+    names = set()
+    for flow in ("checks.yml", "red-first.yml"):
+        body = (flows / flow).read_text(encoding="utf-8").split("\njobs:\n", 1)[1]
+        names |= set(re.findall(r"^  ([\w-]+):$", body, flags=re.MULTILINE))
+    names -= {"dependabot-batch", "mutation-weekly", "mutation-issues", "checks"}
+    assert batch.BATCH_REQUIRED == names | {"checks (3.12)", "checks (3.13)"}
 
 
 def test_the_merge_list_refuses_a_body_whose_copied_lines_the_stamps_did_not_record(made):

@@ -78,6 +78,14 @@ On the owner's yes to batch-only-checks v1, the batch carries more than
 - **The required checks** become `gate` and `batch`, the owner's step after one
   batch has gone green under this.
 
+### Amended: main's own list of a batch's jobs (#605)
+
+The workflow and the gate's needs live in files a member can change. A member
+could take a job out of both, and the batch's run would be green with nothing
+skipped. So the merge list keeps its own list of the jobs every batch must
+report as passed, on main, beside the short list of jobs it may skip. A test
+holds that list to the workflows, so a new job is added to it on purpose.
+
 ## Related
 
 - [ADR-CV-009](ADR-CV-009-main-keeps-the-quality-levels.md)

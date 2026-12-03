@@ -335,8 +335,13 @@ def check_run(name, conclusion="SUCCESS", url="https://run/7", started="2026-11-
     }
 
 
+#: The other jobs a real batch run reports as passed, besides quality and the gate.
+OTHER_JOBS = ("scope", "commits", "checks (3.12)", "checks (3.13)", "windows", "clean-install")
+OTHER_JOBS += ("template", "voice-checks", "red-first")
+
+
 def batch_view(body, head, conclusion="SUCCESS", state="OPEN"):
-    rollup = [check_run("quality", conclusion), check_run("gate")]
+    rollup = [check_run("quality", conclusion), check_run("gate"), *map(check_run, OTHER_JOBS)]
     return {"body": body, "headRefOid": head, "statusCheckRollup": rollup, "state": state}
 
 
@@ -410,15 +415,18 @@ def test_merge_list_reads_the_latest_gate_run_of_the_batch(world):
     gh.answers[f"api repos/{REPO}/commits/main"] = {"sha": record.base}
     old, new = "2026-11-23T20:00:00Z", "2026-11-23T21:00:00Z"
     view = {"body": body, "headRefOid": record.members[-1].tip}
+    others = [check_run(name) for name in ("quality", *OTHER_JOBS)]
     view["statusCheckRollup"] = [
         check_run("gate", "SUCCESS", "https://run/new", new),
         check_run("gate", "FAILURE", "https://run/old", old),
+        *others,
     ]
     gh.answers["pr view 500"] = view
     assert "target_url=https://run/new" in merge_commands(world, gh)[0]
     view["statusCheckRollup"] = [
         check_run("gate", "SUCCESS", "https://run/old", old),
         check_run("gate", "FAILURE", "https://run/new", new),
+        *others,
     ]
     with pytest.raises(batch.Stop, match="the batch's run is not wholly green"):
         merge_commands(world, gh)

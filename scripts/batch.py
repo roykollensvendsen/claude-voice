@@ -601,6 +601,31 @@ def _latest(rollup: Iterable[dict[str, Any]], name: str) -> dict[str, Any]:
 BATCH_MAY_SKIP = frozenset({"dependabot-batch"})
 
 
+#: Every job a batch's run must report as passed. The list is main's own too: the workflow and
+#: the gate's needs live in files a member can change, and a job taken out of both would leave
+#: the run green with nothing skipped (#605). A test holds it to the workflows.
+BATCH_REQUIRED = frozenset(
+    {
+        "scope",
+        "commits",
+        "checks (3.12)",
+        "checks (3.13)",
+        "windows",
+        "clean-install",
+        "quality",
+        "template",
+        "voice-checks",
+        "gate",
+        "red-first",
+    }
+)
+
+
+def _unpassed(rollup: Sequence[dict[str, Any]]) -> list[str]:
+    """The jobs main requires of a batch whose latest run in it is missing or did not pass."""
+    return sorted(n for n in BATCH_REQUIRED if _latest(rollup, n).get("conclusion") != "SUCCESS")
+
+
 def _skipped(rollup: Sequence[dict[str, Any]]) -> list[str]:
     """The checks whose latest run in the batch was skipped, and that main does not let it skip."""
     names = {str(c.get("name")) for c in rollup if c.get("__typename") == "CheckRun"}
@@ -618,6 +643,8 @@ def run_refusals(rollup: Sequence[dict[str, Any]]) -> list[str]:
         out.append("the batch's run is not wholly green at its head, with the gate passed")
     # RULE: a batch run that skipped a job main does not let it skip is refused
     out += [f"the batch's run skipped {name}, which a batch must run" for name in _skipped(rollup)]
+    # RULE: a batch run without each job main requires passed is refused
+    out += [f"the batch's run has no passed {name}, which main requires of a batch" for name in _unpassed(rollup)]
     return out
 
 
