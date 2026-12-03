@@ -58,6 +58,9 @@ the setup check or the packaging.
 
 A change to `templates/plugin/` also runs the template's own gates on a rendered copy, in a
 job of its own: `uv run pytest -m template`. It takes a few minutes and needs no network.
+Prove the template's rules there, on the rendered copy. Run its `scripts/mutate.py` inside
+`templates/plugin/` here and it reads this repository's git tree, so every rule shows as
+survived.
 
 The ratchet takes about ten minutes, because it switches every rule off in
 turn; `--skip-mutation` gives a quick look that keeps main's mutation figures.
