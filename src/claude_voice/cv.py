@@ -2,7 +2,8 @@
 
 `cv ls` lists every role and what it is doing; `cv peek <role>` shows the last lines of its
 tmux pane. Neither changes anything: a pane is only read, never typed into. `cv up <role>`
-brings back a role the bridge started, whose session ended.
+brings back a role the bridge started, whose session ended. `cv claim <repo> <issue>` and
+`cv release <repo> <issue>` hold or let go of an issue for the role this terminal runs in.
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
-from . import config, doctor, events, procs, role_start, role_up, roles, roster
+from . import claims_door, config, doctor, events, phone_hook, procs, role_start, role_up, roles, roster
 
 WIDTH = 39  # a line of `cv ls` stays under 40 characters, to fit a phone
 ORGANISATION_WIDTH = 10
@@ -129,6 +130,19 @@ def up(role: str, home: Path, make: Callable[[Path], role_up.Machine] = machine)
     return 0
 
 
+def claim(do: str, repo: str, issue: int, files: list[str]) -> int:
+    """`cv claim` and `cv release`: ask the bridge's claims door, as the role this terminal runs in."""
+    path = phone_hook.claims_socket()
+    request = {"do": do, "repo": repo, "issue": issue, "files": files}
+    said = claims_door.ask(path, request) if path else {"ok": False, "say": claims_door.NO_BRIDGE}
+    if said["ok"]:
+        sys.stdout.write(f"{said['say']}\n")
+    else:
+        sys.stderr.write(f"cv: {said['say']}\n")
+    # RULE: a refused claim says why and exits with an error
+    return 0 if said["ok"] else 1
+
+
 def main(
     argv: list[str] | None = None,
     env: Mapping[str, str] | None = None,
@@ -144,9 +158,17 @@ def main(
     peek_cmd.add_argument("role", help="a role, or <organisation>/<role>")
     up_cmd = sub.add_parser("up", help="bring back a role the bridge started, whose session ended")
     up_cmd.add_argument("role", help="a role from the roles file, such as builder")
+    for do, said in (("claim", "claim an issue for this role"), ("release", "release this role's claim")):
+        door = sub.add_parser(do, help=said)
+        door.add_argument("repo", help="the repository, as owner/name")
+        door.add_argument("issue", type=int, help="the issue's number")
+        if do == "claim":
+            door.add_argument("--file", action="append", default=[], help="a file the work expects to touch")
     parsed = parser.parse_args(sys.argv[1:] if argv is None else argv)
     if parsed.command == "up":
         return up(parsed.role, home, make)
+    if parsed.command in ("claim", "release"):
+        return claim(parsed.command, parsed.repo, parsed.issue, getattr(parsed, "file", []))
     return read(parsed, home, run)
 
 
