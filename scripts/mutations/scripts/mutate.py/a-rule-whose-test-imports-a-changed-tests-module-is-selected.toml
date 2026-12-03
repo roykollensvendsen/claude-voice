@@ -1,0 +1,5 @@
+[[rule]]
+name = "a rule whose test imports a changed tests module is selected"
+file = "scripts/mutate.py"
+find = '^\s*return any\(changed\.intersection\(imports_of\(test\)\) for test in tests\)$'
+replace = 'return False'

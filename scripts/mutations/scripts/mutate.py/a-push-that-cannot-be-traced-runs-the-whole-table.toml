@@ -1,0 +1,5 @@
+[[rule]]
+name = "a push that cannot be traced runs the whole table"
+file = "scripts/mutate.py"
+find = '^\s*return commit if ancestor\.returncode == 0 else None$'
+replace = 'return commit'
