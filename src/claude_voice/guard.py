@@ -271,6 +271,18 @@ def _gh_write(words: list[str], substitutes: bool = False) -> str | None:
     """What a gh call, given the words after gh, does that only the manager may: None for anything
     else. `substitutes` says the line holds a command substitution, which splitting hides."""
     named = _gh_words(words)
+    found = _gh_command_write(named, words)
+    if found is not None or named[:1] != ["api"] or len(named) < 2:
+        return found
+    # RULE: the path of an api call is read without its host, query or fragment
+    path = re.split(r"[?#]", GH_HOST.sub("", named[1]), maxsplit=1)[0]
+    if path.strip("/").lower() in GH_GRAPHQL:
+        return _graphql_write(words, substitutes)
+    return _api_write(path, words)
+
+
+def _gh_command_write(named: list[str], words: list[str]) -> str | None:
+    """What a gh command other than `gh api` does that only the manager may, or None."""
     # RULE: the flags of gh never hide a merge
     if named[:2] == ["pr", "merge"]:
         return "merges a pull request"
@@ -279,21 +291,25 @@ def _gh_write(words: list[str], substitutes: bool = False) -> str | None:
     # RULE: gh's login is never handed to a role without merges
     if named[:2] == ["auth", "token"] or (named[:2] == ["auth", "status"] and {"-t", "--show-token"} & set(words)):
         return "hands out gh's login, which could make the same calls without gh"
-    if named[:1] != ["api"] or len(named) < 2:
-        return None
-    # RULE: the path of an api call is read without its host, query or fragment
-    path = re.split(r"[?#]", GH_HOST.sub("", named[1]), maxsplit=1)[0]
-    if path.strip("/").lower() in GH_GRAPHQL:
-        # RULE: a graphql query from a file or stdin is refused to a role without merges
-        if any(GH_FROM_FILE.search(w) or w == "--input" or w.startswith("--input=") for w in words):
-            return "sends GitHub's API a query the guard cannot read, from a file or stdin"
-        # RULE: a graphql query in a variable or a substitution is refused
-        if substitutes or any("$" in w for w in words):
-            return (
-                "sends GitHub's API a query the guard cannot read, from a variable or a command"
-                " (write the query, and any value it needs, inline)"
-            )
-        return "merges or sets a status through GitHub's API" if any(GH_MUTATIONS.search(w) for w in words) else None
+    return None
+
+
+def _graphql_write(words: list[str], substitutes: bool) -> str | None:
+    """What a `gh api graphql` call does that only the manager may, or None."""
+    # RULE: a graphql query from a file or stdin is refused to a role without merges
+    if any(GH_FROM_FILE.search(w) or w == "--input" or w.startswith("--input=") for w in words):
+        return "sends GitHub's API a query the guard cannot read, from a file or stdin"
+    # RULE: a graphql query in a variable or a substitution is refused
+    if substitutes or any("$" in w for w in words):
+        return (
+            "sends GitHub's API a query the guard cannot read, from a variable or a command"
+            " (write the query, and any value it needs, inline)"
+        )
+    return "merges or sets a status through GitHub's API" if any(GH_MUTATIONS.search(w) for w in words) else None
+
+
+def _api_write(path: str, words: list[str]) -> str | None:
+    """What a REST `gh api` call to `path` does that only the manager may, or None."""
     writes = _gh_method(words) not in ("GET", "HEAD")
     # RULE: a writing api call to a merge or a status is refused
     if GH_PATH.search(path) and writes:
