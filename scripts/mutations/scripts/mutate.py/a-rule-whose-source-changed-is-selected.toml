@@ -1,0 +1,5 @@
+[[rule]]
+name = "a rule whose source changed is selected"
+file = "scripts/mutate.py"
+find = '^\s*if rule\["file"\] in changed:$'
+replace = 'if False:'

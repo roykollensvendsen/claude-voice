@@ -1,0 +1,5 @@
+[[rule]]
+name = "a change to a script or a row selects only its own rules"
+file = "scripts/mutate.py"
+find = '^\s*kept = \[glob for glob in gates if glob not in OWN_RULES_ONLY\]$'
+replace = 'kept = list(gates)'

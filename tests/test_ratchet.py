@@ -351,6 +351,41 @@ def test_a_mutation_run_is_left_out_only_when_the_check_was_asked_to_skip_it():
     assert ratchet.compare(BASE, measured(mutation=None), set()) != []
 
 
+def test_a_selected_mutation_run_fails_on_any_rule_not_killed_and_compares_no_total():
+    """batch-only-checks v1.3: CI mutates only the rules a change reaches, so its total is a subset."""
+    subset = measured(mutation={"killed": 3, "total": 3})
+    assert ratchet.compare(BASE, subset, set(), selected=True) == []
+    assert (
+        ratchet.compare(measured(mutation=None), measured(mutation={"killed": 0, "total": 0}), set(), selected=True)
+        == []
+    )
+    [survivor] = ratchet.compare(BASE, measured(mutation={"killed": 2, "total": 3}), set(), selected=True)
+    assert "1 of 3 selected rules" in survivor
+    [missing] = ratchet.compare(BASE, measured(mutation=None), set(), selected=True)
+    assert "mutation" in missing
+    # a full check still compares with the base's figure, and wants one
+    assert ratchet.compare(measured(mutation=None), subset, set(), selected=True) == []
+    assert ratchet.compare(measured(mutation=None), subset, set()) != []
+
+
+def test_a_selected_run_still_fails_a_measure_missing_on_either_side():
+    for base, now in ((BASE, measured(coverage=None)), (measured(coverage=None), BASE)):
+        [found] = ratchet.compare(base, now, set(), selected=True)
+        assert "coverage" in found and "no figure" in found
+
+
+def test_a_selected_run_asks_the_mutation_run_for_the_rules_changed_since_the_base():
+    assert ratchet.mutation_command(None, since="abc1234") == [
+        "uv",
+        "run",
+        "python",
+        "scripts/mutate.py",
+        "--files-changed-since",
+        "abc1234",
+    ]
+    assert "--files-changed-since" not in ratchet.mutation_command(None)
+
+
 @pytest.mark.parametrize(
     ("base", "now", "metric"),
     [
