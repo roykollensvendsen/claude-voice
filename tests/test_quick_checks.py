@@ -1,10 +1,10 @@
-"""Two quick checks to run before every push, so a session needs no throwaway script.
+"""A quick ratchet to run before every push, so a session needs no throwaway script.
 
-`mutate.py --only FILE` turns off only the rules guarding that one source file, in seconds
-instead of the whole table's tens of minutes. `ratchet.py check --base REF --fast` compares
-what can be read from the code alone (the most tangled function per module, the layers, the
-import circles, the copied code) with the base, and checks the rule rows, with no suite and
-no mutation run. Continuous integration still runs everything.
+`ratchet.py check --base REF --fast` compares what can be read from the code alone (the most
+tangled function per module, the layers, the import circles, the copied code) with the base,
+and checks the rule rows, with no suite and no mutation run. For the mutations,
+`mutate.py --changed-since REF` runs only the rows a change added. Continuous integration
+still runs everything.
 """
 
 import importlib.util
@@ -23,51 +23,8 @@ def _script(name: str):
     return module
 
 
-def _mutate():
-    return _script("mutate")
-
-
 ratchet = _script("ratchet")
 
-
-ROWS = [
-    {"name": "a", "file": "src/claude_voice/a.py"},
-    {"name": "b", "file": "src/claude_voice/b.py"},
-    {"name": "c", "file": "src/claude_voice/a.py"},
-]
-
-
-# -- mutate.py --only ----------------------------------------------------------------------
-
-
-def test_only_the_rules_of_the_named_file_are_turned_off():
-    assert [r["name"] for r in _mutate().chosen(ROWS, ["src/claude_voice/a.py"])] == ["a", "c"]
-
-
-def test_with_no_file_named_every_rule_is_turned_off():
-    assert _mutate().chosen(ROWS, None) == ROWS
-
-
-def test_a_file_named_by_its_row_folder_or_with_backslashes_is_the_same_file():
-    mutate = _mutate()
-    for named in ("scripts/mutations/src/claude_voice/a.py", "src\\claude_voice\\a.py", "./src/claude_voice/a.py"):
-        assert [r["name"] for r in mutate.chosen(ROWS, [named])] == ["a", "c"], named
-
-
-def test_a_file_with_no_rules_is_said_not_passed_over():
-    with pytest.raises(SystemExit, match="src/claude_voice/none.py"):
-        _mutate().chosen(ROWS, ["src/claude_voice/none.py"])
-
-
-@pytest.mark.parametrize("kept", [["--json", "m.json"], ["--write", "t.md"]])
-def test_a_run_of_some_rules_never_writes_the_figures(kept, monkeypatch):
-    mutate = _mutate()
-    monkeypatch.setattr(mutate, "stop_cleanly", lambda: pytest.fail("the run started"))
-    with pytest.raises(SystemExit):
-        mutate.main(["--only", "src/claude_voice/a.py", *kept])
-
-
-# -- ratchet.py --fast ---------------------------------------------------------------------
 
 TANGLED = "def f(x):\n" + "".join(f"    if x == {i}:\n        return {i}\n" for i in range(20))
 
