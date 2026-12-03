@@ -21,6 +21,7 @@ from . import safefile
 
 ITEM = re.compile(r"^(?:[-*+]|\d+[.)])\s+\S")  # a list line at the left margin
 MARK = re.compile(r"^\s+(?:[\w-]+:\s*)?(taken|done|blocked)\b", re.IGNORECASE)  # an indented line
+TAKEN_BY = re.compile(r"^\s+([\w-]+):\s*taken\b", re.IGNORECASE)  # "  b6: taken 10:15"
 LARGEST = 1_000_000  # bytes; a list larger than this is read only that far
 
 
@@ -59,6 +60,27 @@ def _taken(marks: list[set[str]]) -> int:
     return sum(1 for m in marks if "taken" in m and "done" not in m)
 
 
+def taken(text: str) -> set[str]:
+    """The codes named on the taken lines of items not yet done, as written: "b6" for
+    "  b6: taken 10:15". The caller matches them to role codes exactly."""
+    items: list[list[str]] = []  # each item's indented lines
+    for line in text.splitlines():
+        if ITEM.match(line):
+            items.append([])
+        elif items:
+            items[-1].append(line)
+    # RULE: only an item taken and not done names a role at work
+    return {code for lines in items if not _done(lines) for code in _takers(lines)}
+
+
+def _done(lines: list[str]) -> bool:
+    return any((m := MARK.match(line)) and m.group(1).lower() == "done" for line in lines)
+
+
+def _takers(lines: list[str]) -> set[str]:
+    return {m.group(1) for line in lines if (m := TAKEN_BY.match(line))}
+
+
 def path(state: Path, written: str) -> Path:
     """The file `written` names inside `state`; Outside when it would be anywhere else."""
     try:
@@ -73,14 +95,19 @@ def path(state: Path, written: str) -> Path:
 
 def read(state: Path, written: str) -> Counts:
     """The counts of the list `written` names inside `state`; none when it is not there."""
+    return count(text(state, written))
+
+
+def text(state: Path, written: str) -> str:
+    """The list `written` names inside `state`, as text; "" when it is not there."""
     target = path(state, written)
     try:
         fd = os.open(target, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
     except FileNotFoundError:
-        return Counts()
+        return ""
     except OSError as exc:
         if exc.errno == errno.ELOOP:  # it became a symlink after it was looked at
             raise Outside(f"backlog {written!r} is a symlink; give a plain file inside {state}") from None
         raise
     with os.fdopen(fd, "rb") as file:
-        return count(file.read(LARGEST).decode("utf-8", errors="replace"))
+        return file.read(LARGEST).decode("utf-8", errors="replace")

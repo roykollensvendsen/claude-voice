@@ -1,0 +1,5 @@
+[[rule]]
+name = "only an item taken and not done names a role at work"
+file = "src/claude_voice/backlog.py"
+find = '^\s*return \{code for lines in items if not _done\(lines\) for code in _takers\(lines\)\}$'
+replace = '    return {code for lines in items for code in _takers(lines)}'
