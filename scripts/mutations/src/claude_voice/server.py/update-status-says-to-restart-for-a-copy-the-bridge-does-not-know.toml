@@ -1,0 +1,5 @@
+[[rule]]
+name = "update status says to restart for a copy the bridge does not know"
+file = "src/claude_voice/server.py"
+find = '^\s*if not unknown:$'
+replace = '        if True:'

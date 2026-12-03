@@ -1,5 +1,5 @@
 [[rule]]
 name = "only a process running a copy of Claude Code counts as claude"
 file = "src/claude_voice/hook_records.py"
-find = '^\s*return lineage\.program_id\(pid\) in known$'
-replace = '        return lineage.program_id(pid) is not None'
+find = '^\s*if held in self\.known:$'
+replace = '        if held is not None:'

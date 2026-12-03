@@ -177,6 +177,33 @@ def test_a_copy_of_claude_code_is_known_by_the_file_it_was_as_the_bridge_started
     assert hook_records.claude_check([str(versions / "2.0.2")])(1234)  # a restart takes it
 
 
+def test_an_unknown_copy_beside_known_versions_is_logged_once(tmp_path, monkeypatch, caplog):
+    """Claude Code updated itself after the bridge started: its records are dropped, but not silently."""
+    versions = tmp_path / "versions"
+    versions.mkdir()
+    (versions / "2.0.2").write_bytes(b"known")
+    is_claude = hook_records.claude_check([str(versions / "2.0.2")])
+    (versions / "2.0.3").write_bytes(b"updated")
+    _runs(monkeypatch, versions / "2.0.3")
+    with caplog.at_level("WARNING", logger="claude_voice.hook_records"):
+        assert not is_claude(1234)
+        assert not is_claude(1234)  # a second record from it
+    said = [r.getMessage() for r in caplog.records if "2.0.3" in r.getMessage()]
+    assert len(said) == 1 and "restart" in said[0]
+    assert is_claude.unknown_versions() == ["2.0.3"]
+
+
+def test_a_program_outside_the_versions_folder_is_not_taken_for_a_new_copy(tmp_path, monkeypatch):
+    versions = tmp_path / "versions"
+    versions.mkdir()
+    (versions / "2.0.2").write_bytes(b"known")
+    is_claude = hook_records.claude_check([str(versions / "2.0.2")])
+    (tmp_path / "bash").write_bytes(b"a shell")
+    _runs(monkeypatch, tmp_path / "bash")
+    assert not is_claude(1234)
+    assert is_claude.unknown_versions() == []
+
+
 def hook_input(**changes):
     return {
         "hook_event_name": "PreToolUse",
@@ -464,3 +491,18 @@ def test_a_hook_with_no_runtime_variable_still_sends_its_record(monkeypatch, tmp
     hook_input = {"hook_event_name": "PreToolUse", "session_id": SESSION, "tool_use_id": "t1", "tool_name": "Bash"}
     phone_hook.record_call({**hook_input, "tool_input": {"command": "ls"}})
     assert sent == [folder / "claude-voice" / "hook.sock"]
+
+
+async def test_update_status_says_to_restart_for_a_copy_the_bridge_does_not_know(tmp_path, monkeypatch):
+    server = bridge(tmp_path)
+    assert "Restart the bridge" not in (await call_tool(server, "update_status"))["say"]
+    versions = tmp_path / "versions"
+    versions.mkdir()
+    (versions / "2.0.2").write_bytes(b"known")
+    server.refusals.is_claude = hook_records.claude_check([str(versions / "2.0.2")])
+    (versions / "2.0.3").write_bytes(b"updated")
+    _runs(monkeypatch, versions / "2.0.3")
+    server.refusals.is_claude(1234)
+    status = await call_tool(server, "update_status")
+    assert "Restart the bridge to know Claude Code 2.0.3" in status["say"]
+    assert status["unknown_claude_versions"] == ["2.0.3"]

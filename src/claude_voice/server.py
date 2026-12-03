@@ -2035,7 +2035,14 @@ def build_server(
         return {**body, "running": bool(body.get("running")) and updater.running(update_log)}
 
     def update_status_now() -> dict[str, Any]:
-        return updater.status(updater.read(update_log), running=updater.running(update_log))
+        out = updater.status(updater.read(update_log), running=updater.running(update_log))
+        unknown = refusals.unknown_versions() if refusals else []
+        # RULE: update status says to restart for a copy the bridge does not know
+        if not unknown:
+            return out
+        named = ", ".join(unknown)
+        said = f"Restart the bridge to know Claude Code {named}; until then its refused calls are not queued."
+        return out | {"unknown_claude_versions": unknown, "say": f"{out['say']} {said}"}
 
     def tell_update_ended() -> None:
         """Tell whats_new how the latest update ended, once: the store keeps which one was told,

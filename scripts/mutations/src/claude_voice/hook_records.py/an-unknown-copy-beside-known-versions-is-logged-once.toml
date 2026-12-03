@@ -1,0 +1,5 @@
+[[rule]]
+name = "an unknown copy beside known versions is logged once"
+file = "src/claude_voice/hook_records.py"
+find = '^\s*if path\.parent in self\.folders and path not in self\.unknown:$'
+replace = '        if True:'
