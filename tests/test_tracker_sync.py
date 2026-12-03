@@ -370,6 +370,24 @@ def test_a_low_rate_limit_skips_the_run_and_says_so_once(tmp_path):
     assert fake.writes  # back above the floor, it works again
 
 
+def test_the_board_sync_writes_its_note_in_one_step(tmp_path, monkeypatch):
+    """A stop halfway through the write leaves the note as it was, never half of a new one (#418)."""
+    assert sync._low(tmp_path, True)
+    note = tmp_path / "board-sync.json"
+    was = note.read_text(encoding="utf-8")
+    real = type(note).write_text
+
+    def cut_short(path, text, *args, **kwargs):
+        real(path, text[: len(text) // 2], *args, **kwargs)
+        raise OSError("stopped halfway")
+
+    monkeypatch.setattr(type(note), "write_text", cut_short)
+    with pytest.raises(OSError):
+        sync._low(tmp_path, False)
+    assert note.read_text(encoding="utf-8") == was
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["board-sync.json"]  # no half file left
+
+
 def test_a_dry_run_says_each_write_and_sends_none(tmp_path):
     fake = Fake(open_work=[pr("P1")])
     said = _run(fake, tmp_path, dry=True)
