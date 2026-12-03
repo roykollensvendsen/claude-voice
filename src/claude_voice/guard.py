@@ -530,12 +530,19 @@ def _git_push(words: list[str], alias: Alias | None, base: str | None, seen: fro
     return Push([]) if _pushes(line, alias, folder, seen | {name}) else None
 
 
+def _flags(args: list[str]) -> tuple[str, list[str]]:
+    """The letters of a push's short options, run together, and the names of its long ones,
+    each without its value."""
+    flags = [a for a in args if a.startswith("-")]
+    short = "".join(f[1:] for f in flags if not f.startswith("--"))
+    names = [f[2:].split("=", 1)[0] for f in flags if f.startswith("--")]
+    return short, names
+
+
 def _deletes(push: Push) -> bool:
     """Whether a push deletes a branch: by option, by the start of one, by a setting given with
     it, or by a refspec with nothing before its colon."""
-    flags = [a for a in push.args if a.startswith("-")]
-    short = "".join(f[1:] for f in flags if not f.startswith("--"))
-    names = [f[2:].split("=", 1)[0] for f in flags if f.startswith("--")]
+    short, names = _flags(push.args)
     # RULE: any start of a deleting long option deletes
     if any(name and full.startswith(name) for name in names for full in DELETING) or "d" in short:
         return True
