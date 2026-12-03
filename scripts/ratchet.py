@@ -336,6 +336,11 @@ def mutation_command(report: Path | None, since: str | None = None) -> list[str]
     return ["uv", "run", "python", "scripts/mutate.py", *selection, *(["--json", str(report)] if report else [])]
 
 
+#: What a check says when the mutation run stopped before any rule, on removed rows the
+#: pull request's body gives no reason for. No count of rules is reported: none ran.
+STOPPED = "mutation run stopped: removed rows not named in the body"
+
+
 def mutation_figures(
     skip_mutation: bool, recorded: dict[str, Any] | None, mutations: Path | None, since: str | None = None
 ) -> dict[str, int] | None:
@@ -346,6 +351,12 @@ def mutation_figures(
         return recorded.get("mutation") if recorded else None
     mutate = _run(*mutation_command(mutations, since))
     tally = re.search(r"(\d+)/(\d+) rules turned off.*$", mutate.stdout, re.MULTILINE)
+    removed = re.findall(r"^REMOVED  (.+)$", mutate.stdout, re.MULTILINE)
+    # RULE: a mutation run stopped on unnamed removed rows says so and names them
+    if tally is None and removed:
+        for line in (STOPPED, *removed):
+            print(f"mutation: {line}", file=sys.stderr)
+        return {"killed": 0, "total": 0, "stopped": 1}
     killed, total = (int(tally[1]), int(tally[2])) if tally else (0, 1)
     if mutate.returncode:
         # RULE: a mutation run that is not clean names its weak rules in the log
@@ -478,6 +489,8 @@ def not_killed(figures: dict[str, int] | None) -> list[str]:
     """What a selected mutation run left unguarded: every rule it took must be killed."""
     if figures is None:
         return ["mutation has no figure from the selected run"]
+    if figures.get("stopped"):
+        return [STOPPED]
     missed = figures["total"] - figures["killed"]
     return [f"mutation: {missed} of {figures['total']} selected rules not killed"] if missed else []
 
