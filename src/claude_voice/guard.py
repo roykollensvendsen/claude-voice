@@ -700,6 +700,28 @@ def decide(
     if only_deletes:
         # RULE: without the guard a push the guard cannot read is refused
         return None if plain else ("deny", f"This push is not in a plain shape the guard can judge. Run {SHAPE}.")
+    return _by_remotes(pushes[0], plain, folder, upstream, own_clone, (remote_url, default_remote), in_folder)
+
+
+def _reader_for(folder: str | None, own: Reader, in_folder: Callable[[str], Reader | None] | None) -> Reader | None:
+    """How to read the remotes of the folder a push runs in, or None when they cannot be read."""
+    if folder is None:
+        return own
+    return in_folder(folder) if in_folder is not None else None
+
+
+def _by_remotes(
+    push: Push,
+    plain: bool,
+    folder: str | None,
+    upstream: str,
+    own_clone: bool,
+    own: Reader,
+    in_folder: Callable[[str], Reader | None] | None,
+) -> tuple[str, str] | None:
+    """A push judged by where it goes: asked or refused when it is not plain or its folder's
+    remotes cannot be read, and otherwise by the role's push mode. `own` reads the session's
+    own folder, `in_folder` any other."""
     # RULE: only a push in the plain shape is judged by its remotes
     if not plain:
         if own_clone:
@@ -709,10 +731,7 @@ def decide(
             f"This push is refused: the guard can tell whether a push reaches {upstream}, not your own "
             f"fork, only in a plain shape. Run {SHAPE}.",
         )
-    push = pushes[0]
-    reader: Reader | None = (remote_url, default_remote)
-    if folder is not None:
-        reader = in_folder(folder) if in_folder is not None else None
+    reader = _reader_for(folder, own, in_folder)
     if reader is None:
         if own_clone:
             return ("ask", f"This push runs in another folder, {folder}, whose remotes the guard could not read.")
