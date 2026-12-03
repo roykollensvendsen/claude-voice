@@ -56,8 +56,9 @@ def _idle_long(row: dict[str, Any], since: float) -> bool:
     return changed / 1000 <= since
 
 
-class Watch:
-    """Remembers the episodes flagged while the bridge runs, and the voice's held items."""
+class Episodes:
+    """What a once-a-minute look over the programmes remembers while the bridge runs: the
+    episodes already flagged, and the voice's items held for the morning."""
 
     def __init__(
         self, state: Path, clock: Callable[[], float] = time.time, hour: Callable[[float], int] = _local_hour
@@ -67,16 +68,27 @@ class Watch:
         self.hour = hour
         self.last: float | None = None
         self.flagged: set[str] = set()
-        self.held: dict[str, Flag] = {}
+        self.held: dict[str, Any] = {}
 
-    def again(self, code: str) -> None:
-        """Flag programme `code`'s episode once more at the next look: its message never left."""
-        self.flagged.discard(code)
+    def _due(self, now: float) -> bool:
+        """Whether a minute has passed since the last look; if so, this one counts as the last."""
+        if self.last is not None and now - self.last < EVERY:
+            return False
+        self.last = now
+        return True
 
     def _night(self, now: float) -> bool:
         start, end = NIGHT
         hour = self.hour(now)
         return hour >= start or hour < end
+
+
+class Watch(Episodes):
+    """Idle builders: the episodes flagged while the bridge runs, and the voice's held items."""
+
+    def again(self, code: str) -> None:
+        """Flag programme `code`'s episode once more at the next look: its message never left."""
+        self.flagged.discard(code)
 
     def _all_idle(self, p: Programme, rows: list[dict[str, Any]], place: Callable[[dict[str, Any]], Place]) -> bool:
         builders = p.builders()
@@ -106,9 +118,8 @@ class Watch:
     ) -> tuple[list[Flag], list[Flag]]:
         """What to tell the managers now, and what to tell the voice now."""
         now = self.clock()
-        if self.last is not None and now - self.last < EVERY:
+        if not self._due(now):
             return [], []
-        self.last = now
         managers: list[Flag] = []
         voice: list[Flag] = []
         for p in chart.programmes:
