@@ -343,6 +343,24 @@ def test_a_clean_mutation_run_adds_nothing_to_the_log(monkeypatch, capsys):
     assert capsys.readouterr().err == ""
 
 
+STOPPED_ON_REMOVALS = """REMOVED  deletes the row 'a gone rule'
+REMOVED  deletes the row 'another gone rule'
+Name each on a line of the body: Row removed: <rule> - <reason>
+"""
+
+
+def test_a_mutation_run_stopped_on_unnamed_removed_rows_says_so_and_names_them(monkeypatch, capsys):
+    """#613: the run stops before any rule, so no count of rules may be reported."""
+    done = ratchet.subprocess.CompletedProcess([], 1, STOPPED_ON_REMOVALS, "")
+    monkeypatch.setattr(ratchet, "_run", lambda *args, **kwargs: done)
+    figures = ratchet.mutation_figures(False, None, None, since="abc1234")
+    said = capsys.readouterr().err
+    assert "mutation run stopped: removed rows not named in the body" in said
+    assert "deletes the row 'a gone rule'" in said and "deletes the row 'another gone rule'" in said
+    [found] = ratchet.compare(BASE, measured(mutation=figures), set(), selected=True)
+    assert found == "mutation run stopped: removed rows not named in the body"
+
+
 def test_a_mutation_run_is_left_out_only_when_the_check_was_asked_to_skip_it():
     worse = measured(mutation={"killed": 1, "total": 20})
     assert ratchet.compare(measured(mutation=None), worse, set(), skip_mutation=True) == []

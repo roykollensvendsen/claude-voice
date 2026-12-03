@@ -1,0 +1,5 @@
+[[rule]]
+name = "a mutation run stopped on unnamed removed rows says so and names them"
+file = "scripts/ratchet.py"
+find = '^\s*if tally is None and removed:$'
+replace = '    if False:'
