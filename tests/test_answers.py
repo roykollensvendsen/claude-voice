@@ -388,9 +388,16 @@ def test_a_path_is_read_to_the_voice_by_its_kind_never_its_name():
 
 
 def test_a_program_run_by_its_path_is_named_only_when_known():
-    assert answers.spoken("Bash", "./hunter2") == "a program"
-    assert answers.spoken("Bash", "/opt/hunter2/bin/hunter2 -v") == "a program -v"
+    assert answers.spoken("Bash", "/usr/bin/hunter2") == "a program"
+    assert answers.spoken("Bash", "/usr/local/bin/hunter2 -v") == "a program -v"
     assert answers.spoken("Bash", "/usr/bin/git") == "git"
+
+
+def test_a_program_run_by_a_path_is_named_only_from_a_system_folder():
+    assert answers.spoken("Bash", "./git push origin main") == "a program and 3 more words"
+    assert answers.spoken("Bash", "/home/someone/bin/git status") == "a program and 1 more words"
+    assert answers.spoken("Bash", "/usr/local/bin/git status") == "git status"
+    assert answers.spoken("Bash", "/bin/git log") == "git log"
 
 
 def test_only_a_known_program_shows_the_words_after_it():

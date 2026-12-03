@@ -1,0 +1,5 @@
+[[rule]]
+name = "a program run by a path is named only from a system folder"
+file = "src/claude_voice/answers.py"
+find = '^\s*if str\(path.parent\) not in SYSTEM_BINS:$'
+replace = '    if False:'
