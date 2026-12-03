@@ -307,7 +307,10 @@ jobs:
         if: env.NEEDED == 'true'
         # Coverage is measured and printed, with no threshold yet: a number
         # picked before there is data is a guess with a gate on it.
-        run: uv run pytest -q -p no:cacheprovider --strict-markers --cov
+        # The PATH is the one a systemd user service starts with, plus uv's own folder, as the
+        # bridge's update has it. A test that needs a program from anywhere else fails here
+        # first, not during a live update (#431).
+        run: PATH="$(dirname "$(command -v uv)"):/usr/local/bin:/usr/bin:/bin" uv run pytest -q -p no:cacheprovider --strict-markers --cov
 
   # The one job a branch rule can require instead of the many: it passes only when every
   # other job passed, or was left out because the scope said so.

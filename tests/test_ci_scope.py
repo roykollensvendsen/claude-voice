@@ -153,6 +153,18 @@ def needs_of(name):
     return sorted(n.strip() for n in found.group(1).split(",")) if found else []
 
 
+#: The PATH a systemd user service starts with, where the bridge's update runs its tests.
+UPDATE_PATH = "/usr/local/bin:/usr/bin:/bin"
+
+
+def test_the_suite_runs_in_ci_with_the_path_a_live_update_has():
+    """A test that needs a program outside the update's PATH fails here first, not live."""
+    suite = job("checks").split("- name: The rules that guard the rules", 1)[1]
+    run = re.search(r"run: (.+)", suite).group(1)
+    assert f'PATH="$(dirname "$(command -v uv)"):{UPDATE_PATH}"' in run, run
+    assert "uv run pytest" in run
+
+
 def test_the_gate_names_every_other_job_in_checks():
     # dependabot-batch and the weekly jobs are no check of a pull request
     others = sorted(n for n in jobs() if n not in ("gate", "dependabot-batch", "mutation-weekly", "mutation-issues"))
