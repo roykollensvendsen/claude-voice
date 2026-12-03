@@ -607,3 +607,24 @@ async def test_the_phone_no_longer_lists_a_prompt_whose_hook_went_away(tmp_path)
         server.sweep_prompts()
         listed = (await c.get("/api/v1/prompts", headers=BEARER)).json()["prompts"]
     assert listed == []
+
+
+def _opened(caplog):
+    return [r.getMessage() for r in caplog.records if r.name == "claude_voice" and " opened for " in r.getMessage()]
+
+
+async def test_an_opened_question_is_logged_with_its_id_session_and_kind_never_its_text(app, caplog):
+    async with client(app) as c:
+        with caplog.at_level(logging.DEBUG):
+            made = (await c.post("/api/v1/prompts", json=QUESTION, headers=BEARER)).json()
+    assert _opened(caplog) == [f"prompt {made['id']} opened for s1: question"]
+    assert not any(word in caplog.text for word in ("Which colour", "Colour", "red", "blue", "warm", "cool"))
+
+
+async def test_a_logged_question_names_its_session_on_one_line(app, caplog):
+    """The session id comes from the hook's input, so a line break in it can't forge a second log line."""
+    body = {**QUESTION, "session_id": "s1\nprompt x opened for s2: approval"}
+    async with client(app) as c:
+        with caplog.at_level(logging.INFO, logger="claude_voice"):
+            made = (await c.post("/api/v1/prompts", json=body, headers=BEARER)).json()
+    assert _opened(caplog) == [f"prompt {made['id']} opened for s1 prompt x opened for s2: approval: question"]
