@@ -176,6 +176,10 @@ class Watch:
         hit = False
         for key, times in list(self.refusals.items()):
             times[:] = [t for t in times if t >= since]
+            # RULE: a refused call with no refusal left in the window is dropped
+            if not times:
+                del self.refusals[key]
+                continue
             # RULE: the same call refused three times in ten minutes is stuck
             if key[0] == session and len(times) >= self.limits.refusals:
                 hit = True
@@ -200,6 +204,8 @@ class Watch:
         for kept in (self.status, self.size):
             for gone in set(kept) - present:
                 del kept[gone]
+        # RULE: refusals of a session the watch does not see are forgotten
+        self.refusals = {key: times for key, times in self.refusals.items() if key[0] in present}
         self.in_spell &= present
 
     def look(self, seen: list[Seen]) -> list[Spell]:

@@ -1,0 +1,5 @@
+[[rule]]
+name = "refusals of a session the watch does not see are forgotten"
+file = "src/claude_voice/stuck.py"
+find = '^        self\.refusals = \{key: times for key, times in self\.refusals\.items\(\) if key\[0\] in present\}$'
+replace = "        pass"
