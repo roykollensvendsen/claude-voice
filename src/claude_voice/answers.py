@@ -173,6 +173,7 @@ def _said(word: str, program: bool) -> str:
     path, and a program run by its path only by a known program's name."""
     if program:
         name = Path(word).name if "/" in word else word
+        # RULE: a program run by its path is named only when known
         return name if name == word or name in SUBCOMMAND_PROGRAMS else "a program"
     # RULE: a path is read to the voice by its kind never its name
     return "a path" if _plain_path(word) else word
