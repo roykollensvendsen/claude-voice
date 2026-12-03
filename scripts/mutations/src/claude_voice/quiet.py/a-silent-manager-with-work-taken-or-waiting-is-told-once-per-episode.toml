@@ -1,0 +1,5 @@
+[[rule]]
+name = "a silent manager with work taken or waiting is told once per episode"
+file = "src/claude_voice/quiet.py"
+find = '^\s*if p\.code in self\.flagged:$'
+replace = '            if False:'

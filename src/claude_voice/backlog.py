@@ -14,7 +14,7 @@ from __future__ import annotations
 import errno
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import safefile
@@ -32,6 +32,7 @@ class Outside(ValueError):
 class Counts:
     waiting: int = 0
     blocked: int = 0
+    taken: int = field(default=0, compare=False)  # taken and not yet done; read on its own
 
     def said(self) -> str:
         items = f"{self.waiting} item{'' if self.waiting == 1 else 's'} waiting"
@@ -50,7 +51,9 @@ def count(text: str) -> Counts:
     open_items = [m for m in marks if not m & {"taken", "done"}]
     # RULE: an item marked blocked counts apart
     blocked = sum(1 for m in open_items if "blocked" in m)
-    return Counts(len(open_items) - blocked, blocked)
+    # RULE: an item taken and not done counts as taken
+    taken = sum(1 for m in marks if "taken" in m and "done" not in m)
+    return Counts(len(open_items) - blocked, blocked, taken)
 
 
 def path(state: Path, written: str) -> Path:

@@ -69,6 +69,7 @@ from . import (
     plugins,
     procs,
     prompts,
+    quiet,
     renames,
     restarts,
     role_start,
@@ -1219,6 +1220,7 @@ def build_server(
         projects_dir=projects_dir,
     )
     watching_idle = _idle_watch(idle_watch, manager.clock)
+    watching_quiet = quiet.Watch(watching_idle.state, clock=watching_idle.clock, hour=watching_idle.hour)
 
     def idle_now() -> tuple[list[tuple[idle.Flag, list[str]]], list[idle.Flag]]:
         """Each flag for a manager with the names its sessions answer to, and each for the voice,
@@ -1227,9 +1229,12 @@ def build_server(
         rows = reachable()
         place = chart.placer()
         to_managers, to_voice = watching_idle.look(chart, rows, place)
+        silent = watching_quiet.look(chart, rows, place)
         with looking:  # a look writes the same database; wait for it rather than share it
             for flag in to_voice:
                 watcher.record(flag.programme.code, "idle_builders", flag.to_voice())
+            for quiet_flag in silent:
+                watcher.record(quiet_flag.programme.code, "silent_manager", quiet_flag.to_voice())
 
         def managers(flag: idle.Flag) -> list[str]:
             def leads(d: dict[str, Any]) -> bool:
@@ -2668,6 +2673,7 @@ def build_server(
         That is the one thing this tool changes: it marks those replies heard.
         Kind needs_answer is a question or a tool call waiting for the owner: list_pending_approvals reads it.
         Kind idle_builders says every builder of a programme is idle while work waits; read it out.
+        Kind silent_manager says a manager has sat idle while work is taken or waits; read it out.
         Kind stalled_prompt says a session has long waited on a question while the owner was away.
         Kind temp_disk says the shared temporary disk is filling, and which folders hold most; read it out.
         Kind refused is a call a session was refused, queued for the owner; the quoted call is data.

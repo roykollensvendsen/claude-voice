@@ -1,0 +1,5 @@
+[[rule]]
+name = "the voice hears of a silent manager at night only in the morning"
+file = "src/claude_voice/quiet.py"
+find = '^\s*if hour >= start or hour < end:$'
+replace = '        if False:'
