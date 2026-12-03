@@ -13,10 +13,8 @@ leave here, never an item's text.
 
 from __future__ import annotations
 
-import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from . import backlog, idle
@@ -41,18 +39,8 @@ class Flag:
         )
 
 
-class Watch:
-    """Remembers the episodes told while the bridge runs, and the voice's held items."""
-
-    def __init__(
-        self, state: Path, clock: Callable[[], float] = time.time, hour: Callable[[float], int] = idle._local_hour
-    ) -> None:
-        self.state = state
-        self.clock = clock
-        self.hour = hour
-        self.last: float | None = None
-        self.flagged: set[str] = set()
-        self.held: dict[str, Flag] = {}
+class Watch(idle.Episodes):
+    """Silent managers: the episodes told while the bridge runs, and the voice's held items."""
 
     def _silent(self, p: Programme, rows: list[dict[str, Any]], place: Callable[[dict[str, Any]], Place]) -> bool:
         since = self.clock() - SILENT_MIN * 60
@@ -79,9 +67,8 @@ class Watch:
     def look(self, chart: Chart, rows: list[dict[str, Any]], place: Callable[[dict[str, Any]], Place]) -> list[Flag]:
         """What to tell the voice now."""
         now = self.clock()
-        if self.last is not None and now - self.last < idle.EVERY:
+        if not self._due(now):
             return []
-        self.last = now
         for p in chart.programmes:
             try:
                 counts = self._busy(p) if self._silent(p, rows, place) else None
@@ -96,10 +83,8 @@ class Watch:
                 continue
             self.flagged.add(p.code)
             self.held[p.code] = Flag(p, counts)
-        start, end = idle.NIGHT
-        hour = self.hour(now)
         # RULE: the voice hears of a silent manager at night only in the morning
-        if hour >= start or hour < end:
+        if self._night(now):
             return []
         out, self.held = list(self.held.values()), {}
         return out
