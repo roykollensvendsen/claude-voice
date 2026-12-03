@@ -35,6 +35,11 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 - The mutation runner's own rules have rows, run last, so its tests are proven too.
   A run killed while one of its own lines was off puts it back at the next start.
 
+### Changed
+
+- The prompt sorting no longer sends a merge to the owner just because it is night.
+  Night work is a standing rule, so line 15 of the fixed list is retired.
+
 ### Fixed
 
 - A choice box no longer shows on the phone twice, as the question and as a
