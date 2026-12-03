@@ -126,6 +126,41 @@ def test_a_session_in_no_programme_has_no_peers():
     assert stuck.peers(stuck.Spell(seen(programme=""), "quiet"), running) == []
 
 
+def test_the_stuck_settings_change_each_threshold(tmp_path):
+    from claude_voice import config
+
+    default = config.load(tmp_path / "none.toml", env={"HOME": str(tmp_path)}).stuck
+    assert default == config.Stuck(True, 90, 3, 10, 10)
+    f = tmp_path / "c.toml"
+    f.write_text("[stuck]\nenabled = false\nwait_s = 30\nrefusals = 5\nrefusal_window_min = 2\nquiet_min = 45\n")
+    chosen = config.load(f, env={"HOME": str(tmp_path)}).stuck
+    assert chosen == config.Stuck(False, 30, 5, 2, 45)
+    assert chosen.limits() == stuck.Limits(30, 5, 2, 45)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "enabled = 1",
+        "wait_s = 0",
+        "wait_s = -5",
+        'wait_s = "90"',
+        "wait_s = true",
+        "refusals = 0",
+        "refusals = 2.5",
+        "refusal_window_min = 0",
+        "quiet_min = -1",
+    ],
+)
+def test_a_stuck_setting_that_is_not_a_positive_number_is_refused(tmp_path, body):
+    from claude_voice import config
+
+    f = tmp_path / "c.toml"
+    f.write_text(f"[stuck]\n{body}\n")
+    with pytest.raises(config.ConfigError, match=r"\[stuck\]"):
+        config.load(f, env={"HOME": str(tmp_path)})
+
+
 def test_a_session_that_stops_is_forgotten(world):
     clock, watch = world
     later(clock, watch, 0, seen("waiting"))

@@ -42,6 +42,13 @@ runs from, so the file is only needed to change something:
     [stalled_prompt]                            # a question left waiting while nobody is at the laptop
     enabled = true                              # whether the bridge says so (docs/event-api.md)
     after_min = 5                               # minutes it waits first
+
+    [stuck]                                     # a session that can't ask, stuck (#414)
+    enabled = true
+    wait_s = 90                                 # seconds waiting before it counts as a question
+    refusals = 3                                # the same call refused this many times...
+    refusal_window_min = 10                     # ...within this many minutes
+    quiet_min = 10                              # minutes busy with nothing new in its conversation
 """
 
 from __future__ import annotations
@@ -219,6 +226,45 @@ def _stalled_prompt(raw: dict[str, Any] | None) -> StalledPrompt:
     return StalledPrompt(enabled, after)
 
 
+@dataclass(frozen=True)
+class Stuck:
+    """Whether the bridge says a session that can't ask is stuck, and its three thresholds."""
+
+    enabled: bool = True
+    wait_s: float = 90
+    refusals: int = 3
+    refusal_window_min: float = 10
+    quiet_min: float = 10
+
+    def limits(self) -> Any:
+        """The thresholds as stuck.Limits; imported here, so the settings import nothing of the bridge."""
+        from .stuck import Limits
+
+        return Limits(self.wait_s, self.refusals, self.refusal_window_min, self.quiet_min)
+
+
+def _positive(name: str, value: Any, whole: bool = False) -> None:
+    number = isinstance(value, int | float) and not isinstance(value, bool) and not (whole and isinstance(value, float))
+    # RULE: a stuck setting that is not a positive number is refused
+    if not number or value <= 0:
+        kind = "whole number" if whole else "number"
+        raise ConfigError(f"[stuck] {name} = {value!r} is not a positive {kind}")
+
+
+def _stuck(raw: dict[str, Any] | None) -> Stuck:
+    raw = raw or {}
+    default = Stuck()
+    enabled = raw.get("enabled", default.enabled)
+    if not isinstance(enabled, bool):
+        raise ConfigError(f"[stuck] enabled = {enabled!r} is not true or false")
+    values = {name: raw.get(name, getattr(default, name)) for name in ("wait_s", "refusal_window_min", "quiet_min")}
+    for name, value in values.items():
+        _positive(name, value)
+    refusals = raw.get("refusals", default.refusals)
+    _positive("refusals", refusals, whole=True)
+    return Stuck(enabled, values["wait_s"], refusals, values["refusal_window_min"], values["quiet_min"])
+
+
 @dataclass
 class Config:
     repos: Repos
@@ -237,6 +283,7 @@ class Config:
     activity_phone_orgs: tuple[str, ...] = ()  # of those, the ones served beyond this computer
     board_url: str | None = None  # [work] board_url: the project board the work page links to
     stalled_prompt: StalledPrompt = field(default_factory=StalledPrompt)
+    stuck: Stuck = field(default_factory=Stuck)
 
 
 def _repo(value: Any, key: str) -> str:
@@ -281,6 +328,7 @@ def load(path: Path | None = FILE, own_clone: Path | None = None, env: Mapping[s
         *_activity(raw.get("activity")),
         _board_url(raw.get("work")),
         _stalled_prompt(raw.get("stalled_prompt")),
+        _stuck(raw.get("stuck")),
     )
 
 
