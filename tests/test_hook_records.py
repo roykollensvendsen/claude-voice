@@ -372,6 +372,43 @@ def test_a_row_too_masked_to_read_is_not_read_out():
     assert "[hidden]" not in said and hook_records.TOO_HIDDEN in said and "session 11111111" in said
 
 
+def test_a_refused_session_hears_its_call_is_queued_under_the_rows_id():
+    """In dontAsk mode no hook hears the refusal (denials.py), so the bridge tells the session
+    after it queues the call: which row, to carry on, and not to try again."""
+    row = denials.Row("Q3", SESSION, "manager", "Bash", "h", "touch made.txt", False)
+    told = hook_records.to_session(row)
+    assert "Q3" in told and "Bash" in told and "carry on" in told.lower() and "try it again" in told
+    assert "touch made.txt" not in told  # the session knows its own call; nothing is quoted back
+
+
+def test_a_refusal_is_told_only_to_the_session_it_refused():
+    rows = [
+        denials.Row("Q1", SESSION, "", "Bash", "h1", "x", False),
+        denials.Row("Q2", "99999999-0000-0000-0000-000000000000", "", "Edit", "h2", "y", False),
+    ]
+    live = [{"sessionId": SESSION, "name": "lead-a"}, {"sessionId": "someone-else", "name": "other"}]
+    sent = hook_records.messages(rows, live, lambda d: d["name"])
+    assert [(name, "Q1" in text) for name, text in sent] == [("lead-a", True)]
+
+
+class Delivered:
+    def __init__(self):
+        self.sent = []
+
+    async def __call__(self, name, text):
+        self.sent.append((name, text))
+        return {"delivered": True, "detail": ""}
+
+
+@pytest.fixture
+def running():
+    """A live process standing in for the refused session's claude, so the bridge lists it."""
+    started = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    yield started.pid
+    started.kill()
+    started.wait()
+
+
 def bridge(tmp_path, **more):
     (tmp_path / "live").mkdir(parents=True)
     (tmp_path / "projects" / "-home-x").mkdir(parents=True)
@@ -384,6 +421,7 @@ def bridge(tmp_path, **more):
         org_folders=[],
         projects_dir=tmp_path / "projects",
         refusals_state=tmp_path / "state.json",
+        manager_delivery_seconds=0.05,
         proof=True,  # starts no plugins, whatever settings it finds
         **more,
     )
@@ -409,6 +447,20 @@ async def test_the_bridge_tells_a_running_session_of_the_owner_s_yes(tmp_path):
     server.refusals.tell(SESSION, hook_records.told("Q1"))
     await asyncio.gather(*server.deliveries_in_flight)
     assert sent == [("builder", hook_records.told("Q1"))]
+
+
+async def test_the_bridge_tells_the_refused_session_its_queued_row(tmp_path, me, monkeypatch, running):
+    deliver = Delivered()
+    server = bridge(tmp_path, deliver=deliver)
+    record = {"pid": running, "sessionId": SESSION, "cwd": str(tmp_path), "name": "lead-a", "status": "idle"}
+    (tmp_path / "live" / f"{running}.json").write_text(json.dumps(record), encoding="utf-8")
+    recorded(server.refusals, me, "t1", "touch made.txt", monkeypatch)
+    transcript_lines(tmp_path / "projects" / "-home-x" / f"{SESSION}.jsonl", "t1", "touch made.txt")
+    await asyncio.wait_for(server.refusals_tell(), 5)
+    for _ in range(5):
+        await asyncio.sleep(0)
+    assert [name for name, _ in deliver.sent] == ["lead-a"]
+    assert "Q1" in deliver.sent[0][1]
 
 
 async def call_tool(server, name, **args):

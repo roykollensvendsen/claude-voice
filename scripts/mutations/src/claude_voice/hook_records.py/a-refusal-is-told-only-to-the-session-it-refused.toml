@@ -1,0 +1,5 @@
+[[rule]]
+name = "a refusal is told only to the session it refused"
+file = "src/claude_voice/hook_records.py"
+find = '^\s*return \[\(address\(by_id\[row\.session\]\), to_session\(row\)\) for row in rows if row\.session in by_id\]$'
+replace = 'return [(address(d), to_session(row)) for row in rows for d in live]'
