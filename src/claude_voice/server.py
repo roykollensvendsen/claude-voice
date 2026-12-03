@@ -943,7 +943,10 @@ def build_server(
     def count_refusal(refusal: denials.Refusal) -> None:
         watching_stuck.refused(refusal.session, stuck.call_key(refusal.tool, refusal.input))
 
-    refusals = _refusals(projects_dir, refusals_state, launched_roles, manager.store, count_refusal)
+    in_flight: set[asyncio.Future[Any]] = set()  # the bridge's own deliveries still under way
+    # the session a yes is for hears it; reachable is defined further down, and read at each yes
+    told = _session_teller(lambda: reachable(), deliver, manager_delivery_seconds, in_flight)
+    refusals = _refusals(projects_dir, refusals_state, launched_roles, manager.store, count_refusal, told)
 
     def queue_refusals() -> None:
         """Read new refusals from the transcripts; each new row is news the voice reads."""
@@ -1238,7 +1241,6 @@ def build_server(
         return now
 
     sending: dict[str, list[dict[str, Any]]] = {}  # messages still being delivered, by session id
-    in_flight: set[asyncio.Future[Any]] = set()
 
     def commit_of(folder: str) -> str | None:
         return ((gitstatus.read(folder) or {}).get("commit") or {}).get("hash")
@@ -3394,6 +3396,7 @@ def _refusals(
     launched: Callable[[], dict[str, tuple[str, denials.Proc]]],
     store: Store,
     matched: Callable[[denials.Refusal], None],
+    tell: Callable[[str, str], None],
 ) -> hook_records.Refusals | None:
     """The owner's queue of refused calls, or None where the bridge was given no place for it.
     The copies of Claude Code a session may run are found once, as the bridge starts; the
@@ -3411,7 +3414,37 @@ def _refusals(
         matched=matched,
         grants=Grants(store.db),
         owner_only=permissions.owner_only_asks(),
+        tell=tell,
     )
+
+
+def _session_teller(
+    sessions: Callable[[], list[dict[str, Any]]],
+    deliver: Callable[[str, str], Awaitable[dict[str, Any]]],
+    seconds: float,
+    in_flight: set[asyncio.Future[Any]],
+) -> Callable[[str, str], None]:
+    """Tell a running session, by its id, one line from the bridge. The line goes on a task of its
+    own, so the page's answer never waits on the courier; a session not running is not told."""
+
+    async def bounded(name: str, line: str) -> None:
+        try:
+            out = await asyncio.wait_for(deliver(name, line), seconds)
+        except TimeoutError:  # it may still arrive, so it is not sent again
+            log.info("the owner's yes told to %s: no answer in time", name)
+            return
+        log.info("the owner's yes told to %s: %s", name, out.get("delivered"))
+
+    def tell(session: str, line: str) -> None:
+        found = next((d for d in sessions() if d.get("sessionId") == session), None)
+        if found is None:
+            log.info("the owner's yes for session %s not told: it is not running", session[:8])
+            return
+        sent = asyncio.ensure_future(bounded(str(found.get("deliver_to") or found["name"]), line))
+        in_flight.add(sent)
+        sent.add_done_callback(in_flight.discard)
+
+    return tell
 
 
 def _refusal_queue(proof: bool) -> dict[str, Any]:

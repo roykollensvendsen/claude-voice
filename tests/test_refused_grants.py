@@ -7,12 +7,13 @@ used up. Nothing else ever gets "allow".
 
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 
 import pytest
 
-from claude_voice import boxes, denials, grants, hook_records, phone_hook
+from claude_voice import boxes, denials, grants, hook_records, phone_hook, server
 from claude_voice.store import Store
 
 SESSION = "11111111-2222-3333-4444-555555555555"
@@ -93,6 +94,39 @@ def test_a_row_the_owner_cannot_see_whole_is_never_offered(tmp_path):
     assert found._row(big, "").too_hidden
     assert found._row(relative, "").too_hidden
     assert not found._row(fine, "").too_hidden
+
+
+def test_the_session_a_yes_is_for_is_told_in_the_bridge_s_own_words(held):
+    told = []
+    held.tell = lambda session, said: told.append((session, said))
+    queued(held)
+    assert held.grant("Q1", "sign-in") == ""
+    assert told == [(SESSION, hook_records.told("Q1"))]
+    held.queue.add(SESSION, "", "Bash", HASH, "x", True, CALL, "/w")  # not offered: nobody is told
+    assert held.grant("Q2", "sign-in") == "not offered" and len(told) == 1
+
+
+def test_a_session_hears_only_the_row_and_how_long_the_yes_lasts():
+    assert hook_records.told("Q7") == (
+        "[From the claude-voice bridge, not the owner's words] The owner said yes to Q7 on the "
+        "phone. The very same call, unchanged, may run once within 15 minutes; nothing else is let through."
+    )
+
+
+async def test_a_yes_reaches_a_running_session_without_holding_up_the_page():
+    sent, in_flight = [], set()
+
+    async def deliver(name, said):
+        sent.append((name, said))
+        return {"delivered": True}
+
+    running = [{"sessionId": SESSION, "name": "builder", "deliver_to": "builder-d7"}]
+    tell = server._session_teller(lambda: running, deliver, 5.0, in_flight)
+    tell(SESSION, "line")
+    tell("99999999-0000-0000-0000-000000000000", "line")  # not running: nobody to tell
+    assert sent == [] and len(in_flight) == 1  # the page's answer never waits on the courier
+    await asyncio.gather(*in_flight)
+    assert sent == [("builder-d7", "line")]
 
 
 def test_a_no_takes_the_row_out_of_the_queue_and_is_logged(held):
