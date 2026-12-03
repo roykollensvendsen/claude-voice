@@ -1,0 +1,5 @@
+[[rule]]
+name = "cv up takes only a conversation id from the record"
+file = "src/claude_voice/role_up.py"
+find = '^    if not CONVERSATION\.fullmatch\(conversation\):$'
+replace = 'if False:'

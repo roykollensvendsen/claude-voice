@@ -48,3 +48,48 @@ cv peek voice/manager
 
 Both say what to do when they cannot answer, such as when the role is gone or
 not in tmux.
+
+## Bringing a role back: `cv up`
+
+<!-- not run: it starts one of the owner's own roles -->
+```
+cv up builder
+```
+
+`cv up <role>` brings back a role that the bridge's `start_role` started in the
+background, once its session has ended. It runs `claude --bg --resume <id>` in
+the role's folder, with no other flag and no first message. Claude Code then
+wakes the role's own session with the options `start_role` gave it: its name,
+settings and model. Given any other flag, Claude Code would start a copy
+instead. Open the role with `claude attach <name>`, or follow it with `cv ls`
+and `cv peek`.
+
+It refuses, and says why, when:
+
+- the role is retired, unknown, misses something it needs, or its settings
+  file is refused, the same checks `start_role` makes;
+- the bridge has no record of starting the role, or the record does not name
+  that role's own name, a conversation and the role's folder;
+- the role's settings are not those it started with. `start_role` keeps a
+  fingerprint of them in the role's record, and a role started before that
+  has none. Start it fresh with `start_role`;
+- the role's folder does not yet refuse sessions writing the bridge's records.
+  Run `claude-voice permissions` first;
+- the conversation was not held in the role's folder;
+- the conversation, or a session of the role's name, is running, by the
+  bridge's list or by `claude agents --json`;
+- `claude agents --json` fails or gives an answer it cannot read, since then
+  it cannot tell whether the role runs;
+- `claude agents --json --all` does not list the conversation as a background
+  session of the role's name. A role started in a terminal window is such a
+  case: it has no saved options, so it would come back without its settings.
+  Start it again with `start_role`;
+- another `cv up` of the same role is under way.
+
+If Claude Code starts a copy of the conversation instead, `cv up` says so,
+with the copy's id and the `claude stop` command for it.
+
+What `cv up` cannot check: the settings and model Claude Code saved for the
+session itself. Claude Code does not show them, so `cv up` trusts that it
+saved what `start_role` gave it. This was seen with Claude Code 2.1.335. When the role is not
+seen running within 30 seconds, it says so and points at `cv peek`.

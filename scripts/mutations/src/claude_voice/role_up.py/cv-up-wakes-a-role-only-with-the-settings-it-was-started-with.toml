@@ -1,0 +1,5 @@
+[[rule]]
+name = "cv up wakes a role only with the settings it was started with"
+file = "src/claude_voice/role_up.py"
+find = '^    if held\.get\("settings_sha256"\) != start\.fingerprint:$'
+replace = '    if False:'

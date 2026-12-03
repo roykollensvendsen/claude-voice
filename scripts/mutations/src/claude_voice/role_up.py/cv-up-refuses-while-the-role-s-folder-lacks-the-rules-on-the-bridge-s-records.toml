@@ -1,0 +1,5 @@
+[[rule]]
+name = "cv up refuses while the role's folder lacks the rules on the bridge's records"
+file = "src/claude_voice/role_up.py"
+find = '^    if not wanted or not set\(wanted\) <= have:$'
+replace = 'if False:'

@@ -1,0 +1,5 @@
+[[rule]]
+name = "cv up resumes only in the role's own folder"
+file = "src/claude_voice/role_up.py"
+find = '^    if folder != os\.path\.realpath\(start\.folder\):$'
+replace = 'if False:'
