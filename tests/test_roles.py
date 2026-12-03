@@ -105,7 +105,7 @@ class Starter:
         self.calls = []
 
     async def __call__(self, cwd, name, model=None, effort=None, prompt=None, settings=None, **how):
-        self.calls.append({"cwd": cwd, "name": name, "prompt": prompt, "settings": settings})
+        self.calls.append({"cwd": cwd, "name": name, "prompt": prompt, "settings": settings, "how": how})
         (self.live / f"{name}.json").write_text(
             json.dumps(
                 {"pid": PID, "sessionId": f"sid-{name}", "cwd": cwd, "name": name, "kind": "bg", "status": "busy"}
@@ -214,6 +214,46 @@ async def test_the_retired_approver_role_never_starts(tmp_path, world):
         out = await c.call_tool("start_role", {"role": "approver"})
     assert out.is_error and "retired" in out.content[0].text
     assert not starter.calls
+
+
+async def test_a_role_set_to_dont_ask_starts_in_that_mode(tmp_path, world):
+    _, clone, live, table = world
+    table.write_text(f"[roles.contribute]\nfolder = '{clone}'\npermission_mode = 'dontAsk'\n")
+    ready_clone(world)
+    starter = Starter(live)
+    async with Client(bridge(tmp_path, world, starter)) as c:
+        await c.call_tool("start_role", {"role": "contribute"})
+    assert starter.calls[0]["how"]["permission_mode"] == "dontAsk"
+
+
+@pytest.mark.parametrize("mode", ["bypassPermissions", "acceptEdits", "auto", "default", "plan", "dontask", 1])
+async def test_a_role_permission_mode_other_than_dont_ask_refuses_the_start(tmp_path, world, mode):
+    _, clone, live, table = world
+    table.write_text(f"[roles.contribute]\nfolder = '{clone}'\npermission_mode = {json.dumps(mode)}\n")
+    ready_clone(world)
+    starter = Starter(live)
+    async with Client(bridge(tmp_path, world, starter)) as c:
+        out = await c.call_tool("start_role", {"role": "contribute"})
+    assert out.is_error and "permission_mode" in out.content[0].text
+    assert not starter.calls
+
+
+async def test_a_role_without_a_permission_mode_starts_as_before(tmp_path, world):
+    ready_clone(world)
+    starter = Starter(world[2])
+    async with Client(bridge(tmp_path, world, starter)) as c:
+        await c.call_tool("start_role", {"role": "contribute"})
+    assert starter.calls[0]["how"].get("permission_mode") is None
+
+
+def test_a_permission_mode_is_honoured_only_from_the_owners_own_roles_file(tmp_path, monkeypatch):
+    shipped = tmp_path / "built-in.toml"
+    shipped.write_text("[roles.contribute]\nguard = true\npermission_mode = 'dontAsk'\n")
+    monkeypatch.setattr(roles, "BUILT_IN", shipped)
+    assert "permission_mode" not in roles.load(None)["contribute"]
+    mine = tmp_path / "roles.toml"
+    mine.write_text("[roles.contribute]\npermission_mode = 'dontAsk'\n")
+    assert roles.load(mine)["contribute"]["permission_mode"] == "dontAsk"
 
 
 async def test_a_role_whose_settings_file_is_missing_does_not_start(tmp_path, world):

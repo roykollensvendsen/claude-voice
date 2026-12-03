@@ -880,9 +880,10 @@ def background_command(
     remote_control: bool = False,
     terminal: list[str] | None = None,
     shell: str | None = None,
+    permission_mode: str | None = None,
 ) -> list[str]:
     """The command that starts a named session, on a model and effort if given, with extra
-    settings (such as a hook), Remote Control and a first message if given. In the
+    settings (such as a hook), a permission mode, Remote Control and a first message if given. In the
     background, or inside `terminal`, the command that opens a terminal window; there it
     runs through `shell` as a login shell, so it gets the owner's PATH and settings."""
     # RULE: a window runs Claude Code through the owners login shell
@@ -898,6 +899,8 @@ def background_command(
         *(["--model", model] if model else []),
         *(["--effort", effort] if effort else []),
         *(["--settings", settings] if settings else []),
+        # RULE: a role set to dont ask is started with that mode
+        *(["--permission-mode", permission_mode] if permission_mode else []),
         *(["--", prompt] if prompt else []),
     ]
 
@@ -911,6 +914,7 @@ async def start_background(
     settings: str | None = None,
     remote_control: bool = False,
     terminal: list[str] | None = None,
+    permission_mode: str | None = None,
 ) -> None:
     """Start a Claude Code session in the background, as `claude --bg` does from a terminal,
     or inside a terminal window when `terminal` is given.
@@ -920,7 +924,9 @@ async def start_background(
     """
     cli = procs.claude_or_fail()
     shell = login_shell() if terminal else None
-    command = background_command(cli, name, model, effort, prompt, settings, remote_control, terminal, shell)
+    command = background_command(
+        cli, name, model, effort, prompt, settings, remote_control, terminal, shell, permission_mode
+    )
     if terminal:
         opener = procs.find(terminal[0]) or terminal[0]
         window = await asyncio.create_subprocess_exec(

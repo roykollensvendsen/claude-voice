@@ -1,0 +1,5 @@
+[[rule]]
+name = "a role set to dont ask is started with that mode"
+file = "src/claude_voice/transcripts.py"
+find = '^\s*\*\(\["--permission-mode", permission_mode\] if permission_mode else \[\]\),$'
+replace = '        *([] if permission_mode else []),'

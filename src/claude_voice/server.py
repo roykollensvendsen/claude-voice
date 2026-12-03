@@ -1783,6 +1783,7 @@ def build_server(
             raise ToolError(str(exc)) from None
         folder = start.folder
         name = unused_name(start.name)
+        mode = roles.permission_mode(start.spec)  # a role whose permission_mode is not dontAsk does not start
         how, _, _ = how_to_start(str(folder), name, None, None)
         try:
             await start_background(
@@ -1790,6 +1791,7 @@ def build_server(
                 name,
                 prompt=roles.first_message(start.spec, folder, task),
                 settings=start.settings,
+                **({"permission_mode": mode} if mode else {}),
                 **how,
             )
         except Exception as exc:

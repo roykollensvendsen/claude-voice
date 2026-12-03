@@ -25,6 +25,9 @@ USER_FILE = Path("~/.config/claude-voice/roles.toml")
 SETTINGS_DIR = Path("~/.local/state/claude-voice/roles")
 #: Permission modes that would let a role's session skip the checks, never accepted from a role's file.
 SKIPS = ("bypassPermissions", "acceptEdits", "dontAsk")
+#: The one mode a role's entry in the owner's roles file may start its session in: it never
+#: shows a box, and refuses what would ask.
+DONT_ASK = "dontAsk"
 #: The rule lists in a settings file's permissions.
 RULE_LISTS = ("allow", "ask", "deny")
 WAITING = "Wait for the owner to say what they want changed."
@@ -91,7 +94,24 @@ def _built_in() -> dict[str, dict[str, Any]]:
         # RULE: merges is honoured only from the owners own roles file
         if role.pop("merges", None) is not None:
             logger.warning("the built-in role %s says it merges; it is ignored", name)
+        # RULE: a permission mode is honoured only from the owners own roles file
+        if role.pop("permission_mode", None) is not None:
+            logger.warning("the built-in role %s names a permission mode; it is ignored", name)
     return found
+
+
+def permission_mode(role: dict[str, Any]) -> str | None:
+    """The mode the role's session starts in: "dontAsk", the one value accepted, or None to
+    start as before. Any other value is a LookupError naming the field, so the role does not
+    start. A looser mode would let the session act where the owner should be asked."""
+    mode = role.get("permission_mode")
+    # RULE: a role permission mode other than dont ask refuses the start
+    if mode is not None and mode != DONT_ASK:
+        raise LookupError(
+            f'The role\'s permission_mode is {mode!r}; the only value it takes is "{DONT_ASK}". '
+            "Set that, or remove permission_mode from the role."
+        )
+    return mode
 
 
 def own_clone() -> Path | None:
