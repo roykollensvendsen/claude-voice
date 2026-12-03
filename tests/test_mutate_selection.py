@@ -164,6 +164,17 @@ def test_a_removed_row_is_named_in_the_log_as_well(tmp_path, capsys, monkeypatch
     assert mutate._unnamed_removals(base, tmp_path) is False
 
 
+def test_a_base_that_cannot_be_traced_fails_the_removed_row_check(tmp_path, capsys, monkeypatch):
+    """Quality's review c1: an untraced base on a pull request must not pass the check unseen."""
+    rows_repo(tmp_path)
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request")
+    monkeypatch.delenv("ROWS_REMOVED", raising=False)
+    assert mutate._unnamed_removals("0" * 40, tmp_path) is True
+    assert "cannot be traced" in capsys.readouterr().out
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "push")
+    assert mutate._unnamed_removals("0" * 40, tmp_path) is False
+
+
 def git(repo, *args):
     run = subprocess.run(
         ["git", "-C", str(repo), "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", *args],

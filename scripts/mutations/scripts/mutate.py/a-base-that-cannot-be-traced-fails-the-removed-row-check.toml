@@ -1,0 +1,5 @@
+[[rule]]
+name = "a base that cannot be traced fails the removed row check"
+file = "scripts/mutate.py"
+find = '^\s*untraced = judged and base is None$'
+replace = 'untraced = False'

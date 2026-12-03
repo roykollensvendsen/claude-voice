@@ -57,6 +57,7 @@ class Batch:
         self.reviews.mkdir()
         self.state = tmp_path / "state"
         self.gate = "SUCCESS"
+        self.quality = "SUCCESS"
         self.batch_head = self.head
         self.main = self.base
 
@@ -75,8 +76,9 @@ class Batch:
         for number, head, patch in ((4, HEAD_4, self.patch_4), (9, HEAD_9, self.patch_9)):
             self.stamp(number, head, patch)
 
-    def stamp(self, number, head, patch):
+    def stamp(self, number, head, patch, **more):
         body = {
+            **more,
             "by": "quality-claude-voice",
             "verdict": "approve",
             "head": head,
@@ -93,7 +95,12 @@ class Batch:
             return json.dumps({"sha": self.main})
         number = int(args[2])
         if number == BATCH_PR:
-            rollup = [check("quality"), check("windows"), {**check("gate", self.gate), "detailsUrl": GATE_URL}]
+            rollup = [
+                check("quality", self.quality),
+                check("windows"),
+                check("dependabot-batch", "SKIPPED"),
+                {**check("gate", self.gate), "detailsUrl": GATE_URL},
+            ]
             return json.dumps({"body": self.body, "headRefOid": self.batch_head, "statusCheckRollup": rollup})
         head = {4: HEAD_4, 9: HEAD_9}[number]
         return json.dumps(
@@ -197,6 +204,34 @@ def test_the_merge_list_refuses_a_batch_whose_run_is_not_wholly_green_with_the_g
     assert "the batch's run is not wholly green at its head" in refused(built)
     built.gate = "SKIPPED"
     assert "the batch's run is not wholly green at its head" in refused(built)
+
+
+def test_a_batch_run_that_skipped_a_job_main_does_not_let_it_skip_is_refused(made):
+    """Quality's review b1: a member could edit the scope so the batch reads as a member run.
+
+    Its own gate would pass the skips, so main's script keeps its own short list.
+    """
+    built = made()
+    built.quality = "SKIPPED"
+    assert "skipped quality" in refused(built)
+
+
+def test_the_merge_list_refuses_a_body_whose_copied_lines_the_stamps_did_not_record(made):
+    """Quality's review b2: CI reads these lines from the batch body, which can be edited after build."""
+    built = made()
+    built.body = built.body.replace("Left out:", "Row removed: a rule - no reason (#4)\n\nLeft out:")
+    assert "Row removed lines" in refused(built)
+    built.record()
+    built.body = built.body.replace("Left out:", "Ratchet-Exception: coverage - slipped in (#4)\n\nLeft out:")
+    assert "Ratchet-Exception lines" in refused(built)
+
+
+def test_the_merge_list_passes_a_body_whose_copied_lines_every_stamp_recorded(made):
+    built = made()
+    line = "Row removed: a rule - its test went with it"
+    built.stamp(4, HEAD_4, built.patch_4, rows_removed=[line])
+    built.body = built.body.replace("Left out:", f"{line} (#4)\n\nLeft out:")
+    assert any(row.startswith("gh pr merge") for row in built.merge_list())
 
 
 def test_the_merge_list_refuses_when_main_moved(made):

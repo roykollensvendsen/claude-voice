@@ -1,0 +1,5 @@
+[[rule]]
+name = "a batch run that skipped a job main does not let it skip is refused"
+file = "scripts/batch.py"
+find = '^\s*out \+= \[f"the batch.s run skipped \{name\}, which a batch must run" for name in _skipped\(rollup\)\]$'
+replace = 'pass'
