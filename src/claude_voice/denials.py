@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import re
 import threading
 from collections.abc import Callable
@@ -109,7 +108,7 @@ class Reader:
         self.file.parent.mkdir(parents=True, exist_ok=True)
         part = self.file.with_name(self.file.name + ".part")
         part.write_text(json.dumps(state.__dict__), encoding="utf-8")
-        os.replace(part, self.file)
+        part.replace(self.file)
 
     def _new_bytes(self, path: Path) -> bytes:
         """The whole lines added since the kept place, which moves past them."""
