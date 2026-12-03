@@ -1,0 +1,5 @@
+[[rule]]
+name = "a branch name only ever adds checks"
+file = "scripts/ci_scope.py"
+find = '^\s*return FULL if head_ref.startswith\(FULL_REFS\) else MEMBER$'
+replace = '    return MEMBER'

@@ -1,0 +1,5 @@
+[[rule]]
+name = "only the owners own pull request from this repo is a member"
+file = "scripts/ci_scope.py"
+find = '^\s*return bool\(author\) and author == owner and bool\(head_repo\) and head_repo == repo$'
+replace = '    return True'

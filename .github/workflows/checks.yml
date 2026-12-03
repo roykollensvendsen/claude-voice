@@ -2,8 +2,9 @@ name: checks
 
 # pull_request covers every pull request; push:main covers a direct push to main.
 # A commit cannot be both, so the pair never runs the same commit twice.
-# A pull request runs Windows, Python 3.13 and the template only when its paths call for
-# them (scripts/ci_scope.py). Main and the nightly run always run every job, and catch the rest.
+# The owner's own pull request runs the quick checks only, and leaves Windows, the clean install,
+# Python 3.13, the template and quality to the batch it goes into (scripts/ci_scope.py, kind
+# member). A batch, a fork's pull request, dependabot, main and the nightly run run every job.
 on:
   pull_request:
   push:
@@ -28,27 +29,28 @@ permissions:
   contents: read
 
 jobs:
-  # Which of the slower jobs this run needs: all of them, except on a pull request whose
-  # paths none of them is there to catch.
+  # Which kind of run this is: a member (the owner's own pull request from this repository,
+  # not a batch) or full. It reads who wrote the pull request and where its branch is, never
+  # who pushed last. Every slower job is told whether it runs.
   scope:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
+      kind: ${{ steps.scope.outputs.kind }}
       windows: ${{ steps.scope.outputs.windows }}
       python313: ${{ steps.scope.outputs.python313 }}
       template: ${{ steps.scope.outputs.template }}
       quality: ${{ steps.scope.outputs.quality }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0       # the pull request's changed paths are read from its base
       - id: scope
         env:
           EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          OWNER: ${{ github.repository_owner }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPO: ${{ github.repository }}
           HEAD_REF: ${{ github.head_ref }}
-          ACTOR: ${{ github.actor }}
         run: python3 scripts/ci_scope.py scope
 
   # Conventional Commits, over the commits this pull request adds.
@@ -128,7 +130,10 @@ jobs:
         run: uv run pytest -q -p no:cacheprovider --strict-markers
 
   # The README's five-minute start, run on an empty Ubuntu as a stranger would.
+  # A member leaves it to its batch. When the scope failed, its outputs are empty, and it runs.
   clean-install:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.kind != 'member' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -136,10 +141,9 @@ jobs:
 
   quality:
     # The ratchet compares with a base, and a nightly run has none, so it never runs at night.
-    # An ordinary pull request leaves it out: the mutation run and the ratchet run once, on the
-    # batch of approved pull requests (an integration/ branch) that main takes them in. A push
-    # to main and dependabot's own pull request still run it. When the scope job failed, its
-    # outputs are empty, and quality runs.
+    # A member leaves it out: the mutation run and the ratchet run once, on the batch of
+    # approved pull requests (an integration/ branch) that main takes them in. Every full run
+    # runs it. When the scope job failed, its outputs are empty, and quality runs.
     needs: scope
     if: ${{ !cancelled() && github.event_name != 'schedule' && needs.scope.outputs.quality != 'false' }}
     runs-on: ubuntu-latest
