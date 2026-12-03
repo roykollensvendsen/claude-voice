@@ -1,0 +1,5 @@
+[[rule]]
+name = "claims whose expected files overlap are listed and refuse nothing"
+file = "src/claude_voice/claims.py"
+find = '^\s*if met is not None:$'
+replace = '                if False:'

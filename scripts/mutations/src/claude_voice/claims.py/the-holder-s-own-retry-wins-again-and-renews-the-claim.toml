@@ -1,0 +1,5 @@
+[[rule]]
+name = "the holder's own retry wins again and renews the claim"
+file = "src/claude_voice/claims.py"
+find = '^\s*self\.db\.execute\(RENEW, '
+replace = '        pass'

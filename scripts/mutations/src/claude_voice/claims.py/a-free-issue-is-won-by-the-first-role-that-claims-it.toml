@@ -1,0 +1,5 @@
+[[rule]]
+name = "a free issue is won by the first role that claims it"
+file = "src/claude_voice/claims.py"
+find = '^\s*if won:$'
+replace = '            if False:'

@@ -1,0 +1,5 @@
+[[rule]]
+name = "a claim held by another role is refused and names its holder"
+file = "src/claude_voice/claims.py"
+find = '^\s*return Answer\(False, row\["holder"\]'
+replace = '        return Answer(True, holder, "")'
