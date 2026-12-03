@@ -56,14 +56,7 @@ def descends(pid: int, ancestor: int, started: str | None) -> bool:
     # RULE: a dead or reused ancestor pid proves nothing
     if started is None or start_ticks(ancestor) != started:
         return False
-    for _ in range(MAX_DEPTH):
-        if pid == ancestor:
-            return True
-        fields = _stat(pid)
-        if fields is None:
-            return False
-        pid = int(fields[1])  # the parent
-    return False
+    return ancestor in dict(_above(pid))
 
 
 def program(pid: int) -> Path | None:
@@ -76,26 +69,32 @@ def program(pid: int) -> Path | None:
         return None
 
 
+def _step(pid: int) -> tuple[str, int] | None:
+    """A process's start ticks and its parent, or None when it is gone or is init."""
+    fields = _stat(pid)
+    if fields is None or pid <= 1:
+        return None
+    return fields[19], int(fields[1])
+
+
 def _above(pid: int) -> Iterator[tuple[int, str]]:
     """`pid` and each process above it, up to but not including init, with its start ticks."""
     for _ in range(MAX_DEPTH):
-        fields = _stat(pid)
-        if fields is None or pid <= 1:
+        step = _step(pid)
+        if step is None:
             return
-        yield pid, fields[19]
-        pid = int(fields[1])  # the parent
+        yield pid, step[0]
+        pid = step[1]
 
 
 def nearest(pid: int, wanted: Callable[[int], bool]) -> tuple[int, str, bool] | None:
     """The nearest process at or above `pid` that is `wanted`: its pid, its start ticks, and
     whether another wanted process runs above it. None when there is none."""
-    found: tuple[int, str] | None = None
-    for each, ticks in _above(pid):
-        if wanted(each):
-            if found:
-                return (*found, True)
-            found = (each, ticks)
-    return (*found, False) if found else None
+    hits = filter(lambda hit: wanted(hit[0]), _above(pid))
+    found = next(hits, None)
+    if found is None:
+        return None
+    return (*found, next(hits, None) is not None)
 
 
 def peer_pid(sock: Any) -> int | None:
@@ -105,5 +104,10 @@ def peer_pid(sock: Any) -> int | None:
     # RULE: without the kernels word on the sender no report is taken
     if option is None or sock is None:
         return None
+    return _sender(sock, option)
+
+
+def _sender(sock: Any, option: int) -> int | None:
+    """The sender's pid from the kernel's peer credentials; 0 there means none."""
     pid, _uid, _gid = struct.unpack("3i", sock.getsockopt(socket.SOL_SOCKET, option, struct.calcsize("3i")))
     return pid or None
