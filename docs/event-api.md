@@ -454,6 +454,26 @@ the session through that wait and no other way. It closes, with `how` saying why
 The bridge looks every five seconds. It closes a prompt once no hook has waited on it
 for thirty seconds, so a killed hook's prompt is gone within about a minute and a half.
 
+## A refused call, run once
+
+A session that runs without prompts gets some calls refused. The owner can let one
+such call run once, from here, and nowhere else
+([ADR-CV-025](../decisions/ADR-CV-025-a-tap-on-the-phone-lets-one-refused-call-run-once.md)).
+
+| Call | Answer |
+| --- | --- |
+| `GET /api/v1/refused` | the calls offered for a yes: `{"rows": [{"row", "session", "role", "tool", "fields": [{"name", "text"}], "minutes"}]}`. `fields` holds every part of the call its fingerprint covers, whole and unmasked. The page shows them all before a yes. Never cached |
+| `POST /api/v1/refused/{row}` | `{"yes": true}` or `{"yes": false}`, as JSON. `200` with `{"row", "said": "yes", "minutes"}` or `{"row", "said": "no"}`; `404` with `{"error": "gone"}`; `409` with `{"error"}` saying why a yes cannot be given |
+
+Both take the signed-in cookie alone: a bearer token gets `401`, so the voice can
+neither read nor answer these. A `POST` needs the bridge's own `Origin`, and a body
+that is not JSON gets `415`.
+
+A yes lets the very same call, from the same session's own Claude process, run once
+within `minutes`. The session hears of it in fixed words from the bridge. A call too
+long to show whole, or one the owner's own rules keep for the terminal, is never
+offered, and a yes for it gets `409`.
+
 ## A question left waiting
 
 A session that waits on a question or a permission prompt while nobody is at the
