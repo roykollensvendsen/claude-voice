@@ -35,6 +35,8 @@ FIELDS = ("session_id", "tool_use_id", "tool", "hash")
 #: How long after its last change a transcript is still read for refusals.
 RECENT_SECONDS = 600
 TOO_HIDDEN = "too much is hidden to read out; it stays with the manager"
+#: Why a yes is refused while [refused] yes_from_phone is off.
+YES_OFF = "a yes from the phone is off in the bridge's settings"
 
 
 def alive(proc: denials.Proc) -> bool:
@@ -86,9 +88,11 @@ class Refusals:
         owner_only: frozenset[str] = frozenset(),
         home: Path | None = None,
         tell: Callable[[str, str], None] | None = None,
+        yes_on: bool = False,
     ) -> None:
         self.projects_dir, self.launched, self.clock = projects_dir, launched, clock
         self.tell = tell or (lambda session, line: None)  # one line to a running session, by id
+        self.yes_on = yes_on  # [refused] yes_from_phone: off until a screen shows every field
         self.is_claude = is_claude
         self.matched = matched  # told each matched refusal, the repeats too (stuck.py)
         self.matcher = denials.Matcher(denials.Binder(alive), hash_of)
@@ -148,6 +152,9 @@ class Refusals:
         row = self.queue.rows.get(row_id)
         if row is None or self.grants is None:
             return "gone"
+        # RULE: no yes is taken until the owner turns the phone's yes on
+        if not self.yes_on:
+            return YES_OFF
         # RULE: an owner-only call is never offered granted or allowed
         if row.too_hidden or self.kept_for_owner(row):
             return "not offered"

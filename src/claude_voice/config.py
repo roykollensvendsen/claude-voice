@@ -53,6 +53,10 @@ runs from, so the file is only needed to change something:
 
     [voice]                                     # the voice call's own tools (#405)
     dispatcher = true                           # false drops use_read_tool from the list
+
+    [refused]                                   # a refused call, run once (docs/event-api.md)
+    yes_from_phone = false                      # whether the page's yes is taken; on only once the
+                                                # phone app shows every field of the call
 """
 
 from __future__ import annotations
@@ -291,6 +295,15 @@ def _voice(raw: dict[str, Any] | None) -> Voice:
     return Voice(dispatcher)
 
 
+def _refused_yes(raw: Any) -> bool:
+    """[refused] yes_from_phone: whether the page's yes for a refused call is taken. Off unless
+    the owner turns it on, since a yes is fair only from a screen that shows the whole call."""
+    value = raw.get("yes_from_phone", False) if isinstance(raw, dict) else False
+    if not isinstance(value, bool):
+        raise ConfigError(f"[refused] yes_from_phone = {value!r} is not true or false")
+    return value
+
+
 @dataclass
 class Config:
     repos: Repos
@@ -311,6 +324,7 @@ class Config:
     stalled_prompt: StalledPrompt = field(default_factory=StalledPrompt)
     stuck: Stuck = field(default_factory=Stuck)
     voice: Voice = field(default_factory=Voice)
+    refused_yes: bool = False  # [refused] yes_from_phone: whether the page's yes is taken
 
 
 def _repo(value: Any, key: str) -> str:
@@ -357,6 +371,7 @@ def load(path: Path | None = FILE, own_clone: Path | None = None, env: Mapping[s
         _stalled_prompt(raw.get("stalled_prompt")),
         _stuck(raw.get("stuck")),
         _voice(raw.get("voice")),
+        _refused_yes(raw.get("refused")),
     )
 
 

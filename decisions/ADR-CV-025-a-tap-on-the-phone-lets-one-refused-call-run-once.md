@@ -47,7 +47,8 @@ the yes in fixed words from the bridge.
 - Fingerprints now cover the call's folder too. Rows recorded before this change
   no longer match, so they are never let through. They fail closed.
 - Worse: the phone app must show each field before the owner can say yes. A
-  page that hides one field is not enough, and the app has to keep up.
+  page that hides one field is not enough, and the app has to keep up. So the
+  yes ships switched off, and the bridge takes none until the owner turns it on.
 - Where the service manager cannot be asked, as on Windows, no yes is ever
   trusted, so nothing is let through there.
 

@@ -469,6 +469,10 @@ Both take the signed-in cookie alone: a bearer token gets `401`, so the voice ca
 neither read nor answer these. A `POST` needs the bridge's own `Origin`, and a body
 that is not JSON gets `415`.
 
+A yes is taken only when the settings file's `[refused] yes_from_phone` is `true`. It is
+off by default: turn it on only once the phone app shows every field before a yes. Until
+then each yes gets `409`, and a no still works.
+
 A yes lets the very same call, from the same session's own Claude process, run once
 within `minutes`. The session hears of it in fixed words from the bridge. A call too
 long to show whole, or one the owner's own rules keep for the terminal, is never
