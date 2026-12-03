@@ -164,6 +164,14 @@ class Refusals:
             self.grants.note("no", row, signin)
         return row is not None
 
+    def offers(self) -> list[dict[str, Any]]:
+        """The rows the owner may say yes to, each with every field its hash covers, whole: what
+        the yes would let run is exactly what the page shows. Rows not offered are left out."""
+        return [_offer(row) for row in list(self.queue.rows.values()) if self._offered_now(row)]
+
+    def _offered_now(self, row: denials.Row) -> bool:
+        return not row.too_hidden and not self.kept_for_owner(row)
+
     def decide(self, row_id: str, yes: bool, signin: str) -> tuple[int, dict[str, Any]]:
         """The page's yes or no for row `row_id`, as an HTTP status and what the page is told."""
         if not yes:
@@ -180,6 +188,14 @@ class Refusals:
         row_id = self.grants.take(record.session, proc, record.tool, record.hash)
         row = self.granted.pop(row_id, None) if row_id else None
         return row is not None and not self.kept_for_owner(row)
+
+
+def _offer(row: denials.Row) -> dict[str, Any]:
+    """One row as the page shows it before a yes."""
+    # RULE: the page sees every field of a call's hash whole before a yes
+    fields = [{"name": name, "text": text} for name, text in denials.hashed(row.tool, row.given, row.cwd)]
+    return {"row": row.id, "session": row.session, "role": row.role, "tool": row.tool, "fields": fields,
+            "minutes": GRANT_MINUTES}
 
 
 def said(row: denials.Row) -> str:

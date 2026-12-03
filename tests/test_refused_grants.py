@@ -112,6 +112,26 @@ def test_the_page_hears_what_became_of_its_yes_or_no(held):
     assert held.decide("Q2", False, "sign-in") == (404, {"error": "gone"})
 
 
+def test_the_page_sees_every_field_of_a_call_s_hash_whole_before_a_yes(held):
+    long = {"command": "echo " + "x" * 7000}
+    queued(held, long)
+    [offer] = held.offers()
+    assert offer["row"] == "Q1" and offer["tool"] == "Bash" and offer["minutes"] == 15
+    assert offer["fields"] == [
+        {"name": "command", "text": long["command"]},
+        {"name": "sandbox off", "text": "no"},
+        {"name": "folder", "text": "/w"},
+    ]
+
+
+def test_a_call_not_offered_is_not_listed_for_a_yes(held, monkeypatch):
+    queued(held)
+    held.queue.add(SESSION, "", "Bash", HASH, "x", True, CALL, "/w")  # too hidden to show whole
+    assert [o["row"] for o in held.offers()] == ["Q1"]
+    monkeypatch.setattr(boxes, "cause", lambda box, rules, home: boxes.OWNER_ONLY + "Bash(touch:*)")
+    assert held.offers() == []
+
+
 def test_every_hashed_field_is_named_for_the_owner():
     edit = {"file_path": "/a", "old_string": "OLD", "new_string": "NEW", "replace_all": True}
     assert denials.hashed("Edit", edit, "/w") == [

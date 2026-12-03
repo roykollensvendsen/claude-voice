@@ -3295,6 +3295,7 @@ def build_server(
             local_port=local_port,
             # the page's yes for one refused call; the voice carries a bearer and is refused there
             refused=getattr(refusals, "decide", None),
+            offers=getattr(refusals, "offers", None),
         ).routes(mcp)
 
     mcp.prompt_book = prompt_book  # type: ignore[attr-defined]  # for tests
