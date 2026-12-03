@@ -317,7 +317,11 @@ but names `main` or `master` is refused too, from the forms under `other pushes`
   file by its path. So are the commands that copy a file, `cp` and `rsync`,
   and those that print its bytes in another form, `base64`, `xxd` and `od`.
   The table lists these readers and the files once, and the bridge writes every
-  pair as a rule. The files are:
+  pair as a rule. The Read tool opens a file with no shell command at all, so
+  the bridge also refuses each file to it, folder and all. A Read rule without
+  `~/` or `//` in front counts from the session's own folder only. So
+  `secrets.yaml` is refused from the root, and a session here cannot read the
+  one in the garage door's repository. The files are:
 
 | File | Whose secret |
 | --- | --- |
@@ -325,7 +329,8 @@ but names `main` or `master` is refused too, from the forms under `other pushes`
 | `~/.config/claude-voice/machines/` | the hub's keys for the other machines |
 | `~/.config/dreame…` | the robot vacuum plugin's cloud sign-in |
 | `~/.config/tv-mcp…` | the TV plugin's keys |
-| `secrets.yaml` | the garage door's firmware secrets |
+| `~/.config/heatpump-mcp…`, `~/.config/xbox-mcp…`, `~/.config/ams-mcp…`, `~/.config/mister-mcp…`, `~/.config/garage-door…` | the heat pump, Xbox, power meter, MiSTer and garage door plugins' own files |
+| `secrets.yaml`, in any folder | the garage door's firmware secrets |
 | `~/.config/gh/hosts.yml` | the GitHub command line's sign-in |
 | `~/.claude/.credentials.json` | Claude Code's own sign-in |
 | `~/.config/messages-mcp/` | the messages plugin's keys, who may reach it, and its undo delay |
