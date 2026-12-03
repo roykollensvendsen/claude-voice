@@ -1,0 +1,5 @@
+[[rule]]
+name = "the merge list refuses a batch head that is not its last recorded tip"
+file = "scripts/batch.py"
+find = '^\s*if head != entries\[-1\].tip:$'
+replace = '    if False:'

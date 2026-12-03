@@ -1,0 +1,5 @@
+[[rule]]
+name = "a members patch is recomputed from the branch and must equal the recorded one"
+file = "scripts/batch.py"
+find = '^\s*if recomputed.get\(e.number\) != e.patch_id$'
+replace = '        if False'

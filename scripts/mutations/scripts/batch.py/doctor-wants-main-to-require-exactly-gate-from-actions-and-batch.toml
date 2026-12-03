@@ -1,0 +1,5 @@
+[[rule]]
+name = "doctor wants main to require exactly gate from actions and batch"
+file = "scripts/batch.py"
+find = '^\s*if have.get\("gate"\) != ACTIONS_APP:$'
+replace = '    if False:'
