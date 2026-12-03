@@ -140,8 +140,10 @@ These habits keep a session from raising boxes. The line quoted above has the
 full form.
 
 - **One plain command per shell call.** No `&&`, `;` or `|`, and no awk or sed
-  programs. Read files with Read, search with Grep or one plain grep with no
-  pipe, and change them with Edit or Write. This is a habit; nothing enforces it.
+  programs. Read files with Read, and change them with Edit or Write. Search
+  with one plain grep per call: a fixed word, no backslashes, and `-e` before a
+  pattern that starts with a dash. Or use the Grep tool where the session has
+  one. This is a habit; nothing enforces it.
 - **gh commands carry literal values only.** No `$` and no loops, and one gh
   command per call. Text that holds a `$` goes in a file, passed with
   `--body-file`. The session hook refuses a gh command that breaks this.
