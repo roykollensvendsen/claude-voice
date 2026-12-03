@@ -1,0 +1,5 @@
+[[rule]]
+name = "removed rows are judged on pull requests and not again on mains push"
+file = "scripts/mutate.py"
+find = '^\s*return event != "push"$'
+replace = 'return True'
