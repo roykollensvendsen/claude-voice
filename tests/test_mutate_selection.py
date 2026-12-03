@@ -104,6 +104,32 @@ def test_a_test_files_imports_are_read_without_running_it(tmp_path):
     assert mutate.imported_files(tests / "test_x.py", tmp_path) == {"tests/helpers_for_tests.py"}
 
 
+def test_with_the_option_a_rule_whose_source_imports_a_changed_module_is_selected(tmp_path):
+    """v1.2 f3: behind a flag that is off, until two batches have measured it."""
+    pkg = tmp_path / "src" / "pkg"
+    pkg.mkdir(parents=True)
+    (pkg / "helper.py").write_text("x = 1\n", encoding="utf-8")
+    (pkg / "source.py").write_text("from . import helper\nfrom pkg.other import y\nimport os\n", encoding="utf-8")
+    (pkg / "other.py").write_text("y = 2\n", encoding="utf-8")
+    assert mutate.source_imports(pkg / "source.py", tmp_path) == {"src/pkg/helper.py", "src/pkg/other.py"}
+
+    def picked(changed, follow):
+        rows = [SOURCE, KEPT]
+        found = mutate.selected(
+            rows,
+            changed,
+            [],
+            WHOLE,
+            lambda t: [],
+            lambda p: set(),
+            sources_of=(lambda p: mutate.source_imports(tmp_path / p, tmp_path)) if follow else None,
+        )
+        return [rule["name"] for rule in found]
+
+    assert picked(["src/pkg/helper.py"], follow=False) == []
+    assert picked(["src/pkg/helper.py"], follow=True) == ["a source rule"]
+
+
 def git(repo, *args):
     run = subprocess.run(
         ["git", "-C", str(repo), "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", *args],
