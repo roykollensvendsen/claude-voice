@@ -3,7 +3,8 @@
 Before Claude Code decides a call, the phone hook sends the session, the call's id, the tool and
 a hash of what the call would do over a Unix socket. The bridge names the sender from the kernel
 and keeps the record only for the claude process that speaks for that session. The hook never
-waits long and never stops a call; the door never answers allow or deny.
+waits long and never stops a call; the door never answers deny, and answers allow only as
+test_refused_grants.py shows.
 """
 
 from __future__ import annotations
@@ -77,7 +78,7 @@ def test_a_call_s_hash_covers_everything_the_call_would_do():
 
 def test_the_hook_hashes_a_call_with_the_folder_it_runs_in(tmp_path, monkeypatch):
     sent = []
-    monkeypatch.setattr(phone_hook, "_send", lambda record, path: sent.append(record))
+    monkeypatch.setattr(phone_hook, "_send", lambda record, path: (sent.append(record), (b"ok\n", None))[1])
     phone_hook.send_record(hook_input(cwd="/w"), tmp_path / "hook.sock")
     assert sent[0]["hash"] == phone_hook.call_hash("Bash", {"command": "touch made.txt"}, "/w")
 
@@ -416,7 +417,7 @@ def test_a_hook_with_no_runtime_variable_still_sends_its_record(monkeypatch, tmp
     folder = runtime(tmp_path)
     monkeypatch.setattr(phone_hook, "RUN_USER", tmp_path)
     sent = []
-    monkeypatch.setattr(phone_hook, "_send", lambda record, path: sent.append(path))
+    monkeypatch.setattr(phone_hook, "_send", lambda record, path: (sent.append(path), (b"ok\n", None))[1])
     hook_input = {"hook_event_name": "PreToolUse", "session_id": SESSION, "tool_use_id": "t1", "tool_name": "Bash"}
     phone_hook.record_call({**hook_input, "tool_input": {"command": "ls"}})
     assert sent == [folder / "claude-voice" / "hook.sock"]

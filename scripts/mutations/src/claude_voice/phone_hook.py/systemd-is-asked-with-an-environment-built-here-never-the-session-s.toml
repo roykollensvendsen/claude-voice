@@ -1,0 +1,5 @@
+[[rule]]
+name = "systemd is asked with an environment built here, never the session's"
+file = "src/claude_voice/phone_hook.py"
+find = '^\s*env = \{"XDG_RUNTIME_DIR": str\(runtime\), "DBUS_SESSION_BUS_ADDRESS": f"unix:path=\{runtime\}/bus"\}$'
+replace = '    env = dict(os.environ)'

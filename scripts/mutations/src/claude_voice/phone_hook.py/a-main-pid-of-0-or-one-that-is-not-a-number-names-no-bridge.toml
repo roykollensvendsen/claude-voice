@@ -1,0 +1,5 @@
+[[rule]]
+name = "a main pid of 0 or one that is not a number names no bridge"
+file = "src/claude_voice/phone_hook.py"
+find = '^\s*return int\(text\) if text\.isdecimal\(\) and int\(text\) > 0 else None$'
+replace = '    return int(text) if text.lstrip("-").isdigit() else None'
