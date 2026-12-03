@@ -280,6 +280,33 @@ def test_a_courier_with_a_friendly_name_is_still_the_bridge(world, tmp_path):
     assert nodes[BRIDGE_NODE]["talks_to"] == [b]
 
 
+def test_the_tree_and_the_feed_read_the_session_registry_by_one_reader(world, monkeypatch):
+    """#286 item 4: one reader of Claude Code's registry of sessions, for the tree and the feed."""
+    from claude_voice import events
+
+    sid, _ = world.session("app-1")
+    seen = []
+    real = events.read_registry
+    monkeypatch.setattr(events, "read_registry", lambda live_dir: seen.append(live_dir) or real(live_dir))
+    assert sid in by_id(world.tree().build())
+    assert [d["sessionId"] for d in events.read_live(world.live, alive=lambda pid: True)] == [sid]
+    assert seen == [world.live, world.live]
+
+
+def test_a_courier_counts_as_the_bridge_even_after_its_process_ended(world, tmp_path):
+    """A courier lives for one message; its messages stay the bridge's once it has gone."""
+    courier_dir = tmp_path / "claude-voice-msg-abc"
+    courier_dir.mkdir()
+    (world.live / "courier.json").write_text(
+        json.dumps({"pid": 4242, "sessionId": "sid-c", "cwd": str(courier_dir), "name": "Owner via stemmen"})
+    )
+    b, b_cwd = world.session("beta")
+    world.transcript(b, b_cwd, [peer_message("Owner via stemmen", "uds:/run/user/1000/cc-socks/4242.sock")])
+    tree = world.tree()
+    tree.alive = lambda pid: pid != 4242
+    assert by_id(tree.build())[BRIDGE_NODE]["talks_to"] == [b]
+
+
 def test_a_session_whose_helpers_cannot_be_listed_still_shows(world):
     a, _ = world.session("alpha")
 

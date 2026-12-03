@@ -154,7 +154,6 @@ LAYERS = {
         (
             "events",
             "mailbox",
-            "tree",
             "approvals",
             "machines",
             "plugin_desk",
@@ -175,6 +174,7 @@ LAYERS = {
     "plugin_tools": 3,  # writes the settings file through settings_edit, for the command line
     "role_up": 3,  # brings an ended role back through role_start's checks, for the command line
     "quiet": 3,  # the silent-manager look, built on idle's episode memory
+    "tree": 3,  # the session tree, which reads the running sessions through events
     "server": 4,  # where it is all put together
     **dict.fromkeys(("cli", "cv"), 5),  # the command lines
 }
