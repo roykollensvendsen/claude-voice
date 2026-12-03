@@ -367,6 +367,8 @@ SECRETS = [
     ("deploy --password hunter2 --host x", "hunter2"),
     ("vault login s3cr3tpass", "s3cr3tpass"),
     ("echo hunter2", "hunter2"),
+    ("echo hunter", "hunter"),
+    ("unlock correct-horse-battery", "correct-horse-battery"),
     ("not 'closed", "closed"),
 ]
 
@@ -375,6 +377,13 @@ SECRETS = [
 def test_a_box_read_to_the_voice_carries_only_words_known_to_be_plain(command, secret):
     line = answers.spoken("Bash", command)
     assert secret not in line and "more words" in line
+
+
+def test_only_a_known_program_shows_the_words_after_it():
+    assert answers.spoken("Bash", "/usr/bin/git status") == "/usr/bin/git status"
+    assert answers.spoken("Bash", "docker compose up") == "docker compose up"
+    assert answers.spoken("Bash", "echo hunter") == "echo and 1 more words"
+    assert answers.spoken("Bash", "unlock correct-horse-battery") == "unlock and 1 more words"
 
 
 def test_a_plain_command_is_read_out_whole_and_a_long_one_is_cut():

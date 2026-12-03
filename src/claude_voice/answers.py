@@ -38,6 +38,30 @@ SPOKEN_INPUT = 120  # characters of what an approval would run that the voice is
 PATH_TOOLS = frozenset({"Read", "Edit", "Write", "NotebookEdit"})  # their box shows a file's path
 PROGRAM = re.compile(r"[A-Za-z0-9._/-]{1,40}")
 SUBCOMMAND = re.compile(r"[a-z][a-z-]{0,23}")  # no digits: `login s3cr3tpass` is a value, not a subcommand
+#: Programs whose next words are subcommands; after any other program, such as `echo`, they may be a secret.
+SUBCOMMAND_PROGRAMS = frozenset(
+    {
+        "apt",
+        "brew",
+        "cargo",
+        "claude",
+        "claude-voice",
+        "docker",
+        "gh",
+        "git",
+        "go",
+        "kubectl",
+        "make",
+        "npm",
+        "pip",
+        "pnpm",
+        "poetry",
+        "systemctl",
+        "uv",
+        "uvx",
+        "yarn",
+    }
+)
 FLAG = re.compile(r"-[A-Za-z]|--[a-z][a-z0-9-]{0,30}")  # a bare flag, never one with its value joined on
 PATH = re.compile(r"[A-Za-z0-9._~/-]+")
 
@@ -113,6 +137,12 @@ def _plain_path(word: str) -> bool:
     return ("/" in word or word.startswith(".")) and bool(PATH.fullmatch(word)) and not _keylike(word)
 
 
+def _subcommands(words: list[str]) -> int:
+    """How many words straight after the program may be read as its subcommands."""
+    # RULE: only a known program shows the words after it
+    return 2 if Path(words[0]).name in SUBCOMMAND_PROGRAMS else 0
+
+
 def _plain_command(command: str) -> tuple[list[str], int]:
     """The words of a command known to be plain, and how many others were left out."""
     try:
@@ -124,7 +154,7 @@ def _plain_command(command: str) -> tuple[list[str], int]:
     for i, word in enumerate(words):
         if i == 0:
             plain = bool(PROGRAM.fullmatch(word)) and not _keylike(word)
-        elif leading and i <= 2 and len(shown) == i and SUBCOMMAND.fullmatch(word):
+        elif leading and i <= _subcommands(words) and len(shown) == i and SUBCOMMAND.fullmatch(word):
             plain = True  # up to two subcommand words, straight after the program
         else:
             leading = False
