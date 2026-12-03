@@ -252,6 +252,7 @@ def test_line_15_is_retired_so_a_merge_at_night_is_judged_as_in_the_day(place):
     for command in ("gh pr merge 12 --rebase", "gh pr merge 12 --admin --rebase"):
         at_night, in_the_day = bash(command, place, now=NIGHT), bash(command, place, now=DAY)
         assert 15 not in at_night.lines, command
+        assert 8 in at_night.lines, command
         assert at_night.lines == in_the_day.lines, command
 
 
