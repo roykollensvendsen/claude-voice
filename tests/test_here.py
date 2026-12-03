@@ -40,7 +40,7 @@ def test_the_ipv6_loopback_is_this_computer_too():
     assert from_here(scope(client="::1")) is True
 
 
-@pytest.mark.parametrize("peer", ["100.66.86.99", "192.168.1.20", "", "not-an-address"])
+@pytest.mark.parametrize("peer", ["100.64.0.1", "192.168.1.20", "", "not-an-address"])
 def test_a_request_from_another_computer_is_not_from_here(peer):
     assert from_here(scope(client=peer)) is False
 
@@ -62,7 +62,7 @@ def test_a_forwarded_request_is_not_from_here(header):
     "host",
     [
         "hub-host.example.ts.net:8814",
-        "100.66.86.99:8813",
+        "100.64.0.1:8813",
         f"127.0.0.1:{PORT + 1}",
         "127.0.0.1",
         f"evil.example:{PORT}",
