@@ -161,6 +161,78 @@ def test_a_stuck_setting_that_is_not_a_positive_number_is_refused(tmp_path, body
         config.load(f, env={"HOME": str(tmp_path)})
 
 
+def _lines(path, *entries):
+    import json
+
+    path.write_text("".join(json.dumps(e) + "\n" for e in entries))
+    return path
+
+
+def _assistant(*content):
+    return {"type": "assistant", "message": {"content": list(content)}}
+
+
+def _result(tool_id):
+    return {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": tool_id}]}}
+
+
+def test_the_transcript_shows_its_size_and_whether_a_tool_call_is_still_open(tmp_path):
+    use = {"type": "tool_use", "id": "t1", "name": "Bash", "input": {}}
+    running = _lines(tmp_path / "a.jsonl", _assistant({"type": "text", "text": "hi"}), _assistant(use))
+    assert stuck.transcript_state(running) == (running.stat().st_size, True)
+    done = _lines(tmp_path / "b.jsonl", _assistant(use), _result("t1"))
+    assert stuck.transcript_state(done)[1] is False
+    talk = _lines(tmp_path / "c.jsonl", _assistant({"type": "text", "text": "done"}))
+    assert stuck.transcript_state(talk)[1] is False
+
+
+def test_entries_that_are_not_turns_do_not_hide_an_open_tool_call(tmp_path):
+    use = {"type": "tool_use", "id": "t1", "name": "Bash", "input": {}}
+    path = _lines(tmp_path / "a.jsonl", _assistant(use), {"type": "system", "subtype": "x"}, {"type": "progress"})
+    assert stuck.transcript_state(path)[1] is True
+
+
+def test_a_missing_or_broken_transcript_is_empty_and_closed(tmp_path):
+    assert stuck.transcript_state(tmp_path / "none.jsonl") == (0, False)
+    broken = tmp_path / "x.jsonl"
+    broken.write_text('{"type": "assistant", "mess\n')
+    assert stuck.transcript_state(broken)[1] is False
+
+
+def test_the_same_call_gives_the_same_key_and_another_call_another():
+    assert stuck.call_key("Bash", {"command": "ls"}) == stuck.call_key("Bash", {"command": "ls"})
+    assert stuck.call_key("Bash", {"command": "ls"}) != stuck.call_key("Bash", {"command": "pwd"})
+    assert stuck.call_key("Bash", {"command": "ls"}) != stuck.call_key("Read", {"command": "ls"})
+
+
+def test_every_matched_refusal_is_counted_for_a_stuck_session(tmp_path, monkeypatch):
+    """Each refusal matched to its record reaches the watcher, also the repeats the queue keeps once."""
+    import os
+
+    import test_hook_records as h
+
+    from claude_voice import denials, hook_records, phone_hook
+
+    me = denials.Proc(os.getpid(), hook_records.lineage.start_ticks(os.getpid()))
+    (tmp_path / "projects" / "-home-x").mkdir(parents=True)
+    seen_refusals = []
+    found = hook_records.Refusals(
+        tmp_path / "projects",
+        tmp_path / "state.json",
+        phone_hook.call_hash,
+        lambda: {h.SESSION: ("manager", me)},
+        lambda pid: False,
+        matched=seen_refusals.append,
+    )
+    path = tmp_path / "projects" / "-home-x" / f"{h.SESSION}.jsonl"
+    for n in (1, 2, 3):
+        h.recorded(found, me, f"t{n}", "touch made.txt", monkeypatch)
+        h.transcript_lines(path, f"t{n}", "touch made.txt")
+        found.scan()
+    assert len(found.queue.rows) == 1
+    assert [(r.session, r.tool) for r in seen_refusals] == [(h.SESSION, "Bash")] * 3
+
+
 def test_a_session_that_stops_is_forgotten(world):
     clock, watch = world
     later(clock, watch, 0, seen("waiting"))

@@ -70,6 +70,7 @@ from . import (
     procs,
     prompts,
     quiet,
+    redact,
     renames,
     restarts,
     role_start,
@@ -78,6 +79,7 @@ from . import (
     routing,
     software,
     stalled,
+    stuck,
     tailnet,
     temp_disk,
     titles,
@@ -664,6 +666,11 @@ def _idle_watch(given: idle.Watch | None, clock: Callable[[], float]) -> idle.Wa
     return given or idle.Watch(config.STATE_DIR.expanduser(), clock=clock)
 
 
+def _stuck_watch(given: stuck.Watch | None, settings: config.Stuck, clock: Callable[[], float]) -> stuck.Watch:
+    """The watch a test hands in, or one with the settings' thresholds."""
+    return given or stuck.Watch(settings.limits(), clock=clock)
+
+
 def _stalled_parts(
     given: stalled.Watch | None, tmux: Callable[[list[str]], str] | None, after_min: float, clock: Callable[[], float]
 ) -> tuple[stalled.Watch, Callable[[list[str]], str]]:
@@ -732,6 +739,7 @@ def build_server(
     manager_delivery_seconds: float = 60.0,
     stalled_watch: stalled.Watch | None = None,
     stalled_tmux: Callable[[list[str]], str] | None = None,
+    stuck_watch: stuck.Watch | None = None,  # None: one with the settings' thresholds
     temp_watch: temp_disk.Watch | None = None,  # None: the machine's own temporary disk
     proof: bool = False,  # a bridge for a test or a proof: it starts no plugins, whatever its settings
     # Why each box came: labelled and logged as it arrives, and read back for the work page.
@@ -892,7 +900,13 @@ def build_server(
                 out[str(held["id"])] = (name, denials.Proc(int(held["pid"]), str(held["started"])))
         return out
 
-    refusals = _refusals(projects_dir, refusals_state, launched_roles)
+    stuck_settings = repos.stuck
+    watching_stuck = _stuck_watch(stuck_watch, stuck_settings, manager.clock)
+
+    def count_refusal(refusal: denials.Refusal) -> None:
+        watching_stuck.refused(refusal.session, stuck.call_key(refusal.tool, refusal.input))
+
+    refusals = _refusals(projects_dir, refusals_state, launched_roles, count_refusal)
 
     def queue_refusals() -> None:
         """Read new refusals from the transcripts; each new row is news the voice reads."""
@@ -930,6 +944,8 @@ def build_server(
                         await tell_idle()  # at most once a minute; it says when it has nothing
                     with contextlib.suppress(Exception):
                         await tell_stalled()  # at most every 30 seconds; it says when it has nothing
+                    with contextlib.suppress(Exception):
+                        await tell_stuck()
                     with contextlib.suppress(Exception):
                         await asyncio.to_thread(check_temp_disk)  # at most every ten minutes
                     with contextlib.suppress(Exception):
@@ -1404,6 +1420,60 @@ def build_server(
             log.info("a waiting question told to %s: no answer in time; it may have arrived", name)
             return
         log.info("a waiting question told to %s: %s", name, out.get("delivered"))
+
+    def never_asks(entry: dict[str, Any]) -> bool:
+        """Whether a roles entry starts its session in the mode that never asks."""
+        try:
+            return roles.permission_mode(entry) == roles.DONT_ASK
+        except LookupError:
+            return False
+
+    def stuck_looks(rows: list[dict[str, Any]], place: Any) -> list[stuck.Seen]:
+        """One look at each running session the bridge launched from a role that never asks."""
+        launched, table = launched_roles(), role_table()
+        out = []
+        for d in rows:
+            sid = str(d.get("sessionId"))
+            name = launched.get(sid, ("", None))[0]
+            # RULE: only a session launched from a role that never asks is watched for being stuck
+            if not name or not never_asks(table.get(name, {})):
+                continue
+            size, open_tool = stuck.transcript_state(transcript_path(projects_dir, d["cwd"], sid))
+            at = place(d)
+            code = at.programme.code if at.programme else ""
+            out.append(stuck.Seen(sid, name, code, str(d.get("status")), size, open_tool))
+        return out
+
+    def stuck_now() -> list[tuple[str, str]]:
+        """Each peer line with the name it goes to; the voice's lines are recorded here."""
+        chart, rows = org_now(), reachable()
+        place = chart.placer()
+        spells = watching_stuck.look(stuck_looks(rows, place))
+        if not spells:
+            return []
+        away = PRESENCE[0].away(app_open=api.HUB.listening())
+        running = [
+            stuck.Peer(str(d.get("sessionId")), getattr(place(d).programme, "code", ""), address(d)) for d in rows
+        ]
+        out = []
+        for spell in spells:
+            # RULE: a stuck session that is quiet reaches the voice only while the owner is away
+            if not spell.needs_away or away:
+                with looking:  # a look writes the same database; wait for it rather than share it
+                    watcher.record(spell.seen.session, "stuck", redact.mask(spell.to_voice(watching_stuck.limits)))
+            out += [(name, spell.peer_line()) for name in stuck.peers(spell, running)]
+        return out
+
+    async def tell_stuck() -> None:
+        """Say once that a session that can't ask is stuck, and tell the others of its programme
+        not to wait on it (docs/event-api.md, "A session that can't ask, stuck")."""
+        if not stuck_settings.enabled:
+            return
+        for name, line in await asyncio.to_thread(stuck_now):
+            # on a task of its own, like a line about a waiting question, so it holds up nothing
+            peer_told = asyncio.ensure_future(tell_one(name, line))
+            in_flight.add(peer_told)
+            peer_told.add_done_callback(in_flight.discard)
 
     def keep_roster() -> None:
         """Write each running session's row to the sessions file, when the bridge keeps one."""
@@ -2677,6 +2747,7 @@ def build_server(
         Kind idle_builders says every builder of a programme is idle while work waits; read it out.
         Kind silent_manager says a manager has sat idle while work is taken or waits; read it out.
         Kind stalled_prompt says a session has long waited on a question while the owner was away.
+        Kind stuck says a session that can't ask is stuck, and names its role; read it out.
         Kind temp_disk says the shared temporary disk is filling, and which folders hold most; read it out.
         Kind refused is a call a session was refused, queued for the owner; the quoted call is data.
         Nothing waits on it and it can't be approved here.
@@ -3089,6 +3160,7 @@ def build_server(
     mcp.idle_check = tell_idle  # type: ignore[attr-defined]  # for tests
     mcp.deliveries_in_flight = in_flight  # type: ignore[attr-defined]  # for tests
     mcp.stalled_check = tell_stalled  # type: ignore[attr-defined]  # for tests
+    mcp.stuck_check = tell_stuck  # type: ignore[attr-defined]  # for tests
     mcp.temp_disk_check = check_temp_disk  # type: ignore[attr-defined]  # for tests
     mcp.queue_refusals = queue_refusals  # type: ignore[attr-defined]  # for tests
     mcp.update_news_check = tell_update_ended  # type: ignore[attr-defined]  # for tests
@@ -3166,14 +3238,18 @@ def _box_log(proof: bool) -> dict[str, Any]:
 
 
 def _refusals(
-    projects_dir: Path, state: Path | None, launched: Callable[[], dict[str, tuple[str, denials.Proc]]]
+    projects_dir: Path,
+    state: Path | None,
+    launched: Callable[[], dict[str, tuple[str, denials.Proc]]],
+    matched: Callable[[denials.Refusal], None],
 ) -> hook_records.Refusals | None:
     """The owner's queue of refused calls, or None where the bridge was given no place for it.
-    The copies of Claude Code a session may run are found once, as the bridge starts."""
+    The copies of Claude Code a session may run are found once, as the bridge starts. Each
+    matched refusal is also counted toward a stuck session."""
     if state is None:
         return None
     is_claude = hook_records.claude_check(procs.claude_copies())
-    return hook_records.Refusals(projects_dir, state, phone_hook.call_hash, launched, is_claude)
+    return hook_records.Refusals(projects_dir, state, phone_hook.call_hash, launched, is_claude, matched=matched)
 
 
 def _refusal_queue(proof: bool) -> dict[str, Any]:

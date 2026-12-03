@@ -1,0 +1,5 @@
+[[rule]]
+name = "every matched refusal is counted for a stuck session"
+file = "src/claude_voice/hook_records.py"
+find = '^\s*self\.matched\(refusal\)$'
+replace = '                pass'
