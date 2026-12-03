@@ -41,18 +41,24 @@ BRIDGE_KINDS = {
 }
 
 
-def read_live(live_dir: Path) -> list[dict[str, Any]]:
-    """Claude Code's registry of running sessions, keeping only live processes."""
+def read_registry(live_dir: Path) -> list[dict[str, Any]]:
+    """Every readable entry in Claude Code's registry of sessions, each with a whole-number pid,
+    whether its process still runs or not. The one reader of those files (#286)."""
     out = []
     for f in sorted(live_dir.glob("*.json")) if live_dir.is_dir() else []:
         try:
             d = json.loads(f.read_text(encoding="utf-8"))
-            if not procs.alive(int(d["pid"])):
-                continue  # the process is gone
+            int(d["pid"])
         except (ValueError, KeyError, TypeError, OSError):
             continue  # unreadable
         out.append(d)
     return out
+
+
+def read_live(live_dir: Path, alive: Callable[[int], bool] | None = None) -> list[dict[str, Any]]:
+    """Claude Code's registry of running sessions, keeping only live processes."""
+    running = alive or procs.alive
+    return [d for d in read_registry(live_dir) if running(int(d["pid"]))]
 
 
 class LiveWatcher:
