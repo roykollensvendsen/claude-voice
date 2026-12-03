@@ -134,6 +134,7 @@ def test_a_selection_that_reaches_no_rule_passes_the_ratchet(tmp_path, capsys, m
     """Review b1: the runner's own words for no rule, read by the ratchet as CI reads them."""
     import ratchet
 
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)  # CI's summary file is outside the test's folder
     assert mutate._nothing_selected("a" * 40, None) == 0
     said = capsys.readouterr().out
     done = ratchet.subprocess.CompletedProcess([], 0, said, "")
