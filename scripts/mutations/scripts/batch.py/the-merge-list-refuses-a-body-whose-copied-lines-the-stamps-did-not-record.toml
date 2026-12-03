@@ -1,0 +1,5 @@
+[[rule]]
+name = "the merge list refuses a body whose copied lines the stamps did not record"
+file = "scripts/batch.py"
+find = '^\s*if read\(body\) != read\("\\n"\.join\(recorded\)\):$'
+replace = 'if False:'

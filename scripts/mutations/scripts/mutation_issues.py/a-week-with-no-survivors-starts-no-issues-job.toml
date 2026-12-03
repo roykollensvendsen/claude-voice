@@ -1,0 +1,5 @@
+[[rule]]
+name = "a week with no survivors starts no issues job"
+file = "scripts/mutation_issues.py"
+find = '^\s*print\(f"survivors=\{json\.dumps\(found\) if found else .{2}\}"\)'
+replace = 'print(f"survivors={json.dumps(found)}")'
