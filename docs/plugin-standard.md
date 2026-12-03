@@ -61,7 +61,10 @@ new or changed tool, as [voice-feedback.md](voice-feedback.md) describes.
    no. A risky action is a request, whose question is read aloud, and then a
    confirm with a one-time token that expires. Read aloud, "Switch it off?" sounds
    like something already happening, so the question says how things are and then
-   asks: "The garage TV is on. Do you want me to switch it off?" Nothing risky happens on the
+   asks: "The garage TV is on. Do you want me to switch it off?" The request's
+   description and its `say` both end with this sentence, so the owner gets a
+   moment to answer: "After reading the question aloud, end your turn at once.
+   Say nothing else until the owner answers." Nothing risky happens on the
    request alone. Nothing is retried on the plugin's own initiative. The token
    is spent only once the action has been sent, so a confirm that never arrived
    can be tried again with the same token while it is fresh. A plugin may be
