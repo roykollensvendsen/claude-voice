@@ -44,6 +44,8 @@ from . import (
     backlog,
     boxes,
     calllog,
+    claims,
+    claims_door,
     config,
     decisions,
     denials,
@@ -787,6 +789,8 @@ def build_server(
     # hooks' records come in by. None for a test unless it gives them, so no test opens the owner's.
     refusals_state: Path | None = None,
     record_socket: Path | None = None,
+    # The socket roles claim issues through. None for a test unless it gives one.
+    claims_socket: Path | None = None,
 ) -> MCPServer:
     auth = None
     if oauth is not None:
@@ -1014,6 +1018,8 @@ def build_server(
                 records = await hook_records.serve(refusals, record_socket)
             except OSError:
                 log.exception("the record socket could not open; refused calls are not queued")
+        # RULE: the bridge opens the claims door and refuses a caller it did not start
+        door = await _open_claims(manager.store, claims_socket, launched_roles)
         starting = None
         if plugins_behind and not plugins_started:
             plugins_started.append(True)
@@ -1039,8 +1045,8 @@ def build_server(
                 _activity_flush(activity_view)
             if stop_software:
                 stop_software()
-            if records:
-                records.close()
+            for opened in filter(None, (records, door)):
+                opened.close()
 
     across = fleet.Fleet()  # the other machines, filled in once they are started below
     across.numbers = manager.store
@@ -3458,13 +3464,34 @@ def _session_teller(
     return tell
 
 
+async def _open_claims(
+    store: Store, path: Path | None, launched: Callable[[], dict[str, tuple[str, denials.Proc]]]
+) -> asyncio.AbstractServer | None:
+    """The door roles claim issues through, or None where the bridge has no place for it or it
+    cannot open. A claim does not lapse yet: how long a role has not moved comes in its own change."""
+    if path is None:
+        return None
+    is_claude = hook_records.claude_check(procs.claude_copies())
+
+    def who(pid: int | None) -> str | None:
+        return claims_door.identify(pid, is_claude, lambda: launched().values())
+
+    try:
+        return await claims_door.serve(claims.Claims(store, lambda _role: None), path, who)
+    except OSError:
+        log.exception("the claims socket could not open; no role can claim an issue")
+        return None
+
+
 def _refusal_queue(proof: bool) -> dict[str, Any]:
     """Where the owner's bridge keeps refused calls' place and takes the hooks' records; none for a proof."""
     if proof:
         return {}
+    sockets = phone_hook.record_socket()
     return {
         "refusals_state": config.STATE_DIR.expanduser() / "denials.json",
-        "record_socket": phone_hook.record_socket(),
+        "record_socket": sockets,
+        "claims_socket": sockets.with_name("claims.sock") if sockets else None,
     }
 
 
