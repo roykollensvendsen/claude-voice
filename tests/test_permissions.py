@@ -322,6 +322,30 @@ def test_a_secret_read_rule_never_reaches_past_its_file():
         assert not any(_read_rule_covers(read, path) for read in reads), path
 
 
+def test_a_file_kept_from_the_read_tool_only_is_still_left_to_the_shell():
+    """The personal-terms word list is input to a shell check, `grep -F -f`, and is never read
+    into a session. So the Read tool is refused it, and no shell reader is."""
+    rules = permissions.load()
+    table = json.loads(permissions.TABLE.read_text(encoding="utf-8"))["secrets"]
+    assert table["read tool only"][0] == "*.config/personal-terms*"
+    reads = [rule[len("Read(") : -1] for rule in rules.deny if rule.startswith("Read(")]
+    assert any(_read_rule_covers(read, "~/.config/personal-terms") for read in reads)
+    assert not [rule for rule in rules.deny if rule.startswith("Bash(") and "personal-terms" in rule]
+    assert "*.config/personal-terms*" not in table["files"]
+
+
+def test_a_read_tool_only_entry_is_refused_to_the_read_tool(tmp_path):
+    """Any entry of the kind gets the Read tool's rules, as a secret file does."""
+    raw = json.loads(permissions.TABLE.read_text(encoding="utf-8"))
+    raw["secrets"]["read tool only"] = ["*.config/word-list*", "*notes-for-a-check.txt*"]
+    table = tmp_path / "permissions.json"
+    table.write_text(json.dumps(raw), encoding="utf-8")
+    deny = permissions.load(table).deny
+    assert {"Read(~/.config/word-list*)", "Read(~/.config/word-list*/**)"} <= set(deny)
+    assert "Read(//**/*notes-for-a-check.txt*)" in deny
+    assert not [rule for rule in deny if rule.startswith("Bash(") and "word-list" in rule]
+
+
 def test_each_device_plugins_own_folder_is_a_secret():
     """The plugin folders hold their keys and sign-ins, as the vacuum's and the TV's do."""
     files = json.loads(permissions.TABLE.read_text(encoding="utf-8"))["secrets"]["files"]

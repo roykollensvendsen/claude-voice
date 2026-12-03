@@ -338,6 +338,13 @@ but names `main` or `master` is refused too, from the forms under `other pushes`
 | `~/.config/ntfy/`, `~/.local/share/ntfy/`, `~/.local/state/ntfy/` | the push server's settings, cache and user list |
 | `~/.local/state/messages-mcp/sent.jsonl` | the record of messages sent |
 
+- **Read tool only.** A file that a shell check uses as input, and that a
+  session never needs to read, is listed under `secrets."read tool only"`. The
+  Read tool is refused it, as it is a secret file. The shell readers are left
+  free, so the check that reads it still runs. The first is
+  `~/.config/personal-terms`, the word list the check before a push counts with
+  `grep -F -f`. Only the count comes back, never the words.
+
 Four of those files decide what the messages plugin may do. `door.toml` lists
 who may reach it, and `send.toml` sets how long a message waits before it goes.
 `matrix-login.json` holds the token that sends as the owner, and the server it
