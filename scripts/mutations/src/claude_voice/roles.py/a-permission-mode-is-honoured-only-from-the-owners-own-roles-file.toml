@@ -1,0 +1,5 @@
+[[rule]]
+name = "a permission mode is honoured only from the owners own roles file"
+file = "src/claude_voice/roles.py"
+find = '^\s*if role\.pop\("permission_mode", None\) is not None:$'
+replace = '        if role.get("permission_mode") is not None:'

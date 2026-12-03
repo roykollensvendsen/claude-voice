@@ -204,6 +204,14 @@ def test_the_background_start_passes_model_and_effort_to_claude_code():
     ]
 
 
+def test_a_role_set_to_dont_ask_is_started_with_that_mode():
+    from claude_voice.transcripts import background_command
+
+    command = background_command("claude", "x", permission_mode="dontAsk")
+    assert command[command.index("--permission-mode") + 1] == "dontAsk"
+    assert "--permission-mode" not in background_command("claude", "x")
+
+
 async def test_starting_the_same_session_twice_gives_back_the_one_already_running(tmp_path, world):
     """A retry after an answer lost on the way must not open a second window."""
     starter = Starter(world[1])
