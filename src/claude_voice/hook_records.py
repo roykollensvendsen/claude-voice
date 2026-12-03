@@ -24,12 +24,13 @@ from pathlib import Path
 from typing import Any
 
 from claude_voice import boxes, denials, lineage, redact
-from claude_voice.grants import Grants
+from claude_voice.grants import GRANT_SECONDS, Grants
 
 #: The longest record line taken; a real one is a few hundred bytes.
 MAX_LINE = 4096
 #: The most a phone shows whole of one call; a longer call is never offered.
 OFFER_CHARS = 8000
+GRANT_MINUTES = GRANT_SECONDS // 60  # how long the owner's yes lasts, as the page says it
 FIELDS = ("session_id", "tool_use_id", "tool", "hash")
 #: How long after its last change a transcript is still read for refusals.
 RECENT_SECONDS = 600
@@ -162,6 +163,15 @@ class Refusals:
         if row is not None and self.grants is not None:
             self.grants.note("no", row, signin)
         return row is not None
+
+    def decide(self, row_id: str, yes: bool, signin: str) -> tuple[int, dict[str, Any]]:
+        """The page's yes or no for row `row_id`, as an HTTP status and what the page is told."""
+        if not yes:
+            return (200, {"row": row_id, "said": "no"}) if self.refuse(row_id, signin) else (404, {"error": "gone"})
+        why = self.grant(row_id, signin)
+        if why == "gone":
+            return 404, {"error": why}
+        return (409, {"error": why}) if why else (200, {"row": row_id, "said": "yes", "minutes": GRANT_MINUTES})
 
     def allowed(self, record: denials.Record, proc: denials.Proc) -> bool:
         """Whether this call, from the process that speaks for its session, uses up a live yes."""

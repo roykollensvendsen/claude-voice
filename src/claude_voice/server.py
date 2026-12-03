@@ -93,6 +93,7 @@ from . import (
     work,
 )
 from .approvals import ApprovalBroker, ApprovalNotFound
+from .grants import Grants
 from .metrics import METRICS
 from .oauth import ACCESS_TTL, MIN_ACCESS_TTL, SCOPE, OAuthProvider, PublicClientMetadata
 from .presence import Presence
@@ -942,7 +943,7 @@ def build_server(
     def count_refusal(refusal: denials.Refusal) -> None:
         watching_stuck.refused(refusal.session, stuck.call_key(refusal.tool, refusal.input))
 
-    refusals = _refusals(projects_dir, refusals_state, launched_roles, count_refusal)
+    refusals = _refusals(projects_dir, refusals_state, launched_roles, manager.store, count_refusal)
 
     def queue_refusals() -> None:
         """Read new refusals from the transcripts; each new row is news the voice reads."""
@@ -3292,6 +3293,8 @@ def build_server(
             calls=lambda: CALLS[0] if CALLS else None,
             offered=lambda: sorted(mcp._tool_manager._tools),
             local_port=local_port,
+            # the page's yes for one refused call; the voice carries a bearer and is refused there
+            refused=getattr(refusals, "decide", None),
         ).routes(mcp)
 
     mcp.prompt_book = prompt_book  # type: ignore[attr-defined]  # for tests
@@ -3388,15 +3391,26 @@ def _refusals(
     projects_dir: Path,
     state: Path | None,
     launched: Callable[[], dict[str, tuple[str, denials.Proc]]],
+    store: Store,
     matched: Callable[[denials.Refusal], None],
 ) -> hook_records.Refusals | None:
     """The owner's queue of refused calls, or None where the bridge was given no place for it.
-    The copies of Claude Code a session may run are found once, as the bridge starts. Each
-    matched refusal is also counted toward a stuck session."""
+    The copies of Claude Code a session may run are found once, as the bridge starts; the
+    owner's yeses are kept in the bridge's own database, and every one ends with a restart.
+    Each matched refusal is also counted toward a stuck session."""
     if state is None:
         return None
     is_claude = hook_records.claude_check(procs.claude_copies())
-    return hook_records.Refusals(projects_dir, state, phone_hook.call_hash, launched, is_claude, matched=matched)
+    return hook_records.Refusals(
+        projects_dir,
+        state,
+        phone_hook.call_hash,
+        launched,
+        is_claude,
+        matched=matched,
+        grants=Grants(store.db),
+        owner_only=permissions.owner_only_asks(),
+    )
 
 
 def _refusal_queue(proof: bool) -> dict[str, Any]:

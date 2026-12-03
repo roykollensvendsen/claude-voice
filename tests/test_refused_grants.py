@@ -102,6 +102,16 @@ def test_a_no_takes_the_row_out_of_the_queue_and_is_logged(held):
     assert [x["event"] for x in held.grants.log()] == ["no"]
 
 
+def test_the_page_hears_what_became_of_its_yes_or_no(held):
+    queued(held)
+    assert held.decide("Q1", True, "sign-in") == (200, {"row": "Q1", "said": "yes", "minutes": 15})
+    assert held.decide("Q1", True, "sign-in") == (404, {"error": "gone"})
+    held.queue.add(SESSION, "", "Bash", HASH, "x", True, CALL, "/w")  # one too hidden to show whole
+    assert held.decide("Q2", True, "sign-in") == (409, {"error": "not offered"})
+    assert held.decide("Q2", False, "sign-in") == (200, {"row": "Q2", "said": "no"})
+    assert held.decide("Q2", False, "sign-in") == (404, {"error": "gone"})
+
+
 def test_every_hashed_field_is_named_for_the_owner():
     edit = {"file_path": "/a", "old_string": "OLD", "new_string": "NEW", "replace_all": True}
     assert denials.hashed("Edit", edit, "/w") == [
