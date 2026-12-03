@@ -32,6 +32,7 @@ that share the same login. Design: board-flow-v1.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import time
 import tomllib
@@ -388,8 +389,20 @@ def _low(state: Path, low: bool) -> bool:
         was = False
     if was != low:
         state.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"low": low}), encoding="utf-8")
+        _write_whole(path, json.dumps({"low": low}))
     return low and not was
+
+
+def _write_whole(path: Path, text: str) -> None:
+    """Write `text` to `path` in one step: into a file beside it, then renamed over it, so a
+    stop halfway leaves the old file whole and no half file behind."""
+    part = path.with_name(path.name + ".part")
+    try:
+        # RULE: the board sync writes its note in one step
+        part.write_text(text, encoding="utf-8")
+        os.replace(part, path)
+    finally:
+        part.unlink(missing_ok=True)
 
 
 def _send(client: Client, guard: Guard, board: Board, w: Write) -> None:
