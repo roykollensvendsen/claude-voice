@@ -183,6 +183,9 @@ class Watch:
         return hit
 
     def _condition(self, s: Seen, now: float) -> str | None:
+        # The wait counts from the bridge's own first look, never from statusUpdatedAt: that
+        # comes from a file the session itself can write. Right after a restart a session that
+        # already waits is told late, but within wait_s plus one poll: inside the two minutes.
         # RULE: a session waiting past the limit asks a question
         if s.status == "waiting" and now - self.status[s.session][1] > self.limits.wait_s:
             return ASKS
