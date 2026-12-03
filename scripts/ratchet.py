@@ -160,6 +160,7 @@ LAYERS = {
             "shipped",
             "settings_edit",
             "idle",
+            "role_start",
         ),
         2,
     ),
