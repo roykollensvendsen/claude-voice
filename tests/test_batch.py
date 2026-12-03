@@ -157,6 +157,21 @@ def test_only_exceptions_every_stamp_recorded_are_copied_tagged_with_their_pull_
     assert batch.exceptions([member(number=7, stamps=stamps)]) == [f"{line} (#7)"]
 
 
+def test_only_a_removed_row_every_stamp_recorded_is_copied_tagged_with_its_pull_request():
+    """batch-only-checks v1.4: the batch's selected run reads its members' Row removed lines."""
+    line = "Row removed: a kept rule - the code it guarded is gone"
+    late = "Row removed: another rule - added after the stamps"
+    stamps = [
+        {**stamp(), "rows_removed": [line, late]},
+        {**stamp(by="voice-architect"), "rows_removed": [line]},
+    ]
+    assert batch.rows_removed([member(number=7, stamps=stamps)]) == [f"{line} (#7)"]
+    # a stamp that kept no record copies nothing, so the selected run fails closed
+    assert batch.rows_removed([member(number=7, stamps=[stamp()])]) == []
+    body = batch.render_body(batch.Recorded("integration/x", "a" * 40, []), [], {}, [], [f"{line} (#7)"])
+    assert f"\n{line} (#7)\n" in body
+
+
 def test_a_stamp_that_does_not_record_its_exceptions_leaves_the_pull_request_out():
     no_field = {k: v for k, v in stamp().items() if k != "ratchet_exceptions"}
     assert batch.why_not(member(stamps=[no_field]), BUILT) == [
