@@ -1,5 +1,5 @@
 [[rule]]
 name = "cv up never starts a role whose conversation or name is running"
 file = "src/claude_voice/role_up.py"
-find = '^    if any\(e\.get\("sessionId"\) == record\.id'
-replace = 'if False:'
+find = '^    if any\(e\.get\("sessionId"\) == record\.id or e\.get\("name"\) == record\.name for e in running\):$'
+replace = '    if False:'

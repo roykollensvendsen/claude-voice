@@ -40,7 +40,8 @@ class Start:
 def table(repos: config.Config, roles_file: Path | None) -> dict[str, dict[str, Any]]:
     """Every role: the built-in ones, with the settings file's clone and upstream, then the owner's roles file."""
     contribute = repos.paths.contribute
-    return roles.load(roles_file, {"folder": str(contribute) if contribute else "", "upstream": repos.repos.claude_voice})
+    built_in = {"folder": str(contribute) if contribute else "", "upstream": repos.repos.claude_voice}
+    return roles.load(roles_file, built_in)
 
 
 def checked(role: str, table: dict[str, dict[str, Any]], host: doctor.Host) -> Start:
