@@ -74,14 +74,27 @@ def _run_ids(listed: str | None) -> list[int]:
         return []
 
 
-def _finished_runs(repo: str, branch: str, limit: int, run: Callable[[list[str]], str | None]) -> list[int]:
-    """The followed branch's latest finished runs of the checks after a push, newest first."""
+def _finished_runs(
+    repo: str,
+    branch: str,
+    limit: int,
+    run: Callable[[list[str]], str | None],
+    workflow: str = "checks",
+    event: str | None = "push",
+) -> list[int]:
+    """The followed branch's latest finished runs of `workflow`, after a push or of `event`'s
+    kind, or of every kind when it is None; newest first."""
+    kind = ["--event", event] if event else []
     return _run_ids(
         run(
-            ["run", "list", "--repo", repo, "--branch", branch, "--event", "push", "--workflow", "checks"]
+            ["run", "list", "--repo", repo, "--branch", branch, *kind, "--workflow", workflow]
             + ["--status", "completed", "--limit", str(limit), "--json", "databaseId"]
         )
     )
+
+
+#: The workflow that runs claude-voice's whole mutation table once a week (batch-only-checks §9).
+WEEKLY = "mutation-weekly"
 
 
 def _download(
@@ -160,7 +173,10 @@ def kept_mutations(
     """
     folder = (cache or levels_cache()) / repo.replace("/", "__")
     fetched = 0
-    for run_id in _finished_runs(repo, branch, limit, run):  # newest first
+    # claude-voice keeps its whole report with its weekly run; a plugin keeps one with each push.
+    # RULE: the mutation report is read from mains weekly run first
+    weekly = _finished_runs(repo, branch, limit, run, WEEKLY, event=None)
+    for run_id in weekly + _finished_runs(repo, branch, limit, run):  # newest first, weekly first
         # RULE: mutation reports are cached apart from the levels
         saved = folder / f"{run_id}.mutations.json"
         if not saved.exists():

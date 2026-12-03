@@ -1,0 +1,5 @@
+[[rule]]
+name = "the survivor label is created when it is missing"
+file = "scripts/mutation_issues.py"
+find = '^\s*if LABEL not in names:$'
+replace = 'if False:'

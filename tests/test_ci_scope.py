@@ -219,6 +219,17 @@ def test_a_push_to_main_stops_main_runs_still_going_and_nothing_else_does():
     assert cancel == f"${{{{ github.event_name == 'pull_request' || {main_push} }}}}"
 
 
+def test_the_quality_job_mutates_the_selection_against_its_own_base():
+    """batch-only-checks v1.3: one mutation mode in CI, each run against its own base."""
+    quality = job("quality")
+    assert 'ratchet.py check --mutation selected --base "$BASE"' in quality
+    assert "BASE: ${{ github.event.pull_request.base.sha || github.event.before }}" in quality
+    assert "ROWS_REMOVED: ${{ github.event.pull_request.body }}" in quality
+    assert "fetch-depth: 0" in quality  # the selection needs the base's history
+    # a selection's report is a part of the table, so main's push keeps none for the health page
+    assert "quality-mutations" not in quality
+
+
 def test_a_job_that_runs_the_tests_has_no_time_limit():
     """Time caps are removed, never raised (ADR-CV-021): a slow runner may take as long as it needs."""
     runs_tests = [

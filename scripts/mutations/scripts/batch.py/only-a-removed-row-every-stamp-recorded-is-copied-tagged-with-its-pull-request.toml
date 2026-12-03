@@ -1,0 +1,5 @@
+[[rule]]
+name = "only a removed row every stamp recorded is copied tagged with its pull request"
+file = "scripts/batch.py"
+find = '^\s*agreed = set\.intersection\(\*lists\) if lists and len\(lists\) == len\(recorded\) else set\(\)$'
+replace = 'agreed = set.union(*lists) if lists else set()'

@@ -1,0 +1,5 @@
+[[rule]]
+name = "each new survivor gets one issue under its exact title"
+file = "scripts/mutation_issues.py"
+find = '^\s*gh\(\["issue", "create", "--repo", repo, "--title", title, "--label", LABEL, "--body", _body\(survivor, run_url\)\]\)$'
+replace = 'pass'
