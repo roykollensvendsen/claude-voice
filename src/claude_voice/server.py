@@ -686,6 +686,37 @@ def _temp_watch(given: temp_disk.Watch | None) -> temp_disk.Watch:
     return given or temp_disk.Watch(temp_disk.machine_reading)
 
 
+@contextlib.contextmanager
+def background_step(name: str, failures: dict[str, str]) -> Any:
+    """Run one step of the bridge's housekeeping: a failure is logged and the loop goes on.
+
+    The loop comes round every few seconds, so a step failing the same way is logged once, and
+    again only when the failure changes or comes back after the step worked. A cancellation
+    (the bridge stopping) is not an Exception and goes through. Ported from kelno's fork."""
+    try:
+        yield
+    except Exception as exc:
+        said = f"{type(exc).__name__}: {exc}"
+        # RULE: a failed background step is logged once until it changes
+        if failures.get(name) != said:
+            log.warning("background step %s failed: %s", name, said)
+            failures[name] = said
+    else:
+        failures.pop(name, None)
+
+
+def log_failure(what: str) -> Callable[[asyncio.Task[Any]], None]:
+    """A done-callback that logs a background task's failure instead of dropping it."""
+
+    def done(task: asyncio.Task[Any]) -> None:
+        if task.cancelled() or task.exception() is None:
+            return
+        # RULE: a background task that fails is logged
+        log.warning("%s failed: %s: %s", what, type(task.exception()).__name__, task.exception())
+
+    return done
+
+
 def build_server(
     manager: SessionManager,
     oauth: OAuthProvider | None = None,
@@ -927,37 +958,38 @@ def build_server(
         # Watch running sessions between polls, so short-lived states are not missed.
         task = None
         if watch_interval:
+            failures: dict[str, str] = {}  # each step's last failure, said once
 
             async def watch():
                 while True:
-                    with contextlib.suppress(Exception):
+                    with background_step("look", failures):
                         # The first look reads every running session's whole conversation, which
                         # takes many seconds; on the event loop it held back startup and every call.
                         # RULE: the bridge answers as soon as it has started, while its first look runs behind
                         await asyncio.to_thread(check)
-                    with contextlib.suppress(Exception):
+                    with background_step("other machines", failures):
                         await across.refresh()  # the other machines, asked every ten seconds
-                    with contextlib.suppress(Exception):
+                    with background_step("approval pick-up", failures):
                         await desk.pick_up()  # an approval typed while the bridge runs
-                    with contextlib.suppress(Exception):
+                    with background_step("prompt sweep", failures):
                         sweep_prompts()  # whether or not anyone has the page open
-                    with contextlib.suppress(Exception):
+                    with background_step("activity view", failures):
                         await asyncio.to_thread(_activity_tick, activity_view)
-                    with contextlib.suppress(Exception):
+                    with background_step("idle builders", failures):
                         await tell_idle()  # at most once a minute; it says when it has nothing
-                    with contextlib.suppress(Exception):
+                    with background_step("stalled questions", failures):
                         await tell_stalled()  # at most every 30 seconds; it says when it has nothing
-                    with contextlib.suppress(Exception):
+                    with background_step("stuck sessions", failures):
                         await tell_stuck()
-                    with contextlib.suppress(Exception):
+                    with background_step("role stall", failures):
                         await tell_role_stall()
-                    with contextlib.suppress(Exception):
+                    with background_step("temporary disk", failures):
                         await asyncio.to_thread(check_temp_disk)  # at most every ten minutes
-                    with contextlib.suppress(Exception):
+                    with background_step("refusal queue", failures):
                         await asyncio.to_thread(queue_refusals)
-                    with contextlib.suppress(Exception):
+                    with background_step("update ended", failures):
                         await asyncio.to_thread(tell_update_ended)
-                    with contextlib.suppress(Exception):
+                    with background_step("work board", failures):
                         if api.HUB.listening() and (changed := await asyncio.to_thread(board.changed)):
                             api.HUB.publish("work", changed)  # the phone page updates at once
                     await asyncio.sleep(watch_interval)
@@ -965,7 +997,7 @@ def build_server(
             task = asyncio.create_task(watch())
             # The service keeps the side-question reader ready, so the first answer is quick too.
             warming = asyncio.create_task(transcripts.shared_reader().warm())
-            warming.add_done_callback(lambda t: t.exception() if not t.cancelled() else None)
+            warming.add_done_callback(log_failure("the reader warm-up"))
         # The software report is built on a thread of its own, so the bridge listens at once.
         stop_software = software_report.start() if watch_interval else None
         records = None

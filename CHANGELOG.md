@@ -45,6 +45,9 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A step of the bridge's background loop that fails is now logged, once until
+  its failure changes, instead of dropped. The reader warm-up logs its failure
+  too. Ported from kelno's fork, with thanks (#286).
 - A choice box no longer shows on the phone twice, as the question and as a
   permission for the question. One that asks several questions, or that comes from
   the session the voice is talking to, goes straight to the screen.
