@@ -1,0 +1,5 @@
+[[rule]]
+name = "the role's start lock is never opened through a link"
+file = "src/claude_voice/role_lock.py"
+find = '^        lock = os\.open\(file, os\.O_RDWR \| os\.O_CREAT \| os\.O_NOFOLLOW, 0o600\)$'
+replace = '        lock = os.open(file, os.O_RDWR | os.O_CREAT, 0o600)'

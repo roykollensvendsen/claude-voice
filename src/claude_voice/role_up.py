@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import doctor, permissions, role_start, transcript_files, transcripts, uvlock
+from . import doctor, permissions, role_lock, role_start, transcript_files, transcripts
 
 #: A conversation id as Claude Code writes it.
 CONVERSATION = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
@@ -308,12 +308,13 @@ def up(role: str, machine: Machine) -> list[str]:
     guarded(start, record, machine.home)
     conversation_is_there(record, machine.projects)
     try:
-        with uvlock.held(machine.home / STATE / "locks" / f"start-{role}.lock", 0):
+        # RULE: cv up and start_role share the role's one start lock
+        with role_lock.held(machine.home, role):
             not_running(record, machine)
             kept(record, machine)
             code, out, err = machine.run(command(machine.cli, record), record.folder, START_SECONDS)
             if code:
                 raise Refused(f"Claude Code did not start {role}: {(err or out).strip()[-300:]}")
             return wait(role, record, machine)
-    except uvlock.Busy:
-        raise Refused(f"another cv up is bringing {role} back already") from None
+    except role_lock.Busy as exc:
+        raise Refused(str(exc)) from None

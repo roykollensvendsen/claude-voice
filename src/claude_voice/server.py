@@ -80,6 +80,7 @@ from . import (
     redact,
     renames,
     restarts,
+    role_lock,
     role_stall,
     role_start,
     roles,
@@ -2050,6 +2051,15 @@ def build_server(
             start = role_start.checked(role, role_table(), host, model=repos.sessions.model)
         except role_start.Refused as exc:
             raise ToolError(str(exc)) from None
+        try:
+            # RULE: start_role holds the role's start lock from the name check through the record write
+            with role_lock.held(Path.home(), role):
+                return await launch_held(role, start, task)
+        except role_lock.Busy as exc:
+            raise ToolError(str(exc)) from None
+
+    async def launch_held(role: str, start: role_start.Start, task: str | None) -> dict[str, Any]:
+        """Start the role, with its start lock held by the caller, and record what started."""
         folder = start.folder
         name = unused_name(start.name)
         mode = start.mode  # checked with the rest of the start: only dontAsk, or none
