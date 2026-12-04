@@ -1,5 +1,5 @@
 [[rule]]
 name = "a builder whose name is taken is refused, never given a suffix"
 file = "src/claude_voice/server.py"
-find = '^        if role is not None and role\.builds\(\) and start\.name in renames\.taken\(live_sessions\(\)\):$'
+find = '^        if start\.name in renames\.taken\(live_sessions\(\)\):$'
 replace = '        if False:'

@@ -6,9 +6,11 @@ import json
 
 import pytest
 from mcp.client import Client
-from test_roles import PID, Starter, bridge, ready_clone, world  # noqa: F401 - world is a fixture
+from test_roles import PID, FakeClaude, ReadyHost, Starter, Stopper, bridge, ready_clone, world  # noqa: F401
 
-from claude_voice import org
+from claude_voice import config, lineage, org
+from claude_voice.server import build_server
+from claude_voice.sessions import SessionManager
 from claude_voice.store import Store
 
 NAME = "claude-voice-contribute"
@@ -67,3 +69,111 @@ async def test_a_builder_whose_name_is_free_starts_under_its_own_name(tmp_path, 
     async with Client(bridge(tmp_path, world, starter)) as c:
         out = (await c.call_tool("start_role", {"role": "contribute"})).structured_content
     assert out["name"] == NAME
+
+
+# -- the cap on running workers --------------------------------------------------------------
+
+OTHER = 4242  # a made-up process the kernel shows as Claude Code
+
+
+def settings(tmp_path, body=""):
+    f = tmp_path / "bridge.toml"
+    f.write_text(body, encoding="utf-8")
+    return config.load(f, env={"HOME": str(tmp_path)})
+
+
+def capped(tmp_path, made, starter, cap, kernel):
+    """A bridge whose settings cap the workers at `cap`, and whose kernel shows `kernel` as Claude Code."""
+    home, _, live, table = made
+    m = SessionManager(Store(tmp_path / "b.db"), project_root=home, client_factory=FakeClaude())
+    return build_server(
+        m,
+        conversations=lambda **k: [],
+        live_dir=live,
+        start_background=starter,
+        find_program=lambda name: None,
+        stop_background=Stopper(live),
+        start_seconds=1.0,
+        roles_file=table,
+        doctor_host=ReadyHost(),
+        repo_config=settings(tmp_path, f"[sessions]\nmax_workers = {cap}\n"),
+        claude_sessions=lambda: list(kernel),
+    )
+
+
+async def started(tmp_path, made, cap, kernel):
+    starter = Starter(made[2])
+    async with Client(capped(tmp_path, made, starter, cap, kernel)) as c:
+        return starter, await c.call_tool("start_role", {"role": "contribute"})
+
+
+def test_no_worker_cap_is_set_unless_the_settings_name_one(tmp_path):
+    assert settings(tmp_path).sessions.max_workers is None
+    assert settings(tmp_path, "[sessions]\nmax_workers = 6\n").sessions.max_workers == 6
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "2.5", "true", '"6"'])
+def test_a_worker_cap_that_is_not_a_positive_whole_number_is_refused(tmp_path, value):
+    with pytest.raises(config.ConfigError, match="max_workers .* is not a positive whole number"):
+        settings(tmp_path, f"[sessions]\nmax_workers = {value}\n")
+
+
+async def test_at_the_worker_cap_a_builder_start_is_refused_naming_the_sessions_that_run(
+    tmp_path,
+    world,  # noqa: F811
+    placed,
+):
+    ready_clone(world)
+    placed(builder=True)
+    running(world[2], name="b8")
+    starter, out = await started(tmp_path, world, cap=2, kernel=[PID, OTHER])
+    said = out.content[0].text
+    assert out.is_error and "2 Claude Code sessions run, and the cap is 2" in said
+    assert "b8" in said and f"process {OTHER}" in said and starter.calls == []
+
+
+async def test_below_the_worker_cap_a_builder_starts(tmp_path, world, placed):  # noqa: F811
+    ready_clone(world)
+    placed(builder=True)
+    starter, out = await started(tmp_path, world, cap=3, kernel=[PID, OTHER])
+    assert not out.is_error and starter.calls[0]["name"] == NAME
+
+
+async def test_the_worker_cap_never_counts_from_the_files_sessions_write(tmp_path, world, placed):  # noqa: F811
+    """Sessions can write their own files; false ones must not block every start."""
+    ready_clone(world)
+    placed(builder=True)
+    for n in range(5):
+        running(world[2], name=f"made-up-{n}", sid=f"sid-{n}")
+    starter, out = await started(tmp_path, world, cap=2, kernel=[OTHER])
+    assert not out.is_error and starter.calls[0]["name"] == NAME
+
+
+async def test_a_role_that_is_not_a_builder_starts_whatever_the_cap(tmp_path, world, placed):  # noqa: F811
+    ready_clone(world)
+    placed(builder=False)
+    starter, out = await started(tmp_path, world, cap=1, kernel=[PID, OTHER])
+    assert not out.is_error and starter.calls
+
+
+async def test_the_worker_cap_leaves_out_the_coordinating_roles_the_bridge_launched(
+    tmp_path,
+    world,  # noqa: F811
+    placed,
+):
+    ready_clone(world)
+    placed(builder=True)
+    home, clone, _, table = world
+    table.write_text(f"[roles.contribute]\nfolder = '{clone}'\n[roles.lead]\nfolder = '{home}'\n", encoding="utf-8")
+    lead = {"name": "cv-lead", "id": "sid-lead", "pid": PID, "started": lineage.start_ticks(PID), "folder": str(home)}
+    Store(tmp_path / "b.db").set_setting("role:lead", lead)
+    starter, out = await started(tmp_path, world, cap=2, kernel=[PID, OTHER])
+    assert not out.is_error and starter.calls[0]["name"] == NAME
+
+
+def test_the_worker_cap_counts_a_claude_code_session_once_not_the_claude_code_processes_under_it():
+    from claude_voice import worker_cap
+
+    parents = {10: 1, 11: 10, 12: 1, 13: 99}
+    counted = worker_cap.running(lambda pid: pid in {10, 11, 12}, pids=[10, 11, 12, 13], parent=parents.get)
+    assert counted == [10, 12]

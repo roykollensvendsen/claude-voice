@@ -96,6 +96,7 @@ from . import (
     updater,
     usage,
     work,
+    worker_cap,
 )
 from .approvals import ApprovalBroker, ApprovalNotFound
 from .grants import Grants
@@ -837,6 +838,8 @@ def build_server(
     record_socket: Path | None = None,
     # The socket roles claim issues through. None for a test unless it gives one.
     claims_socket: Path | None = None,
+    # The Claude Code sessions the kernel shows, by process, for the worker cap. None: the machine's.
+    claude_sessions: Callable[[], list[int]] | None = None,
 ) -> MCPServer:
     auth = None
     if oauth is not None:
@@ -854,6 +857,11 @@ def build_server(
 
         def read_transcript(sid: str, directory: str | None) -> list[Any]:
             return transcripts.read_raw_transcript(sid, directory or "", projects_dir)
+
+    if claude_sessions is None:
+
+        def claude_sessions() -> list[int]:
+            return worker_cap.running(hook_records.claude_check(procs.claude_copies()))
 
     watcher = events.LiveWatcher(manager.store, live_dir, manager.root, clock=manager.clock)
     replies = mailbox.Mailbox(manager.store.db, clock=manager.clock)
@@ -2026,13 +2034,42 @@ def build_server(
         }
 
     def start_name(start: role_start.Start) -> str:
-        """The name a role starts under. A builder keeps its own name, so a taken one refuses;
-        any other role gets a suffix, as before."""
-        role = org_now().place(str(start.folder), [start.name]).role
+        """The name a role starts under. A builder keeps its own name, so a taken one refuses,
+        and it starts only below the worker cap; any other role gets a suffix, as before."""
+        if not builds(str(start.folder), start.name):
+            return unused_name(start.name)
         # RULE: a builder whose name is taken is refused, never given a suffix
-        if role is not None and role.builds() and start.name in renames.taken(live_sessions()):
+        if start.name in renames.taken(live_sessions()):
             raise ToolError(f"{start.name} is running already. Stop it before starting it again")
-        return unused_name(start.name)
+        below_cap()
+        return start.name
+
+    def builds(folder: str | None, name: str) -> bool:
+        role = org_now().place(folder, [name]).role
+        return role is not None and role.builds()
+
+    def below_cap() -> None:
+        """Refuse a builder start once the machine runs as many Claude Code sessions as the cap."""
+        cap = repos.sessions.max_workers
+        if cap is None:
+            return
+        # RULE: the worker cap leaves out the coordinating roles the bridge launched
+        counted = [pid for pid in claude_sessions() if pid not in coordinating()]
+        names = {int(d["pid"]): str(d.get("name") or d.get("sessionId")) for d in live_sessions() if d.get("pid")}
+        why = worker_cap.refusal(cap, counted, names)
+        if why:
+            raise ToolError(why)
+
+    def coordinating() -> set[int]:
+        """The processes of the roles the bridge launched that the org chart does not make builders."""
+        out = set()
+        for role in role_table():
+            held = store.get_setting(f"role:{role}")
+            if not isinstance(held, dict) or not held.get("pid") or builds(held.get("folder"), str(held.get("name"))):
+                continue
+            if lineage.start_ticks(int(held["pid"])) == held.get("started"):  # still the process it started as
+                out.add(int(held["pid"]))
+        return out
 
     def unused_name(wanted: str) -> str:
         taken = renames.taken(live_sessions())
