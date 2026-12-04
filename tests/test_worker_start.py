@@ -427,7 +427,7 @@ def test_a_builder_that_leaves_and_comes_back_with_no_record_is_told_again():
 # -- a resume goes through cv up's checks ------------------------------------------------------
 
 
-def waking_bridge(tmp_path, folder, claude, live):
+def waking_bridge(tmp_path, folder, claude, live, deliver=None):
     """A bridge whose records are cv up's, and whose resume runs `claude` on `folder`."""
     table = tmp_path / "roles.toml"
     table.write_text(f'[builder]\nfolder = "{folder}"\n', encoding="utf-8")
@@ -444,14 +444,15 @@ def waking_bridge(tmp_path, folder, claude, live):
         roles_file=table,
         doctor_host=ReadyHost(),
         resume_machine=lambda: machine(folder, claude=claude, live=live),
+        **({"deliver": deliver} if deliver else {}),
     )
     return server, fresh
 
 
-async def resumed(tmp_path, folder, claude=None, live=None, **args):
+async def resumed(tmp_path, folder, claude=None, live=None, deliver=None, **args):
     live = [] if live is None else live
     claude = claude or Claude(live)
-    server, fresh = waking_bridge(tmp_path, folder, claude, live)
+    server, fresh = waking_bridge(tmp_path, folder, claude, live, deliver)
     async with Client(server) as c:
         out = await c.call_tool("start_role", {"role": "builder", "resume": True, **args})
     return out, claude, fresh
@@ -507,3 +508,49 @@ async def test_a_resume_for_an_issue_its_role_holds_wakes_it(tmp_path, place):  
     claims.Claims(Store(_state() / "bridge.db"), lambda r: None).take(REPO, 7, "builder", [])
     out, claude, _ = await resumed(tmp_path, place, issue=7, repo=REPO)
     assert not out.is_error and len(claude.starts) == 1
+
+
+class Courier:
+    """Stands in for the bridge's courier: records each line, and answers `answer`."""
+
+    def __init__(self, answer=None):
+        self.sent, self.answer = [], answer or {"delivered": True}
+
+    async def __call__(self, name, line):
+        self.sent.append((name, line))
+        return self.answer
+
+
+class ElsewhereToo(Claude):
+    """A wake after which only another conversation of the role's name runs, in another folder."""
+
+    def __call__(self, argv, cwd, timeout):
+        if argv[1:2] == ["--bg"]:
+            self.starts.append((argv, cwd))
+            self.live.append({"sessionId": "other-conversation", "name": "builder", "cwd": "/elsewhere"})
+            return 0, "", ""
+        return super().__call__(argv, cwd, timeout)
+
+
+async def test_a_resumed_task_goes_to_the_woken_conversation(tmp_path, place):  # noqa: F811
+    courier = Courier()
+    out, _, fresh = await resumed(tmp_path, place, deliver=courier, task="Carry on with #7")
+    assert out.structured_content["task"] == "delivered"
+    assert courier.sent == [("builder", "Carry on with #7")] and fresh.calls == []
+
+
+async def test_a_resumed_task_goes_only_to_the_recorded_conversation_never_to_a_name_match(tmp_path, place):  # noqa: F811
+    live, courier = [], Courier()
+    out, _, _ = await resumed(tmp_path, place, claude=ElsewhereToo(live), live=live, deliver=courier, task="go")
+    assert out.structured_content["task"].startswith(f"not delivered: conversation {ID} is not seen running")
+    assert courier.sent == []
+
+
+async def test_a_resumed_task_that_was_not_delivered_is_said_so(tmp_path, place):  # noqa: F811
+    """And the claim the role holds stays."""
+    held = claims.Claims(Store(_state() / "bridge.db"), lambda r: None)
+    held.take(REPO, 7, "builder", [])
+    courier = Courier({"delivered": False, "detail": "the session did not answer"})
+    out, _, _ = await resumed(tmp_path, place, deliver=courier, task="go", issue=7, repo=REPO)
+    assert out.structured_content["task"] == "not delivered: the session did not answer. Any claim stays."
+    assert [c["holder"] for c in held.live()] == ["builder"]

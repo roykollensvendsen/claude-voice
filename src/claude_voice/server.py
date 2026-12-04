@@ -2207,7 +2207,20 @@ def build_server(
 
     waking = resume_machine or this_machine
 
-    async def resume_role(role: str, issue: int | None, repo: str | None) -> dict[str, Any]:
+    async def hand_task(record: role_up.Record, task: str, machine: role_up.Machine) -> str:
+        """Send `task` to the woken conversation, found by the record's id alone (#403 a5). A task
+        that could not be sent is said so; the role keeps any claim it holds."""
+        target = next((d for d in machine.live() if d.get("sessionId") == record.id), None)
+        # RULE: a resumed task goes only to the recorded conversation, never to a name match
+        if target is None:
+            return f"not delivered: conversation {record.id} is not seen running yet. Any claim stays."
+        sent = await deliver(address(target), task)
+        # RULE: a resumed task that was not delivered is said so
+        if not sent.get("delivered"):
+            return f"not delivered: {sent.get('detail') or 'unknown reason'}. Any claim stays."
+        return "delivered"
+
+    async def resume_role(role: str, task: str | None, issue: int | None, repo: str | None) -> dict[str, Any]:
         """Wake the role's recorded conversation through cv up's own checks (#403). The conversation
         comes only from the bridge's record of the role; a refusal starts nothing."""
         if issue is not None:
@@ -2221,12 +2234,15 @@ def build_server(
         machine = waking()
         try:
             # RULE: a resume through start_role passes every check cv up makes, and never starts fresh
-            said = await asyncio.to_thread(role_up.up, role, machine, store)
+            said, record = await asyncio.to_thread(role_up.wake, role, machine, store)
         except role_up.Refused as exc:
             fresh = await asyncio.to_thread(role_up.fresh_start, role, machine)
             # RULE: a refused resume says whether a fresh start would pass
             raise ToolError(f"{exc}. Nothing was started. {fresh}") from None
-        return {"role": role, "resumed": True, "said": said}
+        out: dict[str, Any] = {"role": role, "resumed": True, "said": said}
+        if task:
+            out["task"] = await hand_task(record, task, machine)
+        return out
 
     def start_told(name: str, folder: str, line: str) -> None:
         """Tell the managers of the started role's programme, each on a task of its own."""
@@ -2252,7 +2268,7 @@ def build_server(
         nothing; reach it with ask_active_session."""
         try:
             if resume:
-                return await resume_role(role, issue, repo)
+                return await resume_role(role, task, issue, repo)
             return await launch_role(role, task, issue, repo)
         except LookupError as exc:
             raise ToolError(str(exc)) from None
