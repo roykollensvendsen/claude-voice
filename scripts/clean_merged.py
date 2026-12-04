@@ -170,7 +170,7 @@ def plan(
         if reason is None and _git(tree.path, "status", "--porcelain", "--untracked-files=all").strip():
             reason = "it holds work not committed"
         # RULE: a worktree holding ignored files that are not caches is kept
-        if reason is None and (precious := [p for p in ignored(tree.path) if not is_cache(p)]):
+        if reason is None and (precious := [p for p in ignored(tree.path) if not is_cache(p, tree.path)]):
             reason = f"it holds ignored files that are not caches: {', '.join(precious)}"
         # RULE: a worktree a program is working in is kept
         if reason is None and any(_inside(cwd, tree.path.resolve()) for cwd in cwds):
@@ -248,10 +248,27 @@ def ignored(path: pathlib.Path) -> list[str]:
     return [line[3:] for line in lines if line.startswith("!! ")]
 
 
-def is_cache(entry: str) -> bool:
-    """Whether an ignored entry is something a tool makes again by itself."""
+def is_cache(entry: str, root: pathlib.Path | None = None) -> bool:
+    """Whether an ignored entry is something a tool makes again by itself: a known name, or a
+    folder under `root` that tags itself as a cache with a CACHEDIR.TAG."""
     name = pathlib.PurePosixPath(entry.rstrip("/")).name
-    return name in CACHES or fnmatch.fnmatch(name, "*.egg-info") or fnmatch.fnmatch(name, ".coverage*")
+    if name in CACHES or fnmatch.fnmatch(name, "*.egg-info") or fnmatch.fnmatch(name, ".coverage*"):
+        return True
+    # RULE: an ignored folder that tags itself as a cache is taken as one
+    return root is not None and tags_itself_as_cache(root / entry.rstrip("/"))
+
+
+#: The first bytes of a CACHEDIR.TAG, by the convention at https://bford.info/cachedir/.
+CACHEDIR_SIGNATURE = b"Signature: 8a477f597d28d172789f06886806bc55"
+
+
+def tags_itself_as_cache(folder: pathlib.Path) -> bool:
+    """Whether `folder` holds a CACHEDIR.TAG file that starts with the standard signature."""
+    tag = folder / "CACHEDIR.TAG"
+    if tag.is_symlink() or not tag.is_file():
+        return False
+    with tag.open("rb") as f:
+        return f.read(len(CACHEDIR_SIGNATURE)) == CACHEDIR_SIGNATURE
 
 
 def delete_branch(repo: pathlib.Path, branch: str, judged: str) -> None:

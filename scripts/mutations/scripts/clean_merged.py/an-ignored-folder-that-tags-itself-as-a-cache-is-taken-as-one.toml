@@ -1,0 +1,5 @@
+[[rule]]
+name = "an ignored folder that tags itself as a cache is taken as one"
+file = "scripts/clean_merged.py"
+find = '^    return root is not None and tags_itself_as_cache\(root / entry\.rstrip\("/"\)\)$'
+replace = '    return False'
