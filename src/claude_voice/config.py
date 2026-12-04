@@ -50,6 +50,9 @@ runs from, so the file is only needed to change something:
     refusals = 3                                # the same call refused this many times...
     refusal_window_min = 10                     # ...within this many minutes
     quiet_min = 10                              # minutes busy with nothing new in its conversation
+
+    [voice]                                     # the voice call's own tools (#405)
+    dispatcher = true                           # false drops use_read_tool from the list
 """
 
 from __future__ import annotations
@@ -273,6 +276,21 @@ def _stuck(raw: dict[str, Any] | None) -> Stuck:
     return Stuck(enabled, values["wait_s"], refusals, values["refusal_window_min"], values["quiet_min"])
 
 
+@dataclass(frozen=True)
+class Voice:
+    """The voice call's own tools: whether use_read_tool is offered. Off only narrows."""
+
+    dispatcher: bool = True
+
+
+def _voice(raw: dict[str, Any] | None) -> Voice:
+    dispatcher = (raw or {}).get("dispatcher", Voice.dispatcher)
+    # RULE: a voice dispatcher that is not true or false is refused
+    if not isinstance(dispatcher, bool):
+        raise ConfigError(f"[voice] dispatcher = {dispatcher!r} is not true or false")
+    return Voice(dispatcher)
+
+
 @dataclass
 class Config:
     repos: Repos
@@ -292,6 +310,7 @@ class Config:
     board_url: str | None = None  # [work] board_url: the project board the work page links to
     stalled_prompt: StalledPrompt = field(default_factory=StalledPrompt)
     stuck: Stuck = field(default_factory=Stuck)
+    voice: Voice = field(default_factory=Voice)
 
 
 def _repo(value: Any, key: str) -> str:
@@ -337,6 +356,7 @@ def load(path: Path | None = FILE, own_clone: Path | None = None, env: Mapping[s
         _board_url(raw.get("work")),
         _stalled_prompt(raw.get("stalled_prompt")),
         _stuck(raw.get("stuck")),
+        _voice(raw.get("voice")),
     )
 
 
