@@ -407,7 +407,6 @@ def _gh_api_writes(part: list[str]) -> tuple[bool, str]:
     """Whether a `gh api` call writes, and the path it names, without a leading slash."""
     takes_value = {"-X", "--method", "-f", "-F", "--field", "--raw-field", "--input", "-H", "--header", "-q", "--jq"}
     path = next((w for i, w in enumerate(part[2:], 2) if not w.startswith("-") and part[i - 1] not in takes_value), "")
-    # RULE: a write through the api in another account is seen with a joined method
     # RULE: a leading slash in an api path names the same repository
     return _api_method(part) != "GET", path.lstrip("/")
 
@@ -503,6 +502,7 @@ API_FIELDS = ("-f", "-F", "--field", "--raw-field", "--input")
 def _api_method(part: list[str]) -> str:
     """The method one gh api call uses: as given by -X or --method (-XPUT too), else POST when
     it sends fields, else GET."""
+    # RULE: a write through the api in another account is seen with a joined method
     given = _values(part, "-X", "--method") + [w[2:] for w in part if w.startswith("-X") and len(w) > 2]
     if given:
         return given[-1].upper()
