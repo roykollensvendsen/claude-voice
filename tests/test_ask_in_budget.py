@@ -115,6 +115,23 @@ async def test_an_ask_that_could_not_be_delivered_is_sent_again_when_asked_again
     assert sent == ["go", "go"]
 
 
+async def test_an_ask_whose_delivery_fails_after_answering_sending_is_sent_again_when_asked_again(tmp_path, root, live):
+    target = Target(live, str(root / "billing"))
+    sent = []
+
+    async def deliver(name, text):
+        sent.append(text)
+        await asyncio.sleep(0.5)
+        return {"delivered": False, "detail": "socket gone"}
+
+    async with Client(bridge(tmp_path, root, live, target, deliver, budget=0.2)) as c:
+        first = await call(c, "ask_active_session", session="billing-ab", message="go", wait_seconds=60)
+        await asyncio.sleep(0.6)
+        again = await call(c, "ask_active_session", session="billing-ab", message="go", wait_seconds=60)
+    assert first["status"] == again["status"] == "sending"
+    assert sent == ["go", "go"]
+
+
 async def test_an_ask_clears_the_record_of_asks_older_than_the_repeat_window(tmp_path, root, live, monkeypatch):
     from claude_voice import server
 
