@@ -1,0 +1,5 @@
+[[rule]]
+name = "the claims list tool shows the claims the bridge holds"
+file = "src/claude_voice/server.py"
+find = '^        return claims\.Claims\(manager\.store, lambda _role: None\)\.board\(\)$'
+replace = '        return {"claims": [], "overlaps": []}'

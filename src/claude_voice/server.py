@@ -2887,6 +2887,14 @@ def build_server(
         warnings = org.idle_warnings(chart, watching_idle.state)
         return {"lines": lines or ["No programme has an org chart file."], "warnings": warnings}
 
+    @tool(annotations=READ_ONLY)
+    def claims_list() -> dict[str, Any]:
+        """Which role holds which issue, with the files each expects to touch.
+        `overlaps` names pairs of claims that expect to touch the same file: advice only, it refuses nothing.
+        Roles claim with `cv claim`; this tool only reads."""
+        # RULE: the claims list tool shows the claims the bridge holds
+        return claims.Claims(manager.store, lambda _role: None).board()
+
     def feed_news(cursor: str | None) -> dict[str, Any]:
         """The feed after a cursor, replies included, for the phone page's stream. It only reads:
         the mailbox's offered and read marks belong to the voice's whats_new alone."""
