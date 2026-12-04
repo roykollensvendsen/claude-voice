@@ -1539,13 +1539,17 @@ def build_server(
         return role_stall.Session(sid, str(d.get("status")), size, open_tool)
 
     def taken_codes(p: org.Programme) -> set[str]:
-        """The codes on the taken lines of `p`'s work list; none when it has none or it can't be read."""
+        """The roles holding a live claim, and the codes on the taken lines of `p`'s work list.
+        Only a code that is one of `p`'s roles is used after this; a holder is never text a
+        session wrote, only the role the claims door proved."""
+        # RULE: a live claim with no movement for 30 min tells the manager once
+        held = {str(c["holder"]) for c in claims.Claims(manager.store, lambda _role: None).live()}
         if not p.backlog:
-            return set()
+            return held
         try:
-            return backlog.taken(backlog.text(watching_idle.state, p.backlog))
+            return held | backlog.taken(backlog.text(watching_idle.state, p.backlog))
         except (backlog.Outside, OSError):
-            return set()
+            return held
 
     def taken_roles(chart: org.Chart, rows: list[dict[str, Any]], place: Any) -> list[role_stall.Taken]:
         """Each role a taken item names, with its running sessions."""

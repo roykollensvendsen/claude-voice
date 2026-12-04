@@ -7,7 +7,7 @@ import sys
 import pytest
 from fakes import FakeClaude
 
-from claude_voice import idle
+from claude_voice import claims, idle
 from claude_voice.server import build_server
 from claude_voice.sessions import SessionManager
 from claude_voice.store import Store
@@ -74,7 +74,7 @@ def pids():
         p.wait()
 
 
-def make_bridge(tmp_path, pids, mark):
+def make_bridge(tmp_path, pids, mark, claimed=()):
     root = tmp_path / "src"
     for code, text in (("acme", ACME), ("beta", BETA)):
         (root / code / ".claude").mkdir(parents=True)
@@ -94,6 +94,8 @@ def make_bridge(tmp_path, pids, mark):
         (live / f"{pid}.json").write_text(json.dumps(record), encoding="utf-8")
     clock = Clock()
     m = SessionManager(Store(tmp_path / "b.db"), project_root=root, client_factory=FakeClaude(), clock=clock)
+    for holder in claimed:
+        claims.Claims(m.store, lambda _role: None).take("acme/arm", 614, holder, [])
     deliver = Delivered()
     server = build_server(
         m,
@@ -127,6 +129,32 @@ async def test_only_the_programmes_own_manager_hears_of_a_role_with_no_movement(
     await run(server, clock)
     assert deliver.sent == [("acme-boss", "Builder B6 has shown no movement for 30 min on a taken item.")]
     assert "gripper" not in json.dumps(deliver.sent)  # nothing from the item's text
+
+
+async def test_a_live_claim_with_no_movement_for_30_min_tells_the_manager_once(tmp_path, pids):
+    server, deliver, clock = make_bridge(tmp_path, pids, "nobody", claimed=["b6"])
+    await run(server, clock)
+    clock.now += 30 * 60
+    await server.role_stall_check()
+    await settle(server)
+    assert deliver.sent == [("acme-boss", "Builder B6 has shown no movement for 30 min on a taken item.")]
+    assert "614" not in json.dumps(deliver.sent) and "acme/arm" not in json.dumps(deliver.sent)
+
+
+async def test_a_released_claim_ends_the_episode(tmp_path, pids):
+    server, deliver, clock = make_bridge(tmp_path, pids, "nobody", claimed=["b6"])
+    await server.role_stall_check()
+    claims.Claims(Store(tmp_path / "b.db"), lambda _role: None).release("acme/arm", 614, "b6")
+    clock.now += 30 * 60
+    await server.role_stall_check()
+    await settle(server)
+    assert deliver.sent == []
+
+
+async def test_a_claim_held_by_a_role_the_org_file_does_not_name_gives_nothing(tmp_path, pids):
+    server, deliver, clock = make_bridge(tmp_path, pids, "nobody", claimed=["b9"])
+    await run(server, clock)
+    assert deliver.sent == []
 
 
 @pytest.mark.parametrize("mark", ["B6", "fix-gripper", "Builder B6", "manager-x", "lane1"])

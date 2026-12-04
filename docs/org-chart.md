@@ -171,6 +171,11 @@ A taken line in the work list names the role that took the item, by its code:
 exactly. A session name, a title, another case or another programme's code
 names nothing.
 
+An issue a role holds with `cv claim` counts as taken too. The holder is the
+role the bridge started, never a name a session typed, and it must also equal a
+role code in the org file. Once the claim is released, the item is no longer
+taken.
+
 When none of that role's running sessions has moved for 30 minutes, the
 programme's manager gets one line: "Builder B6 has shown no movement for 30 min
 on a taken item." Movement means the conversation grew or the status changed.
