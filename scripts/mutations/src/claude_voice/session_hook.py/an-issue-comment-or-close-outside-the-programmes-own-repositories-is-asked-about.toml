@@ -1,0 +1,5 @@
+[[rule]]
+name = "an issue comment or close outside the programmes own repositories is asked about"
+file = "src/claude_voice/session_hook.py"
+find = '^\s*if found is None or _repo_name\(found\["repo"\]\) not in \{_repo_name\(r\) for r in repos\}:$'
+replace = 'if found is None:'

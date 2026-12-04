@@ -1,0 +1,5 @@
+[[rule]]
+name = "the hook never allows a comment or close on an issue"
+file = "src/claude_voice/session_hook.py"
+find = '^\s*return None if said == ALLOW else ASK$'
+replace = 'return said'

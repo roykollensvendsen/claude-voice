@@ -453,6 +453,15 @@ So an issue asks when:
 - it names one of the owner's personal terms. The bridge passes the hook a terms
   file from its own settings, `personal_terms_file`. Only a count of matches is
   read, never the words. With no terms file, every issue asks.
+- its body file lies under `~/.config`, even one git tracks there.
+
+A comment on an issue, or a close of one, the hook never lets through. Only
+the folder's own allow lines can do that. The hook asks about one unless it has
+this shape: one bare issue number, then each flag apart from its value, and
+`--repo` once, last, naming the programme's own repository. A comment gives
+exactly one `--body-file`, and a close at most one `--reason`. No link, `#`,
+`$`, `~`, other flag or second body file is accepted. The body file passes the
+same checks as an issue's.
 
 Every other recursive remove it asks about, however it is spelled: in quotes,
 behind a backslash, `command` or `env`, by a full path, as `find -delete` or

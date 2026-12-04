@@ -69,6 +69,8 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   waits for the owner's answer in a new plugin too (#423).
 - The owner's ask waivers may now name `Bash(gh issue comment*)` too, so a builder's
   folder can comment on issues without a box each time. Every other comment form still asks.
+- The session hook now judges `gh issue comment` and `gh issue close` too. It asks about any
+  but the plain form, and never lets one through itself; the folder's own rules decide.
 
 ### Fixed
 

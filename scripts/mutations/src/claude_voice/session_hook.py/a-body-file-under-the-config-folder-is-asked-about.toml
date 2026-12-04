@@ -1,0 +1,5 @@
+[[rule]]
+name = "a body file under the config folder is asked about"
+file = "src/claude_voice/session_hook.py"
+find = '^\s*if real\.is_relative_to\(os\.path\.realpath\(Path\.home\(\) / "\.config"\)\):$'
+replace = 'if False:'
