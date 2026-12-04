@@ -538,6 +538,7 @@ async def log_requests(ctx, call_next):
 
 
 BUSY = ("busy", "shell")  # a session's statuses while it works
+ASK_REPEAT_SECONDS = 120  # an ask repeated this soon, while the first still works, is not sent again
 
 
 def wait_time(value: Any) -> float:
@@ -2514,7 +2515,7 @@ def build_server(
         return next((d for d in live_sessions() if d.get("pid") == pid), None)
 
     async def await_reply(
-        target: dict[str, Any], before: int, was_busy: bool, probe: str, wait_seconds: float
+        target: dict[str, Any], before: int, was_busy: bool, probe: str, wait_seconds: float, call_started: float
     ) -> tuple[dict[str, Any], str, dict[str, Any] | None]:
         """Watch a session we just sent a message until it settles, ends or the wait runs out.
 
@@ -2522,7 +2523,8 @@ def build_server(
         pid, seen_busy = target.get("pid"), False
         loop = asyncio.get_running_loop()
         started = loop.time()
-        deadline = deadline_after(started, wait_seconds)
+        # RULE: an asks wait counts from the start of the call, delivery included
+        deadline = deadline_after(call_started, wait_seconds)
         while True:
             now = live_by_pid(pid)
             if now is None:
@@ -2634,6 +2636,23 @@ def build_server(
         # RULE: waiting on a session brings its unheard replies and no one else's
         return with_replies(waited(status, target, start, max_chars, blocked, ended=now is None), target["name"], ack)
 
+    # An ask still working, by session and words: asked the same again, nothing is sent twice.
+    asks_open: dict[tuple[str, str], dict[str, Any]] = {}
+
+    async def delivered_in_budget(target: dict[str, Any], message: str, call_started: float) -> dict[str, Any] | None:
+        """None once the message is delivered within the caller's budget, counted from the start
+        of the call; otherwise the answer to give, while the delivery goes on behind it."""
+        left = deadline_after(call_started, 300) - asyncio.get_running_loop().time()
+        delivery = asyncio.ensure_future(deliver(address(target), message))
+        try:
+            out = await asyncio.wait_for(asyncio.shield(delivery), max(left, 0))
+        except TimeoutError:
+            # RULE: an ask whose delivery outlasts the callers budget is answered as sending
+            return sending_on(str(target["sessionId"]), str(target["name"]), message, delivery)
+        if not out.get("delivered"):
+            raise ToolError(f"Could not deliver: {out.get('detail') or 'unknown reason'}")
+        return None
+
     @tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True))
     async def ask_active_session(
         session: str,
@@ -2664,14 +2683,22 @@ def build_server(
         if blocked:
             # A message would only queue behind what it waits for; send nothing.
             return _not_sent(target, blocked)
-        before = len(numbered_turns(target))
-        was_busy = target.get("status") in BUSY
-        out = await deliver(address(target), message)
-        if not out.get("delivered"):
-            raise ToolError(f"Could not deliver: {out.get('detail') or 'unknown reason'}")
+        call_started = asyncio.get_running_loop().time()
+        key = (str(target["sessionId"]), message.strip())
+        sent = asks_open.get(key)
+        # RULE: an ask repeated while the first still works sends nothing
+        if sent is None or call_started - sent["at"] > ASK_REPEAT_SECONDS:
+            sent = {"at": call_started, "before": len(numbered_turns(target)), "busy": target.get("status") in BUSY}
+            sending = await delivered_in_budget(target, message, call_started)
+            if sending is not None:
+                return sending
+        before, was_busy = sent["before"], sent["busy"]
 
         probe = message.strip()[:80]
-        target, status, blocked = await await_reply(target, before, was_busy, probe, wait_seconds)
+        target, status, blocked = await await_reply(target, before, was_busy, probe, wait_seconds, call_started)
+        asks_open.pop(key, None)
+        if status == "still_working":
+            asks_open[key] = sent
         fresh = numbered_turns(target)[before:] if status != "session_ended" else []
         new, start = _reply_turns(fresh, probe, before, status, was_busy, max_chars)
         answer = {

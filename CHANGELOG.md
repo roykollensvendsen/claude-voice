@@ -40,6 +40,10 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Asking a session answers the Claude app within 8 seconds, down from 10,
+  counted from the start of the call with delivery included. A slower delivery
+  is answered "sending", and a late answer comes as a reply. The same ask
+  again, while the first still works, sends nothing twice (#405).
 - The prompt sorting no longer sends a merge to the owner just because it is night.
   Night work is a standing rule, so line 15 of the fixed list is retired.
 
