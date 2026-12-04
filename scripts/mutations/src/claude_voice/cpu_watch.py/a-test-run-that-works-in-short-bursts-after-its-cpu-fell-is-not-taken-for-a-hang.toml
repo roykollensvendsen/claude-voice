@@ -1,0 +1,5 @@
+[[rule]]
+name = "a test run that works in short bursts after its cpu fell is not taken for a hang"
+file = "src/claude_voice/cpu_watch.py"
+find = '^        self\._worked \+= max\(0\.0, cpu - self\._last\)$'
+replace = '        self._worked += cpu - self._last'
