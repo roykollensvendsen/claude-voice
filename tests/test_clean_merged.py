@@ -103,6 +103,35 @@ def test_a_branch_with_a_commit_not_on_the_base_is_kept(cleaner, repo, never, ca
     assert "keep branch feat/open: 1 commit not on main" in capsys.readouterr().out
 
 
+def _squash_onto_main(repo, branch, *names):
+    """Merge `branch` as one new commit, as a squash merge does, so no commit of it matches by patch."""
+    _git(repo, "checkout", "-q", "-b", branch, "main")
+    for name in names:
+        _commit(repo, name)
+    _git(repo, "checkout", "-q", "main")
+    _git(repo, "merge", "-q", "--squash", branch)
+    _git(repo, "commit", "-q", "-m", f"squash {branch}", "-m", CLAUDE)
+
+
+def test_a_branch_whose_changes_are_all_on_the_base_counts_as_merged(cleaner, repo, never, capsys):
+    """A squash merge leaves no commit that `git cherry` can match, yet every change is on main."""
+    _squash_onto_main(repo, "feat/squashed", "one.txt", "two.txt")
+    assert "+" in _git(repo, "cherry", "main", "feat/squashed")
+    _run(cleaner, repo, never, "--apply")
+    assert "feat/squashed" not in _branches(repo)
+    assert "delete branch feat/squashed" in capsys.readouterr().out
+
+
+def test_a_branch_with_a_change_main_does_not_hold_is_kept_after_a_squash(cleaner, repo, never, capsys):
+    _squash_onto_main(repo, "feat/more", "one.txt")
+    _git(repo, "checkout", "-q", "feat/more")
+    _commit(repo, "later.txt")
+    _git(repo, "checkout", "-q", "main")
+    _run(cleaner, repo, never, "--apply")
+    assert "feat/more" in _branches(repo)
+    assert "keep branch feat/more: 1 commit not on main" in capsys.readouterr().out
+
+
 def test_without_apply_nothing_is_changed(cleaner, repo, never, capsys):
     assert _run(cleaner, repo, never) == 0
     assert "feat/done" in _branches(repo)

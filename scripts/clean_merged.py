@@ -17,7 +17,8 @@ A branch is deleted only when all of these hold:
 - every commit of its own carries a Claude Co-Authored-By line, so none was made by hand.
   That line also marks a branch the owner made with Claude's help; once merged, nothing on
   it is lost, and the never-touch list keeps any the owner wants kept;
-- every commit of its own is on the base, by `git cherry`, which sees a rebase merge;
+- every commit of its own is on the base, by `git cherry`, which sees a rebase merge; or else
+  merging it into the base would change nothing, which sees a squash merge too;
 - it is checked out in no worktree that stays.
 
 A worktree is removed only when it lies under <repo>/.claude/worktrees/ or the shared worktree
@@ -107,6 +108,23 @@ def not_on_base(repo: pathlib.Path, base: str, ref: str) -> int:
     return sum(line.startswith("+") for line in _git(repo, "cherry", base, ref).splitlines())
 
 
+def changes_already_on(repo: pathlib.Path, base: str, ref: str) -> bool:
+    """Whether merging `ref` into `base` would change nothing: every change on it is there already.
+
+    This sees a squash merge, or a rebase merge whose conflicts were mended, where `git cherry`
+    finds no commit with the same change. A merge that conflicts counts as changing something."""
+    merged = subprocess.run(  # noqa: S603
+        ["git", "merge-tree", "--write-tree", base, ref],  # noqa: S607
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    tree = merged.stdout.split("\n", 1)[0].strip()
+    # RULE: a branch whose changes are all on the base counts as merged
+    return merged.returncode == 0 and tree == _git(repo, "rev-parse", f"{base}^{{tree}}").strip()
+
+
 def made_by_hand(repo: pathlib.Path, base: str, ref: str) -> bool:
     bodies = _git(repo, "log", "--format=%B%x00", f"{base}..{ref}").split("\0")
     return any(body.strip() and not CLAUDE_TRAILER.search(body) for body in bodies)
@@ -152,7 +170,7 @@ def plan(
             return "a commit on it was made by hand"
         missing = not_on_base(repo, base, branch)
         # RULE: a branch with a commit not on the base is kept
-        if missing:
+        if missing and not changes_already_on(repo, base, branch):
             return f"{_plural(missing)} not on {base}"
         return None
 
