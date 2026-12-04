@@ -28,6 +28,7 @@ from claude_agent_sdk import SDKSessionInfo
 from claude_agent_sdk import list_sessions as list_claude_sessions
 from mcp.server import MCPServer
 from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions, RevocationOptions
+from mcp.server.caching import CacheHint
 from mcp.server.lowlevel.server import NotificationOptions
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
@@ -1047,6 +1048,8 @@ def build_server(
         auth=auth,
         middleware=[log_requests, fleet.middleware(across)],
         lifespan=lifespan,
+        # RULE: the tool list is marked stale at once whatever the sdk default
+        cache_hints={"tools/list": CacheHint(ttl_ms=0, scope="private")},
     )
     tool = titles.titled(mcp, titles.load())  # each tool's display title, from the shared table
     # The tool list changes when a plugin is started again or approved, so say so up front
