@@ -93,6 +93,8 @@ LAYERS = {
             "never_touch",
             "cpu_watch",
             "uvlock",
+            "role_lock",
+            "worker_cap",
             "session_hook",
             "literal_gh",
             "org_rules",
