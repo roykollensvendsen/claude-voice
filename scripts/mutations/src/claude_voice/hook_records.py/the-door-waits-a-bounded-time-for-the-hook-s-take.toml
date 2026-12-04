@@ -1,0 +1,5 @@
+[[rule]]
+name = "the door waits a bounded time for the hook's take"
+file = "src/claude_voice/hook_records.py"
+find = '^\s*then = await asyncio\.wait_for\(reader\.readline\(\), TAKE_SECONDS\)$'
+replace = '            then = await reader.readline()'

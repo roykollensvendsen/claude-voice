@@ -1,0 +1,5 @@
+[[rule]]
+name = "the hook's whole exchange stays inside one deadline"
+file = "src/claude_voice/phone_hook.py"
+find = '^\s*line\.settimeout\(left\)$'
+replace = '        line.settimeout(RECORD_SECONDS)'

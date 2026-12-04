@@ -53,9 +53,9 @@ ALLOW = {
 #: Past this, the log of unreached boxes becomes hook-unreached.jsonl.1 and a new one starts:
 #: two files at most, as with boxes.jsonl.
 UNREACHED_BYTES = 2_000_000
-#: Why a call stayed refused though the bridge said allow: the hook could not confirm the
-#: answer came from the bridge in time. The owner's yes for it is used up all the same.
-NOT_TRUSTED = "allow not trusted; the owner's yes for this call is used up"
+#: Why a call stayed refused though the bridge offered the owner's yes for it: the hook could not
+#: confirm in time that the bridge answered. The yes is not used up, and waits for a rerun.
+NOT_TRUSTED = "allow not trusted; the owner's yes still waits"
 
 
 class Bridge(Protocol):
@@ -278,7 +278,8 @@ def send_record(hook_input: dict[str, Any], path: Path | None) -> bool:
     tool and the hash of what it would do. Nothing listening, or any error, sends nothing and
     never delays the call more than a moment; the record lets a refusal reach the owner.
 
-    Whether the call may run: only when the bridge used up the owner's yes for it (#413)."""
+    Whether the call may run: only when the bridge used up the owner's yes for it (#413), after
+    the hook trusted that the bridge answered (#611)."""
     record = {
         "session_id": str(hook_input.get("session_id") or ""),
         "tool_use_id": str(hook_input.get("tool_use_id") or ""),
@@ -288,24 +289,12 @@ def send_record(hook_input: dict[str, Any], path: Path | None) -> bool:
     if path is None or not (record["session_id"] and record["tool_use_id"]):
         return False
     record["hash"] = _hash_of(hook_input)
-    deadline = time.monotonic() + RECORD_SECONDS
-    answer, peer = _send(record, path)
-    allowed = _allowed(answer, peer, deadline)
-    _log_untrusted(record, answer != b"allow\n" or allowed)
-    return allowed
+    return _exchange(record, path, time.monotonic() + RECORD_SECONDS)
 
 
-def _log_untrusted(record: dict[str, str], fine: bool) -> None:
-    """One line in the unreached log when the bridge said allow and the hook could not trust it."""
-    # RULE: an allow the hook does not trust is logged
-    if not fine:
-        unreached({"session_id": record["session_id"], "kind": "record", "tool": record["tool"]}, NOT_TRUSTED)
-
-
-def _allowed(answer: bytes, peer: int | None, deadline: float) -> bool:
-    """Whether the bridge's answer, from process `peer`, lets the call run."""
-    # RULE: the hook trusts allow only from the bridge's own process
-    return answer == b"allow\n" and peer is not None and from_bridge(peer, deadline)
+def _log_untrusted(record: dict[str, str]) -> None:
+    """One line in the unreached log when the bridge offered a grant the hook would not take."""
+    unreached({"session_id": record["session_id"], "kind": "record", "tool": record["tool"]}, NOT_TRUSTED)
 
 
 def _hash_of(hook_input: dict[str, Any]) -> str:
@@ -314,19 +303,35 @@ def _hash_of(hook_input: dict[str, Any]) -> str:
     return call_hash(str(hook_input.get("tool_name") or ""), given, str(hook_input.get("cwd") or ""))
 
 
-def _send(record: dict[str, str], path: Path) -> tuple[bytes, int | None]:
-    """One record line over the bridge's socket, waiting at most RECORD_SECONDS for its answer.
-    The answer, and the pid of the process that holds the other end, as the kernel names it."""
+def _exchange(record: dict[str, str], path: Path, deadline: float) -> bool:
+    """One record line over the bridge's socket, all of it done by `deadline` (time.monotonic).
+    When the bridge answers "grant", the hook checks that the process holding the other end, as
+    the kernel names it, is the bridge's own; only then does it send "take". Whether the bridge
+    then used up the owner's yes for this call (#611)."""
     if sys.platform == "win32" or not hasattr(socket, "SO_PEERCRED"):
-        return b"", None  # no Unix socket there; record_socket() names no place either
+        return False  # no Unix socket there; record_socket() names no place either
     with contextlib.suppress(OSError), socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as line:
         line.settimeout(RECORD_SECONDS)
         line.connect(str(path))
         peer = struct.unpack("3i", line.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[0]
         line.sendall(json.dumps(record).encode() + b"\n")
         # the bridge answers once the record is in, before the call can be refused
-        return line.recv(16), peer or None
-    return b"", None
+        if line.recv(16) != b"grant\n":
+            return False
+        # RULE: the hook takes a grant only from the bridge's own process
+        trusted = peer > 0 and from_bridge(peer, deadline)
+        if not trusted:
+            # RULE: a grant the hook does not trust is logged
+            _log_untrusted(record)
+            return False
+        left = deadline - time.monotonic()
+        if left <= 0:
+            return False
+        # RULE: the hook's whole exchange stays inside one deadline
+        line.settimeout(left)
+        line.sendall(b"take\n")
+        return line.recv(16) == b"allow\n"
+    return False
 
 
 def from_bridge(pid: int, deadline: float) -> bool:

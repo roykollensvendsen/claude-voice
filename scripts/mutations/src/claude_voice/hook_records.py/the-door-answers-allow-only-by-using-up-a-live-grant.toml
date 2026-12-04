@@ -1,5 +1,5 @@
 [[rule]]
 name = "the door answers allow only by using up a live grant"
 file = "src/claude_voice/hook_records.py"
-find = '^\s*if claimed is not None and refusals\.allowed\(\*claimed\):$'
-replace = '    if claimed is not None:'
+find = '^\s*if self\.refusals\.allowed\(\*self\.claimed\):$'
+replace = '        if True:'

@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -49,6 +51,30 @@ def line(tool_use_id="t2", call=HASH, session=SESSION):
     return json.dumps(body).encode() + b"\n"
 
 
+def door(found, raw, then=b"take\n"):
+    """One connection at the door: the record, and on "grant" the hook's next line `then`."""
+    exchange = hook_records.Exchange(found, 1)
+    said = exchange.first(raw)
+    if said == b"grant\n":
+        said = exchange.second(then)
+    exchange.close()
+    return said
+
+
+def granted(found):
+    """Row Q1 queued and given the owner's yes."""
+    queued(found)
+    assert found.grant("Q1", "sign-in") == ""
+
+
+def still_there(found):
+    return found.grants.peek(SESSION, CLAUDE, "Bash", HASH) == "Q1"
+
+
+def events(found):
+    return [e["event"] for e in found.grants.log()]
+
+
 def queued(found, given=CALL, cwd="/w"):
     """The refused call, bound to its claude process and waiting for the owner as row Q1."""
     assert hook_records.keep(found, line("t1", phone_hook.call_hash("Bash", given, cwd)), 1)
@@ -57,18 +83,18 @@ def queued(found, given=CALL, cwd="/w"):
 
 def test_the_door_answers_allow_only_by_using_up_a_live_grant(held):
     queued(held)
-    assert hook_records.answer(held, line(), 1) == b"ok\n"  # no yes yet
+    assert door(held, line()) == b"ok\n"  # no yes yet
     assert held.grant("Q1", "sign-in") == ""
-    assert hook_records.answer(held, line("t3", "cd" * 32), 1) == b"ok\n"  # another call
-    assert hook_records.answer(held, line(), 1) == b"allow\n"
-    assert hook_records.answer(held, line("t4"), 1) == b"ok\n"  # used up
+    assert door(held, line("t3", "cd" * 32)) == b"ok\n"  # another call
+    assert door(held, line()) == b"allow\n"
+    assert door(held, line("t4")) == b"ok\n"  # used up
 
 
 def test_a_grant_is_used_only_by_the_process_that_spoke_for_its_session(held):
     queued(held)
     assert held.grant("Q1", "sign-in") == ""
     held.as_claude[0] = OTHER  # another live claude naming the same session
-    assert hook_records.answer(held, line(), 1) == b"ok\n"
+    assert door(held, line()) == b"ok\n"
 
 
 def test_a_grant_needs_a_live_process_for_its_session(held):
@@ -84,7 +110,99 @@ def test_an_owner_only_call_is_never_offered_granted_or_allowed(held, monkeypatc
     assert held.grant("Q1", "sign-in") == ""
     # the owner's rules changed after the yes: the call is still not let through
     monkeypatch.setattr(boxes, "cause", lambda box, rules, home: boxes.DENY_RULE + "Bash(touch:*)")
-    assert hook_records.answer(held, line(), 1) == b"ok\n"
+    assert door(held, line()) == b"ok\n"
+
+
+def test_the_door_offers_a_grant_only_where_taking_it_could_let_the_call_run(held, monkeypatch):
+    """A yes for a call the owner's rules now keep for the owner is not even offered to the hook."""
+    granted(held)
+    monkeypatch.setattr(boxes, "cause", lambda box, rules, home: boxes.DENY_RULE + "Bash(touch:*)")
+    assert hook_records.Exchange(held, 1).first(line()) == b"ok\n"
+
+
+def test_the_door_uses_a_grant_only_on_the_hook_s_take(held):
+    """The door says "grant" and keeps the yes; only the hook's take, once it trusts the door,
+    uses it up (#611)."""
+    granted(held)
+    exchange = hook_records.Exchange(held, 1)
+    assert exchange.first(line()) == b"grant\n"
+    assert still_there(held)  # found, not used
+    assert exchange.second(b"take\n") == b"allow\n"
+    assert exchange.second(b"take\n") == b"ok\n"  # a second take on the same connection
+    exchange.close()
+    assert door(held, line("t5")) == b"ok\n"
+    assert events(held).count("used") == 1
+
+
+def test_a_take_carries_nothing_and_uses_only_its_own_connection_s_record(held):
+    granted(held)
+    exchange = hook_records.Exchange(held, 1)
+    assert exchange.first(line()) == b"grant\n"
+    other = json.dumps({"session_id": SESSION, "tool": "Bash", "hash": "cd" * 32}).encode()
+    assert exchange.second(b"take " + other + b"\n") == b"ok\n"  # anything but a bare take
+    assert still_there(held)
+    # a take after a record the grant does not fit, on a connection of its own, uses nothing
+    elsewhere = hook_records.Exchange(held, 1)
+    assert elsewhere.first(line("t3", "cd" * 32)) == b"ok\n"
+    assert elsewhere.second(b"take\n") == b"ok\n"
+    assert still_there(held)
+
+
+def test_a_grant_offered_and_never_taken_is_logged_as_peeked(held):
+    granted(held)
+    exchange = hook_records.Exchange(held, 1)
+    assert exchange.first(line()) == b"grant\n"
+    exchange.close()  # the hook did not trust the door, or went quiet
+    assert still_there(held)
+    assert events(held)[-1] == "peeked"
+    assert door(held, line("t6")) == b"allow\n"  # the rerun can still use the yes
+
+
+def test_a_grant_that_expires_between_the_steps_allows_nothing(held):
+    granted(held)
+    exchange = hook_records.Exchange(held, 1)
+    assert exchange.first(line()) == b"grant\n"
+    held.grants.clock = lambda: time.time() + grants.GRANT_SECONDS + 1
+    assert exchange.second(b"take\n") == b"ok\n"
+
+
+def test_a_grant_that_turns_owner_only_between_the_steps_allows_nothing(held, monkeypatch):
+    granted(held)
+    exchange = hook_records.Exchange(held, 1)
+    assert exchange.first(line()) == b"grant\n"
+    monkeypatch.setattr(boxes, "cause", lambda box, rules, home: boxes.DENY_RULE + "Bash(touch:*)")
+    assert exchange.second(b"take\n") == b"ok\n"
+
+
+def test_two_connections_racing_for_one_grant_get_one_allow(held):
+    granted(held)
+    first, second = hook_records.Exchange(held, 1), hook_records.Exchange(held, 1)
+    assert first.first(line()) == second.first(line("t8")) == b"grant\n"
+    assert sorted([first.second(b"take\n"), second.second(b"take\n")]) == [b"allow\n", b"ok\n"]
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Unix sockets and SO_PEERCRED")
+async def test_the_door_waits_a_bounded_time_for_the_hook_s_take(held, tmp_path, monkeypatch):
+    """A hook that goes quiet after "grant" neither holds the door nor uses the grant."""
+    monkeypatch.setattr(hook_records, "TAKE_SECONDS", 1.0)
+    granted(held)
+    path = tmp_path / "run" / "hook.sock"
+    server = await hook_records.serve(held, path)
+    quiet_reader, quiet = await asyncio.open_unix_connection(str(path))
+    try:
+        quiet.write(line())
+        assert await quiet_reader.readline() == b"grant\n"
+        # the door answers another record while this one waits
+        reader, writer = await asyncio.open_unix_connection(str(path))
+        writer.write(line("t9", "cd" * 32))
+        assert await asyncio.wait_for(reader.readline(), 0.5) == b"ok\n"
+        writer.close()
+        assert await asyncio.wait_for(quiet_reader.read(), 3) == b""  # the door closed it
+    finally:
+        quiet.close()
+        server.close()
+        await server.wait_closed()
+    assert still_there(held)
 
 
 def test_a_row_the_owner_cannot_see_whole_is_never_offered(tmp_path):

@@ -3,10 +3,11 @@
 A refused call waits in the owner's queue (#410). On the phone the owner may say yes to it. The
 yes is a grant, kept in the bridge's database: the row, the session, the claude process that
 speaks for it, the tool, the hash of exactly what the call would do, and fifteen minutes. When
-that session makes that very call again, its hook's record finds the grant, and the grant is
-used up in the same statement that finds it. A restart of the bridge ends every grant.
+that session makes that very call again, its hook's record finds the grant. Once the hook trusts
+that the bridge answered, it asks for the grant, which is used up in the one statement that
+finds it again (#611). A restart of the bridge ends every grant.
 
-The log keeps each offer, yes, no, use and expiry: when, which row, session, tool and hash, and
+The log keeps each offer, yes, no, use, peek never taken and expiry: when, which row, session, tool and hash, and
 which sign-in said it. Never what the call would do.
 """
 
@@ -42,6 +43,7 @@ CREATE TABLE IF NOT EXISTS refused_log(
 );
 """
 TAKE = "DELETE FROM refused_grants WHERE session=? AND pid=? AND started=? AND tool=? AND hash=? RETURNING row"
+PEEK = "SELECT row FROM refused_grants WHERE session=? AND pid=? AND started=? AND tool=? AND hash=?"
 EXPIRE = "DELETE FROM refused_grants WHERE expires_at < ? RETURNING row, session, tool, hash"
 
 
@@ -76,6 +78,18 @@ class Grants:
                 (row.id, row.session, proc.pid, proc.started, row.tool, row.hash, self.clock() + GRANT_SECONDS),
             )
             self._log("yes", row.id, row.session, row.tool, row.hash, signin)
+
+    def peek(self, session: str, proc: denials.Proc, tool: str, call: str) -> str | None:
+        """The row whose live grant fits this call exactly, found but not used; else None."""
+        with self.db:
+            self._expire()
+            found = self.db.execute(PEEK, (session, proc.pid, proc.started, tool, call)).fetchone()
+        return found[0] if found else None
+
+    def seen(self, row: str, session: str, tool: str, call: str) -> None:
+        """One line in the log for a grant the door offered and the hook never took."""
+        with self.db:
+            self._log("peeked", row, session, tool, call)
 
     def take(self, session: str, proc: denials.Proc, tool: str, call: str) -> str | None:
         """The row whose live grant fits this call exactly, used up as it is found; else None."""

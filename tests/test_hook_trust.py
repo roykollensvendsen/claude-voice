@@ -7,6 +7,7 @@ systemd which process is the bridge. Only when the two agree does Claude Code he
 
 from __future__ import annotations
 
+import contextlib
 import io
 import json
 import os
@@ -32,18 +33,25 @@ CALL = {
 }
 
 
-def listening(path, reply):
-    """A socket at `path`, held by this very process, that answers one record with `reply`."""
+def listening(path, *replies, late=0.0):
+    """A socket at `path`, held by this very process, that answers each line it reads with the
+    next of `replies`, waiting `late` seconds before every reply after the first. It returns
+    the lines it read."""
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     server.bind(str(path))
     server.listen(1)
+    heard = []
 
     def answer():
-        with server, server.accept()[0] as conn:
-            conn.recv(4096)
-            conn.sendall(reply)
+        with server, server.accept()[0] as conn, conn.makefile("rb") as lines:
+            for n, reply in enumerate(replies):
+                heard.append(lines.readline())
+                time.sleep(late if n else 0)
+                with contextlib.suppress(OSError):
+                    conn.sendall(reply)
 
     threading.Thread(target=answer, daemon=True).start()
+    return heard
 
 
 def systemctl(tmp_path, monkeypatch, body):
@@ -59,21 +67,25 @@ def systemctl(tmp_path, monkeypatch, body):
     return folder
 
 
-def test_the_hook_trusts_allow_only_from_the_bridge_s_own_process(tmp_path, monkeypatch):
+def test_the_hook_takes_a_grant_only_from_the_bridge_s_own_process(tmp_path, monkeypatch):
+    """The bridge says "grant" and keeps the yes; the hook sends "take" only once it trusts the
+    process that answered, so a yes is never used up by an answer the hook refuses (#611)."""
     monkeypatch.setattr(phone_hook, "_main_pid", lambda seconds: os.getpid())
-    listening(tmp_path / "a.sock", b"allow\n")
+    heard = listening(tmp_path / "a.sock", b"grant\n", b"allow\n")
     assert phone_hook.send_record(CALL, tmp_path / "a.sock")
-    # another process listening where the bridge should be: its allow is not taken
+    assert heard[1] == b"take\n"
+    # another process listening where the bridge should be: it never hears a take
     monkeypatch.setattr(phone_hook, "_main_pid", lambda seconds: os.getpid() + 1)
-    listening(tmp_path / "b.sock", b"allow\n")
+    heard = listening(tmp_path / "b.sock", b"grant\n", b"allow\n")
     assert not phone_hook.send_record(CALL, tmp_path / "b.sock")
+    assert b"take\n" not in heard
 
 
-def test_an_allow_the_hook_does_not_trust_is_logged(tmp_path, monkeypatch):
-    """The bridge used the yes up as it answered; a refused allow must not vanish without a word."""
+def test_a_grant_the_hook_does_not_trust_is_logged(tmp_path, monkeypatch):
+    """A yes the hook would not take must not wait unseen; the line says it still waits."""
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     monkeypatch.setattr(phone_hook, "_main_pid", lambda seconds: os.getpid() + 1)
-    listening(tmp_path / "a.sock", b"allow\n")
+    listening(tmp_path / "a.sock", b"grant\n", b"allow\n")
     assert not phone_hook.send_record(CALL, tmp_path / "a.sock")
     [logged] = (tmp_path / "claude-voice" / "hook-unreached.jsonl").read_text(encoding="utf-8").splitlines()
     assert {k: v for k, v in json.loads(logged).items() if k != "at"} == {
@@ -88,9 +100,23 @@ def test_an_allow_the_hook_does_not_trust_is_logged(tmp_path, monkeypatch):
     assert len((tmp_path / "claude-voice" / "hook-unreached.jsonl").read_text(encoding="utf-8").splitlines()) == 1
 
 
-def test_only_allow_lets_a_call_run(tmp_path, monkeypatch):
+def test_only_allow_after_a_take_lets_a_call_run(tmp_path, monkeypatch):
     monkeypatch.setattr(phone_hook, "_main_pid", lambda seconds: os.getpid())
     listening(tmp_path / "a.sock", b"ok\n")
+    assert not phone_hook.send_record(CALL, tmp_path / "a.sock")
+    # a bridge from before #611 answers a bare allow: the call stays refused
+    listening(tmp_path / "b.sock", b"allow\n")
+    assert not phone_hook.send_record(CALL, tmp_path / "b.sock")
+    listening(tmp_path / "c.sock", b"grant\n", b"ok\n")
+    assert not phone_hook.send_record(CALL, tmp_path / "c.sock")
+
+
+def test_the_hook_s_whole_exchange_stays_inside_one_deadline(tmp_path, monkeypatch):
+    """Asking systemd and the take share the one deadline the record started with, so a slow
+    second step leaves the call refused."""
+    monkeypatch.setattr(phone_hook, "RECORD_SECONDS", 1.0)
+    monkeypatch.setattr(phone_hook, "_main_pid", lambda seconds: (time.sleep(0.6), os.getpid())[1])
+    listening(tmp_path / "a.sock", b"grant\n", b"allow\n", late=0.6)
     assert not phone_hook.send_record(CALL, tmp_path / "a.sock")
 
 
