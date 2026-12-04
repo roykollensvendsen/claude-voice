@@ -105,6 +105,11 @@ def test_a_frozen_version_is_never_edited():
             )
 
 
+#: Why the re-pin proof skips in a clone cut short. Every CI job that runs the suite fetches
+#: the whole history (fetch-depth: 0), so there it always runs.
+SHALLOW = "this clone is shallow, so git cannot prove the re-pins; fetch the whole history"
+
+
 def git(*args):
     return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, check=True).stdout
 
@@ -131,6 +136,8 @@ def wordless(body):
 def test_a_frozen_file_changes_only_by_a_re_pin_of_its_descriptions_proved_from_git():
     """A frozen file may change only by a re-pin recorded with a reason. Git proves each one:
     the old file hashes to what was pinned, and without its descriptions it equals the new."""
+    if git("rev-parse", "--is-shallow-repository").strip() == b"true":
+        pytest.skip(SHALLOW)
     frozen = load(FROZEN)
     re_pins = frozen.get("re-pins", [])
     for version, files in frozen_versions(frozen).items():
@@ -149,6 +156,13 @@ def test_a_frozen_file_changes_only_by_a_re_pin_of_its_descriptions_proved_from_
                 )
                 now = hashlib.sha256(new).hexdigest()
             assert digest == now, f"{version}/{name} is pinned anew with no re-pin that says why"
+
+
+def test_in_a_shallow_clone_the_re_pin_proof_skips_and_says_why(monkeypatch):
+    """Without the history, git cannot prove a re-pin; the test says so instead of failing."""
+    monkeypatch.setitem(globals(), "git", lambda *args: b"true\n")
+    with pytest.raises(pytest.skip.Exception, match="shallow"):
+        test_a_frozen_file_changes_only_by_a_re_pin_of_its_descriptions_proved_from_git()
 
 
 def test_the_protocol_never_names_the_owner_he_his_or_him():

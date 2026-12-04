@@ -318,6 +318,22 @@ target is `roykollensvendsen/claude-voice`, however the command is written.
 Its folder, name and first message are set in `src/claude_voice/roles.toml`;
 change them for yourself in `~/.config/claude-voice/roles.toml`.
 
+## When the lock file moves
+
+The bridge reaches into a few private parts of the `mcp` library, where it has
+no public way to do what it needs. A new release may change them without
+warning. So whoever moves `uv.lock` to a new `mcp` checks each one by hand:
+
+- `_tool_manager._tools`: plugin tools are added and taken back here
+  (`plugins.py`), and the tool lists are read here (`agent.py`, `server.py`).
+- `_request_handlers`: `listen_log.wrap` wraps the listen handler here, so the
+  log names what each listen stream asks to hear about.
+- `_lowlevel_server`: the tests reach the handler above through it.
+
+Run `tests/test_listen_log.py` and the plugin tests after the bump. A failure
+there usually means one of these moved. `tests/test_documentation.py` fails
+when the bridge uses a private part this list does not name.
+
 ## Documents that restate a fact
 
 Point rather than copy. Where a document has to copy anyway, two test files

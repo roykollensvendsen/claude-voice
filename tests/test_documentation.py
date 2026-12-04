@@ -88,6 +88,23 @@ def test_the_plugin_template_asks_a_request_to_end_the_turn_as_the_bridge_does()
     assert f'"After reading the question aloud, {stop}"' in template
 
 
+def test_every_private_part_of_the_mcp_library_the_bridge_uses_is_on_the_lock_file_checklist():
+    """A new mcp release may move what is private without warning. Whoever moves uv.lock checks
+    each place the bridge reaches into it, so the list in the guide names every one."""
+    used = set()
+    for path in (ROOT / "src").rglob("*.py"):
+        used |= set(
+            re.findall(
+                r"\b(_tool_manager\._\w+|_request_handlers|_lowlevel_server)\b", path.read_text(encoding="utf-8")
+            )
+        )
+    section = read("CONTRIBUTING.md").split("## When the lock file moves", 1)
+    assert len(section) == 2, "CONTRIBUTING.md has no section on moving uv.lock"
+    listed = set(re.findall(r"`[\w.]*?(_\w+(?:\._\w+)?)`", section[1].split("\n## ", 1)[0]))
+    assert used, "the bridge reaches into no private part of mcp; drop the section and this test"
+    assert used <= listed, f"add these to the lock file checklist: {sorted(used - listed)}"
+
+
 def test_checking_plugin_tools_first_lines_is_on_the_deferred_list():
     """The bridge checks only its own tools' first lines; the plugins' wait for a trigger."""
     assert "Checking the first line of each plugin tool" in read("decisions/deferred.md")
