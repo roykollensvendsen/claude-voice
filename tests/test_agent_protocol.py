@@ -89,15 +89,77 @@ def test_the_version_one_schemas_name_version_one():
     assert "Claude-Voice-Protocol: 1" in DOC.read_text()
 
 
+def frozen_versions(frozen):
+    """The frozen versions and their files' hashes, without the record of re-pins."""
+    return {key: files for key, files in frozen.items() if re.fullmatch(r"v\d+", key)}
+
+
 def test_a_frozen_version_is_never_edited():
     frozen = load(FROZEN)
-    for version, files in frozen.items():
+    for version, files in frozen_versions(frozen).items():
         present = {p.name for p in (SCHEMAS / version).glob("*.json")}
         assert present == set(files), f"{version} is frozen: no file may be added or removed"
         for name, digest in files.items():
             assert hashlib.sha256((SCHEMAS / version / name).read_bytes()).hexdigest() == digest, (
                 f"{version}/{name} is frozen; a change is a new version"
             )
+
+
+def git(*args):
+    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, check=True).stdout
+
+
+def first_pins(version):
+    """Each file's hash as the version was first frozen, read from git's history of frozen.json."""
+    where = FROZEN.relative_to(ROOT).as_posix()
+    for commit in git("log", "--reverse", "--format=%H", "--", where).decode().split():
+        pinned = json.loads(git("show", f"{commit}:{where}"))
+        if version in pinned:
+            return pinned[version]
+    raise AssertionError(f"{version} is in frozen.json but in none of its commits")
+
+
+def wordless(body):
+    """A schema with every description taken out."""
+    if isinstance(body, dict):
+        return {k: wordless(v) for k, v in body.items() if k != "description"}
+    if isinstance(body, list):
+        return [wordless(v) for v in body]
+    return body
+
+
+def test_a_frozen_file_changes_only_by_a_re_pin_of_its_descriptions_proved_from_git():
+    """A frozen file may change only by a re-pin recorded with a reason. Git proves each one:
+    the old file hashes to what was pinned, and without its descriptions it equals the new."""
+    frozen = load(FROZEN)
+    re_pins = frozen.get("re-pins", [])
+    for version, files in frozen_versions(frozen).items():
+        first = first_pins(version)
+        for name, digest in files.items():
+            now, path = first[name], SCHEMAS / version / name
+            mine = [r for r in re_pins if (r["version"], r["file"]) == (version, name)]
+            for step, re_pin in enumerate(mine):
+                assert re_pin["reason"].strip(), f"{version}/{name}: a re-pin says why"
+                assert re_pin["was"] == now, f"{version}/{name}: a re-pin starts from the pin before it"
+                old = git("cat-file", "blob", re_pin["blob"])
+                assert hashlib.sha256(old).hexdigest() == now, f"{version}/{name}: the old file is the pinned one"
+                new = git("cat-file", "blob", mine[step + 1]["blob"]) if step + 1 < len(mine) else path.read_bytes()
+                assert wordless(json.loads(old)) == wordless(json.loads(new)), (
+                    f"{version}/{name}: a re-pin changes descriptions only; anything else is a new version"
+                )
+                now = hashlib.sha256(new).hexdigest()
+            assert digest == now, f"{version}/{name} is pinned anew with no re-pin that says why"
+
+
+def test_the_protocol_never_names_the_owner_he_his_or_him():
+    """The protocol speaks of the owner by role, and of the owner as they."""
+    found = [
+        f"{path.relative_to(ROOT).as_posix()}: {word}"
+        for path in sorted(SCHEMAS.rglob("*"))
+        if path.is_file()
+        for word in re.findall(r"\b(?:he|his|him)\b", path.read_text(encoding="utf-8"), re.IGNORECASE)
+    ]
+    assert found == []
 
 
 def test_an_example_that_breaks_a_schema_is_refused():
