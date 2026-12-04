@@ -1230,3 +1230,19 @@ def test_a_session_can_never_answer_or_confirm_for_the_owner_through_the_connect
     assert {"approve", "deny", "answer_question", "plugin_approve_confirm", "developer_mode_confirm"} <= owners
     missing = [t for t in sorted(owners | set(PLUGIN_CONFIRMS)) if f"mcp__{server}__{t}" not in denied]
     assert missing == []
+
+
+DEAD =["Bash(git push* :*)", "Bash(git push --force-with-lease* :*)", "Bash(a*b:*)"]
+WORKING = ["Bash(git push --delete:*)", "Bash(ls:*)"]
+
+
+def test_a_rule_in_the_settings_that_can_never_match_is_dropped(tmp_path):
+    """A rule ending in ':*' is read as a plain prefix, so a star earlier in it is a literal star."""
+    with_settings(tmp_path, {"permissions": {"allow": [*DEAD, *WORKING], "ask": DEAD, "deny": [*WORKING, *DEAD]}})
+    outcome = apply(tmp_path, RULES)
+    got = read(tmp_path)["permissions"]
+    assert got["allow"] == [*WORKING, *RULES.allow] and got["ask"] == [] and got["deny"] == [*WORKING, *RULES.deny]
+    assert outcome.removed_dead == 9 and outcome.removed_allow == 0 and outcome.removed_ask == 0
+    assert "removed 9 rules that match nothing" in outcome.line()
+    again = apply(tmp_path, RULES)
+    assert again.removed_dead == 0 and again.line() == f"{tmp_path}: already has every rule"

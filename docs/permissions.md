@@ -100,13 +100,18 @@ Rolling sessions onto accepted rights builds on this record.
 It writes `.claude/settings.local.json` in each repository. That file stays out
 of git, so the rules are the owner's and not the project's.
 
-- **Adds, and takes away only a retired rule.** It writes three lists,
+- **Adds, and takes away only a retired rule or one that matches nothing.** It writes three lists,
   `permissions.allow`, `permissions.ask` and `permissions.deny`. The owner's own
   rules stay where they are, and every other setting in the file is kept. The
   one exception is a short list of retired rules in the table, under
   `retired.allow` and `retired.ask`. An older table wrote them, and they are
   gone now. Each is removed only from its own list, and only where the file has
   exactly that text; a rule that merely looks like it stays.
+  It also drops a rule that can never match, from any of the three lists. That
+  is a rule in the older prefix form ending in `:*` with a star before it, which
+  that form reads as a literal star. A working prefix rule such as `Bash(ls:*)`
+  stays. Dropping one changes nothing a session may do, but the owner's accept
+  view still lists a dropped deny rule as widening, so it waits for the owner.
 - **Each rule once.** A rule the file already has is not added again.
 - **A backup before each change, outside the repository.** It copies the old
   file to
