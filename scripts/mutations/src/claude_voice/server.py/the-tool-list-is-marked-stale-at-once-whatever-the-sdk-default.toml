@@ -1,0 +1,5 @@
+[[rule]]
+name = "the tool list is marked stale at once whatever the sdk default"
+file = "src/claude_voice/server.py"
+find = '^        cache_hints=\{"tools/list": CacheHint\(ttl_ms=0, scope="private"\)\},$'
+replace = "        cache_hints={},"
