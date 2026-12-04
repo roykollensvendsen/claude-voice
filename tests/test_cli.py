@@ -1,4 +1,10 @@
 import json
+import os
+import select
+import sys
+import time
+
+import pytest
 
 from claude_voice import cli, restarts
 from claude_voice.cli import COMMANDS, main
@@ -216,11 +222,6 @@ def test_a_bad_configuration_is_one_line_and_exit_code_one(tmp_path, capsys):
 def test_the_typed_answer_is_read_from_a_real_terminal(monkeypatch):
     """A terminal can't seek, so it is opened once to read and once to write. The test uses a
     real pseudo-terminal, not a stand-in, because a stand-in hid exactly this."""
-    import os
-    import sys
-
-    import pytest
-
     if sys.platform == "win32":
         pytest.skip("no pseudo-terminals on Windows")
     import pty
@@ -232,9 +233,6 @@ def test_the_typed_answer_is_read_from_a_real_terminal(monkeypatch):
         assert cli._read_from_terminal("Type accept 3: ").strip() == "accept 3"
         # The terminal echoes the typed line as well, and one read can return the echo alone,
         # with the prompt still to come. So read until the prompt shows, or five seconds pass.
-        import select
-        import time
-
         shown, deadline = "", time.monotonic() + 5
         while "Type accept 3: " not in shown and select.select([main_end], [], [], deadline - time.monotonic())[0]:
             shown += os.read(main_end, 1024).decode()
