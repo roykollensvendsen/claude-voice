@@ -126,6 +126,7 @@ class Desk:
             plugins.withdraw(self.server, old)
         if plugin is not None:
             plugins.present(self.server, plugin, listing, commit)
+            # RULE: a plugin the desk offers again keeps its ready listing in the copy
             listing_copy.keep(self.copy, plugin.spec.name, listing)
         for old in running:
             await old.stop()

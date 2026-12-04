@@ -10,6 +10,7 @@ import threading
 import pytest
 from fakes import FakeClaude
 from mcp.client import Client
+from test_plugin_voice import desk
 from test_plugins import GARAGE, stand_in
 
 from claude_voice import config, listing_copy, plugins
@@ -206,6 +207,15 @@ async def test_tools_listed_from_the_copy_are_taken_back_once_the_plugins_have_s
                 break
             await asyncio.sleep(0.05)
     assert not set(GARAGE.tools) & names
+
+
+async def test_a_plugin_the_desk_offers_again_keeps_its_ready_listing_in_the_copy(tmp_path):
+    fake, _ = stand_in()
+    made, _, _, approvals = desk(tmp_path, fake)
+    made.copy = tmp_path / "state" / listing_copy.FILE_NAME
+    out = await made.restart("garage")
+    assert out["ok"]
+    assert set(plugins.stored_listing(GARAGE, made.copy, approvals)) == set(GARAGE.tools)
 
 
 async def test_a_plugin_offered_keeps_its_ready_listing_in_the_copy(tmp_path):
