@@ -1,0 +1,5 @@
+[[rule]]
+name = "reading the claims never sees another thread's half-done write"
+file = "src/claude_voice/claims.py"
+find = '^        with self\.db:  # the read waits its turn$'
+replace = '        if True:'

@@ -89,6 +89,39 @@ def test_two_roles_racing_for_one_free_issue_get_one_win(tmp_path):
     assert {r.holder for r in results} == {winner}
 
 
+def test_roles_racing_for_one_free_issue_over_the_bridge_s_one_store_get_one_win(tmp_path):
+    shared = claims.Claims(Store(tmp_path / "b.db"), lambda _role: 0.0, Clock())
+    results: list[claims.Answer] = []
+    start = threading.Barrier(8)
+
+    def race(role: str) -> None:
+        start.wait()
+        results.append(shared.take(REPO, 7, role, []))
+
+    threads = [threading.Thread(target=race, args=(f"b{i}",)) for i in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sum(r.won for r in results) == 1
+    assert len(shared.live()) == 1
+
+
+def test_reading_the_claims_never_sees_another_thread_s_half_done_write(tmp_path):
+    store = Store(tmp_path / "b.db")
+    book = claims.Claims(store, lambda _role: None, Clock())
+    seen: list[list] = []
+    reader = threading.Thread(target=lambda: seen.append(book.live() + book.log()))
+    with pytest.raises(RuntimeError), store.db:
+        store.db.execute("INSERT INTO claims VALUES (?,?,?,?,?,?)", (REPO, 7, "b5", 0, 0, "[]"))
+        store.db.execute("INSERT INTO claim_log VALUES (0, ?, 7, 'b5', 'taken', NULL)", (REPO,))
+        reader.start()
+        reader.join(0.5)  # a reader that does not wait its turn has read by now
+        raise RuntimeError("the write is undone")
+    reader.join()
+    assert seen == [[]]
+
+
 def test_opening_the_claims_record_never_commits_another_writer_s_half_done_write(tmp_path):
     store = Store(tmp_path / "b.db")
     store.db.execute("INSERT INTO settings VALUES ('half', '1', 0)")  # a write still open on the shared connection
