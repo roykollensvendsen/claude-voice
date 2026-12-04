@@ -1,0 +1,5 @@
+[[rule]]
+name = "a builders gh with another repository after its repo flag is refused"
+file = "src/claude_voice/home_repo.py"
+find = '^\s*named \+= list\(_flag_values\(args\)\)$'
+replace = 'named += []'

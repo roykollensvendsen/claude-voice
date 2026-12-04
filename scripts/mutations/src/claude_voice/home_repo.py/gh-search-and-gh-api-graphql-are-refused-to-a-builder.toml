@@ -1,0 +1,5 @@
+[[rule]]
+name = "gh search and gh api graphql are refused to a builder"
+file = "src/claude_voice/home_repo.py"
+find = '^\s*if args\[:1\] == \["search"\] or \(args\[:1\] == \["api"\] and any\(_graphql\(a\) for a in args\[1:\]\)\):$'
+replace = 'if False:'

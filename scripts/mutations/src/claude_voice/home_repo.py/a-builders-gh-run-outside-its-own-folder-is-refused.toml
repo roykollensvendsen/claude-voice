@@ -1,0 +1,5 @@
+[[rule]]
+name = "a builders gh run outside its own folder is refused"
+file = "src/claude_voice/home_repo.py"
+find = '^\s*if not inside\(here, folder\):$'
+replace = 'if False:'

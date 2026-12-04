@@ -1,0 +1,5 @@
+[[rule]]
+name = "a builders gh repo clone view or fork of another repository is refused"
+file = "src/claude_voice/home_repo.py"
+find = '^\s*named \+= list\(_repo_command\(args\)\)$'
+replace = 'named += []'

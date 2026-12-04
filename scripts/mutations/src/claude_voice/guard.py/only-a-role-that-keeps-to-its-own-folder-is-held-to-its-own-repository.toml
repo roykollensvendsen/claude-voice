@@ -1,0 +1,5 @@
+[[rule]]
+name = "only a role that keeps to its own folder is held to its own repository"
+file = "src/claude_voice/guard.py"
+find = '^\s*elsewhere = home_repo\.refusal\(command, upstream, stay_in, cwd\) if stay_in else None$'
+replace = 'elsewhere = None'

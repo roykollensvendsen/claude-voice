@@ -178,6 +178,9 @@ def _guard_command(role: dict[str, Any], upstream: str, only_deletes: bool, deni
         command += " --push-mode merges-only"
     if not denied:
         command += " --merges"
+    # RULE: a role with the guard is held to its own folder and repository
+    if role.get("guard"):
+        command += f" --stay-in {shlex.quote(str(folder_for(role)))}"
     return command
 
 

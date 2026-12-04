@@ -1,0 +1,196 @@
+"""A builder stays in its own repository (sessions-live-where-they-work v1.1, c3 to c5).
+
+The push guard runs this check for a role with ``guard = true`` only, so reviewers and the
+manager, who read across repositories, are never refused by it. It refuses a ``gh`` or
+``git`` command that names a repository other than the role's upstream, or that runs
+outside the role's own folder, and says where such a question goes instead.
+
+It guards against habit and is not a boundary. Every session runs as the same user, with a
+gh login that reaches every repository, so a session set on it can always get round a text
+check. A real boundary would be a token per builder, limited to its upstream.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import shlex
+from collections.abc import Iterator
+
+#: What ends one shell command, so the next word is a command again.
+PARTS = re.compile(r"&&|\|\||;|\||\n|&|\$\(|[()`]")
+#: A gh or git command, or a gh repository set in the environment, anywhere on the line.
+TOOLS = re.compile(r"(?:^|[\s;&|(`/])(?:gh|git)(?=\s|$)|\bGH_REPO=")
+#: What the shell fills in after the guard has looked.
+UNREADABLE = re.compile(r"[$`]|\beval\b")
+#: A line that may name a repository: any gh, and git commands that reach one or change folder.
+NAMES_A_REPO = re.compile(r"\bgh\b|\bGH_REPO=|\bgit\b.*(?:\s-C\b|\b(?:clone|fetch|ls-remote|pull)\b)")
+GITHUB_PATH = re.compile(r"github\.com[/:]([^/\s]+/[^/\s#?]+)", re.IGNORECASE)
+GITHUB_PREFIX = re.compile(r"^(?:[a-z+]+://)?(?:[^@/\s]+@)?(?:www\.)?github\.com[/:]", re.IGNORECASE)
+#: How a git command names a repository by address rather than by a remote's name.
+ADDRESS = re.compile(r"://|^[^/\s]+@[^:\s]+:|github\.com", re.IGNORECASE)
+REPO_FLAGS = frozenset({"-R", "--repo"})
+#: gh's own stand-in for the repository of the folder it runs in.
+OWN_PLACEHOLDER = "{owner}/{repo}"
+REPO_COMMANDS = frozenset({"clone", "view", "fork"})
+FETCHING = frozenset({"clone", "fetch", "ls-remote", "pull"})
+#: git options before the subcommand that take a value as the next word.
+GIT_VALUES = frozenset({"-c", "--config-env", "--git-dir", "--work-tree", "--namespace"})
+WRAPPERS = frozenset({"env", "command", "exec"})
+ASSIGNMENT = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)=(.*)", re.DOTALL)
+
+
+def repo_name(text: str) -> str:
+    """`owner/name` as GitHub reads it: no address in front, no `.git` or slash behind, any case."""
+    text = GITHUB_PREFIX.sub("", text.strip()).strip("/")
+    return text.removesuffix(".git").strip("/").lower()
+
+
+def refusal(command: str, upstream: str, folder: str, cwd: str) -> str | None:
+    """Why a builder's command is refused, or None when it stays with its own repository."""
+    if not TOOLS.search(command):
+        return None
+    # RULE: a gh or git line whose repository cannot be read is refused
+    if UNREADABLE.search(command) and NAMES_A_REPO.search(command):
+        return _why(upstream, "the shell would fill in part of it after the guard has looked")
+    here = cwd
+    for part in PARTS.split(command):
+        try:
+            words = shlex.split(part)
+        except ValueError:
+            return _why(upstream, "the guard could not read it word by word")
+        if len(words) == 2 and words[0] == "cd":
+            here = os.path.join(here, os.path.expanduser(words[1]))
+            continue
+        found = _elsewhere(words, upstream, folder, here)
+        if found:
+            return _why(upstream, found)
+    return None
+
+
+def _why(upstream: str, what: str) -> str:
+    return (
+        f"Refused: {what}. A builder works only in {upstream}, from its own folder. "
+        "A question or change for another repository goes as one message to your programme's "
+        "manager: the repository, what is needed, and why. Then carry on with your own work."
+    )
+
+
+def _elsewhere(words: list[str], upstream: str, folder: str, here: str) -> str | None:
+    env, words = _environment(words)
+    if not words:
+        return None
+    tool = os.path.basename(words[0])
+    if tool == "gh":
+        return _gh(env, words[1:], upstream, folder, here)
+    if tool == "git":
+        return _git(words[1:], upstream, folder, here)
+    return None
+
+
+def _environment(words: list[str]) -> tuple[dict[str, str], list[str]]:
+    """The variables set in front of a command, and the command after them and any wrapper."""
+    env: dict[str, str] = {}
+    while words:
+        assigned = ASSIGNMENT.fullmatch(words[0])
+        if assigned:
+            env[assigned.group(1)] = assigned.group(2)
+        elif words[0] not in WRAPPERS:
+            break
+        words = words[1:]
+    return env, words
+
+
+def inside(path: str, folder: str) -> bool:
+    """Whether `path` lies in `folder`, read both as written and with every link followed."""
+    folder = os.path.expanduser(folder)
+    for seen, home in (
+        (os.path.normpath(path), os.path.normpath(folder)),
+        (os.path.realpath(path), os.path.realpath(folder)),
+    ):
+        if seen != home and not seen.startswith(home.rstrip(os.sep) + os.sep):
+            return False
+    return True
+
+
+def _gh(env: dict[str, str], args: list[str], upstream: str, folder: str, here: str) -> str | None:
+    # RULE: a builders gh run outside its own folder is refused
+    if not inside(here, folder):
+        return f"gh would run in {here}, outside {folder}, and take its repository from there"
+    # RULE: gh search and gh api graphql are refused to a builder
+    if args[:1] == ["search"] or (args[:1] == ["api"] and any(_graphql(a) for a in args[1:])):
+        return "it reaches more than one repository at once"
+    for named in _gh_repos(env, args):
+        if repo_name(named) != repo_name(upstream):
+            return f"it names {named or 'a repository it leaves empty'}"
+    return None
+
+
+def _graphql(word: str) -> bool:
+    return word.strip("/").lower().endswith("graphql")
+
+
+def _gh_repos(env: dict[str, str], args: list[str]) -> list[str]:
+    """Every repository a gh command names, in each form gh reads one."""
+    named: list[str] = []
+    # RULE: a builders gh with another repository in GH_REPO is refused
+    named += [env["GH_REPO"]] if "GH_REPO" in env else []
+    # RULE: a builders gh with another repository after its repo flag is refused
+    named += list(_flag_values(args))
+    # RULE: a builders gh api call to another repositorys path is refused
+    named += list(_api_repos(args))
+    # RULE: a builders gh with a link to another repository is refused
+    named += [m.group(1) for a in args for m in GITHUB_PATH.finditer(a)]
+    # RULE: a builders gh repo clone view or fork of another repository is refused
+    named += list(_repo_command(args))
+    return named
+
+
+def _flag_values(args: list[str]) -> Iterator[str]:
+    for at, word in enumerate(args):
+        if word in REPO_FLAGS:
+            yield args[at + 1] if at + 1 < len(args) else ""
+        elif word.startswith("--repo="):
+            yield word.partition("=")[2]
+        elif word.startswith("-R"):
+            yield word[2:]
+
+
+def _api_repos(args: list[str]) -> Iterator[str]:
+    if args[:1] != ["api"]:
+        return
+    for word in args[1:]:
+        parts = word.lstrip("/").split("/")
+        if parts[0] == "repos" and "/".join(parts[1:3]) != OWN_PLACEHOLDER:
+            yield "/".join(parts[1:3])
+
+
+def _repo_command(args: list[str]) -> Iterator[str]:
+    if args[:1] == ["repo"] and args[1:2] and args[1] in REPO_COMMANDS:
+        yield from [word for word in args[2:] if not word.startswith("-")][:1]
+
+
+def _git(args: list[str], upstream: str, folder: str, here: str) -> str | None:
+    rest, path = _git_folder(args, here)
+    # RULE: a builders git run outside its own folder is refused
+    if not inside(path, folder):
+        return f"git would run in {path}, outside {folder}"
+    if rest[:1] and rest[0] in FETCHING:
+        for word in rest[1:]:
+            # RULE: a builders clone or fetch of another repository is refused
+            if ADDRESS.search(word) and repo_name(word) != repo_name(upstream):
+                return f"it reaches {word}"
+    return None
+
+
+def _git_folder(args: list[str], here: str) -> tuple[list[str], str]:
+    """git's words from its subcommand on, and the folder it runs in."""
+    while args and args[0].startswith("-"):
+        if args[0] == "-C" and len(args) > 1:
+            here = os.path.join(here, os.path.expanduser(args[1]))
+            args = args[2:]
+        elif args[0] in GIT_VALUES:
+            args = args[2:]
+        else:
+            args = args[1:]
+    return args, here

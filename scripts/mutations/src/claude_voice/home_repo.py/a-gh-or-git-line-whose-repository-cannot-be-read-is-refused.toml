@@ -1,0 +1,5 @@
+[[rule]]
+name = "a gh or git line whose repository cannot be read is refused"
+file = "src/claude_voice/home_repo.py"
+find = '^\s*if UNREADABLE\.search\(command\) and NAMES_A_REPO\.search\(command\):$'
+replace = 'if False:'
