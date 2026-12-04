@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import shlex
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -175,6 +176,51 @@ def test_a_merge_through_the_api_goes_to_the_owner(place, command):
     """Line 8 names a merge by GitHub's REST API in the owner's own account, as it names gh pr
     merge (#587). In another account, line 4 has it first."""
     assert line_of(command, place) == 8
+
+
+#: Merges spelled with characters the command reader does not take, so they reach the owner as
+#: line 9 today. The merge check reads them as merges too, already split into words.
+QUERIED_MERGES = [
+    "gh api -X PUT repos/owner-user/r/pulls/12/merge?x=1",
+    "gh api -X PUT 'repos/owner-user/r/pulls/12/merge/?merge_method=rebase'",
+    "gh api -X PUT 'repos/owner-user/r/pulls/12/merge#top'",
+]
+GRAPHQL_MERGES = [
+    "gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: \"X\"}) { clientMutationId } }'",
+    "gh api graphql -F 'query=mutation{mergePullRequest(input:{pullRequestId:\"X\"}){clientMutationId}}'",
+    "gh api /graphql --raw-field query='mutation { enablePullRequestAutoMerge(input: {}) { clientMutationId } }'",
+    "gh api https://api.github.com/graphql -f query='mutation { mergePullRequest(input: {}) { x } }'",
+]
+
+
+@pytest.mark.parametrize("command", QUERIED_MERGES + GRAPHQL_MERGES)
+def test_a_merge_the_command_reader_cannot_take_goes_to_the_owner_as_unreadable(place, command):
+    assert line_of(command, place) == 9
+
+
+@pytest.mark.parametrize("command", QUERIED_MERGES)
+def test_a_merge_with_a_query_on_its_address_goes_to_the_owner(command):
+    """The merge address counts with anything after a ? or a #, which GitHub ignores."""
+    assert routing._api_standing(shlex.split(command))
+
+
+@pytest.mark.parametrize("command", GRAPHQL_MERGES)
+def test_a_merge_through_graphql_goes_to_the_owner(command):
+    """GitHub's GraphQL API merges a pull request, now or once its checks pass, as REST does."""
+    assert routing._api_standing(shlex.split(command))
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "gh api graphql -f query='{ viewer { login } }'",
+        'gh api graphql -f query=\'{ repository(owner: "o", name: "r") { mergeCommitAllowed } }\'',
+        "gh api repos/o/r/pulls -f query='mutation { mergePullRequest }'",
+        "gh api repos/owner-user/r/pulls/12/merge?x=1",
+    ],
+)
+def test_a_read_or_a_merge_word_outside_graphql_is_not_a_merge(command):
+    assert not routing._api_standing(shlex.split(command))
 
 
 def test_a_leading_slash_in_an_api_path_names_the_same_repository(place):

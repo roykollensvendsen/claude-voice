@@ -489,8 +489,12 @@ def _deletes(part: list[str]) -> bool:
     return False
 
 
-#: A pull request's merge in GitHub's REST API: PUT repos/<owner>/<repo>/pulls/<n>/merge (#587).
-API_MERGE = re.compile(r"(^|/)repos/[^/]+/[^/]+/pulls/\d+/merge/?$")
+#: A pull request's merge in GitHub's REST API: PUT repos/<owner>/<repo>/pulls/<n>/merge (#587),
+#: with anything GitHub ignores after a ? or a #.
+# RULE: a merge with a query on its address goes to the owner
+API_MERGE = re.compile(r"(^|/)repos/[^/]+/[^/]+/pulls/\d+/merge/?([?#].*)?$")
+#: The GraphQL mutations that merge a pull request, now or once its checks pass.
+GRAPHQL_MERGE = re.compile(r"\b(mergePullRequest|enablePullRequestAutoMerge)\b")
 #: The gh api options that send fields, which make the default method POST, not GET; a short
 #: one may have its value joined (-fkey=value).
 API_FIELDS = ("-f", "-F", "--field", "--raw-field", "--input")
@@ -511,6 +515,10 @@ def _api_standing(part: list[str]) -> bool:
     method = _api_method(part)
     # RULE: a merge through the api goes to the owner
     if method != "GET" and any(API_MERGE.search(w) for w in part):
+        return True
+    graphql = any(w.rstrip("/").endswith("graphql") for w in part[2:] if not w.startswith("-"))
+    # RULE: a merge through graphql goes to the owner
+    if graphql and any(GRAPHQL_MERGE.search(w) for w in part):
         return True
     return method == "DELETE" and any("/git/refs" in w for w in part)
 

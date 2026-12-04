@@ -1,0 +1,5 @@
+[[rule]]
+name = "a merge with a query on its address goes to the owner"
+file = "src/claude_voice/routing.py"
+find = '^API_MERGE = re\.compile\(r"\(\^\|/\)repos/\[\^/\]\+/\[\^/\]\+/pulls/\\d\+/merge/\?\(\[\?#\]\.\*\)\?\$"\)$'
+replace = 'API_MERGE = re.compile(r"(^|/)repos/[^/]+/[^/]+/pulls/\d+/merge/?$")'
