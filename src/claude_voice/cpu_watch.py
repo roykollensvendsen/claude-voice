@@ -9,6 +9,9 @@ Here a run is stopped for one of two reasons only:
   so no CPU cap would ever stop it. A busy machine keeps a working run using CPU, so this
   rule cannot fire on load alone.
 
+The cap counts only the run's own process group. A child that starts a session of its own
+leaves that group, so neither the cap nor the stop reaches it.
+
 CPU comes from /proc. Where there is none, the run falls back to a limit on the clock and
 says so. Design: update-tests-cpu-stop, agreed with voice-architect on 20.11.
 """
@@ -83,18 +86,27 @@ class Watch:
 
     def __init__(self, cap: float | None, idle: float = IDLE, least: float = LEAST, what: str = "the tests") -> None:
         self.cap, self.idle, self.least, self.what = cap, idle, least, what
-        self._mark: tuple[float, float] | None = None  # (cpu, when) at the last sign of work
+        self._last: float | None = None  # the CPU at the last poll
+        self._worked = 0.0  # CPU gained, poll by poll, since the last sign of work
+        self._since = 0.0  # when the last sign of work was seen
 
     def see(self, cpu: float, now: float) -> str | None:
         """Why the run should stop now, or None while it may go on."""
         # RULE: a test run that spins is stopped at its CPU cap
         if self.cap is not None and cpu > self.cap:
             return f"stopped: {self.what} used {cpu:.0f} CPU-seconds, over the cap of {self.cap:.0f}"
-        if self._mark is None or cpu - self._mark[0] >= self.least:
-            self._mark = (cpu, now)
+        if self._last is None:
+            self._last, self._since = cpu, now
+            return None
+        # A group's CPU falls when a worker no one waited for leaves it; only each gain is work.
+        # RULE: a test run that works in short bursts after its cpu fell is not taken for a hang
+        self._worked += max(0.0, cpu - self._last)
+        self._last = cpu
+        if self._worked >= self.least:
+            self._worked, self._since = 0.0, now
             return None
         # RULE: a test run that uses almost no CPU for ten minutes has hung and is stopped
-        if now - self._mark[1] >= self.idle:
+        if now - self._since >= self.idle:
             minutes = self.idle / 60
             return (
                 f"stopped: {self.what} used under {self.least:g} CPU-second in {minutes:.0f} min, so the run had hung"
@@ -121,10 +133,14 @@ def _stop(child: subprocess.Popen[bytes]) -> None:
             child.terminate()
         child.wait(timeout=GRACE)
     except subprocess.TimeoutExpired:
-        if killpg is not None:
-            killpg(child.pid, getattr(signal, "SIGKILL", signal.SIGTERM))
-        else:
-            child.kill()
+        try:
+            if killpg is not None:
+                killpg(child.pid, getattr(signal, "SIGKILL", signal.SIGTERM))
+            else:
+                child.kill()
+        # RULE: stopping a run that ended before the final kill does not fail
+        except ProcessLookupError:
+            pass  # it ended between the asking and the making
         child.wait()
     except ProcessLookupError:
         child.wait()

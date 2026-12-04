@@ -63,6 +63,42 @@ def test_a_busy_but_slow_tree_is_stopped_by_neither_rule():
     assert all(watch.see(cpu=minute * 0.5, now=minute * 60.0) is None for minute in range(121))
 
 
+def test_a_test_run_that_works_in_short_bursts_after_its_cpu_fell_is_not_taken_for_a_hang():
+    """A group's CPU falls when a worker no one waited for leaves it; each gain after that is work."""
+    watch = cpu_watch.Watch(cap=540.0)
+    readings = [10.0, 5.0, 5.5, 6.0, 6.5, 7.0, 7.5, 8.0, 8.5]  # one poll each 100 s
+    assert all(watch.see(cpu=cpu, now=i * 100.0) is None for i, cpu in enumerate(readings))
+
+
+class _Stubborn:
+    """A run that ignores the asking, and is gone by the time it would be made to end."""
+
+    pid = 4242
+
+    def __init__(self):
+        self.waits = []
+
+    def wait(self, timeout=None):
+        self.waits.append(timeout)
+        if timeout is not None:
+            raise subprocess.TimeoutExpired("run", timeout)
+        return 0
+
+
+def test_stopping_a_run_that_ended_before_the_final_kill_does_not_fail(monkeypatch):
+    sent = []
+
+    def killpg(pgid, sig):
+        sent.append(sig)
+        if len(sent) > 1:
+            raise ProcessLookupError
+
+    monkeypatch.setattr(cpu_watch.os, "killpg", killpg, raising=False)
+    child = _Stubborn()
+    cpu_watch._stop(child)
+    assert len(sent) == 2 and child.waits == [cpu_watch.GRACE, None]
+
+
 def test_where_cpu_time_cannot_be_read_the_test_run_falls_back_to_the_clock_and_says_so():
     clock = iter([0.0, 5.0, 901.0, 901.0, 901.0])
     done = cpu_watch.run(
