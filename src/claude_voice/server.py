@@ -1020,7 +1020,7 @@ def build_server(
             except OSError:
                 log.exception("the record socket could not open; refused calls are not queued")
         # RULE: the bridge opens the claims door and refuses a caller it did not start
-        door = await _open_claims(manager.store, claims_socket, launched_roles, org_now, tell_old_holder)
+        door = await _open_claims(manager.store, claims_socket, launched_roles, org_now, *holder_hooks)
         starting = None
         if plugins_behind and not plugins_started:
             plugins_started.append(True)
@@ -1489,11 +1489,17 @@ def build_server(
             return
         log.info("a waiting question told to %s: %s", name, out.get("delivered"))
 
+    def holder_still_for(role: str) -> float | None:
+        """From the claims door's thread: how long `role`'s sessions have shown no movement."""
+        return _role_still_for(role, launched_roles(), reachable(), projects_dir, manager.clock())
+
     async def tell_old_holder(old: str, line: str) -> None:
         """Tell the old holder of a lapsed claim, and nobody else, that it was taken over."""
         rows = await asyncio.to_thread(reachable)
         for d in _sessions_of(old, launched_roles(), rows):
             await tell_one(address(d), line)
+
+    holder_hooks = (tell_old_holder, holder_still_for)
 
     def never_asks(entry: dict[str, Any]) -> bool:
         """Whether a roles entry starts its session in the mode that never asks."""
@@ -3503,16 +3509,44 @@ def _sessions_of(
     return [d for d in rows if str(d.get("sessionId")) in sids]
 
 
+def _still_for(d: dict[str, Any], projects_dir: Path, now: float) -> float:
+    """How many seconds session `d` has shown no movement: since its transcript last grew or
+    its status last changed. A session in a tool call, or with nothing to go by, is moving."""
+    path = transcript_path(projects_dir, d["cwd"], str(d.get("sessionId")))
+    _size, open_tool = stuck.transcript_state(path)
+    if open_tool:
+        return 0.0
+    try:
+        grew = path.stat().st_mtime
+    except OSError:
+        grew = 0.0
+    changed = d.get("statusUpdatedAt")
+    status_at = changed / 1000 if isinstance(changed, int | float) and not isinstance(changed, bool) else 0.0
+    last = max(grew, status_at)
+    # RULE: a claim's holder is still only from its sessions' last growth or status change
+    return max(0.0, now - last) if last else 0.0
+
+
+def _role_still_for(
+    role: str, launched: dict[str, tuple[str, denials.Proc]], rows: list[dict[str, Any]], projects_dir: Path, now: float
+) -> float | None:
+    """How long every session the bridge launched as `role` has shown no movement; None when
+    none of them runs, so the claim never lapses on a guess."""
+    mine = _sessions_of(role, launched, rows)
+    return min(_still_for(d, projects_dir, now) for d in mine) if mine else None
+
+
 async def _open_claims(
     store: Store,
     path: Path | None,
     launched: Callable[[], dict[str, tuple[str, denials.Proc]]],
     chart: Callable[[], org.Chart],
     tell: Callable[[str, str], Coroutine[Any, Any, None]] | None = None,
+    still_for: Callable[[str], float | None] = lambda _role: None,
 ) -> asyncio.AbstractServer | None:
     """The door roles claim issues through, or None where the bridge has no place for it or it
-    cannot open. `tell(old, line)` gives a lapsed claim's old holder its line. A claim does not
-    lapse yet: how long a role has not moved comes in its own change."""
+    cannot open. `tell(old, line)` gives a lapsed claim's old holder its line; `still_for(role)`
+    is how long the role has shown no movement, which lets its claim lapse."""
     if path is None:
         return None
     is_claude = hook_records.claude_check(procs.claude_copies())
@@ -3532,7 +3566,8 @@ async def _open_claims(
         return claims_door.is_manager(chart(), names)
 
     try:
-        return await claims_door.serve(claims.Claims(store, lambda _role: None), path, who, manages, told)
+        # RULE: a claim lapses by how long the bridge saw its holder's sessions without movement
+        return await claims_door.serve(claims.Claims(store, still_for), path, who, manages, told)
     except OSError:
         log.exception("the claims socket could not open; no role can claim an issue")
         return None
