@@ -84,6 +84,15 @@ def test_what_is_left_of_the_retired_approver_is_named_for_the_owner(tmp_path):
     assert "role:approver" in found["fix"]
 
 
+def test_a_running_builder_the_bridge_did_not_start_as_its_role_is_named_for_the_owner():
+    running = [("s5", "Builder B5"), ("s6", "Builder B6"), ("s6b", "Builder B6")]
+    found = doctor.unrecorded_builders(running, launched={"s5"})
+    assert not found["ok"] and not found["required"]
+    assert found["detail"] == "builder role Builder B6 runs with no role record"
+    assert "start_role" in found["fix"]
+    assert doctor.unrecorded_builders(running[:1], launched={"s5"})["ok"]
+
+
 def test_every_missing_piece_says_what_is_lost_and_how_to_fix_it(tmp_path):
     host = Host(tools=(), signed_in=False)
     report = doctor.examine(host, {"folder": str(tmp_path / "nowhere")}, state_dir=tmp_path, port=8811)

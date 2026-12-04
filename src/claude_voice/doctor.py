@@ -344,6 +344,23 @@ def _approver_left(state_dir: Path, roles: Iterable[str]) -> dict[str, Any]:
     )
 
 
+def unrecorded_builders(running: Iterable[tuple[str, str]], launched: set[str]) -> dict[str, Any]:
+    """Whether each running builder session, given as (session id, role name), was started by
+    the bridge as its role. One that was not has no role record, so the claims door refuses it."""
+    # RULE: a running builder the bridge did not start as its role is named for the owner
+    missing = sorted({name for sid, name in running if sid not in launched})
+    return check(
+        "builders_recorded",
+        "Every running builder has a role record",
+        not missing,
+        "every running builder was started as its role"
+        if not missing
+        else "; ".join(f"builder role {name} runs with no role record" for name in missing),
+        affects="claiming an issue: the bridge refuses a claim from a builder it did not start",
+        fix="Close that session, then start it again by its role: start_role, or cv up",
+    )
+
+
 def _role_clone(role: dict[str, Any]) -> tuple[Path | None, dict[str, Any]]:
     from .roles import folder_for
 
