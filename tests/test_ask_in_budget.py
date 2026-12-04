@@ -89,6 +89,45 @@ async def test_an_ask_repeated_while_the_first_still_works_sends_nothing(tmp_pat
     assert again["next_after"] == first["next_after"]
 
 
+async def test_an_ask_repeated_while_the_first_is_still_sending_is_not_sent_again(tmp_path, root, live):
+    sent = []
+    target, deliver = a_session_that_never_answers(live, root, sent, delivery_seconds=3)
+    async with Client(bridge(tmp_path, root, live, target, deliver, budget=0.3)) as c:
+        first = await call(c, "ask_active_session", session="billing-ab", message="Is it done?", wait_seconds=60)
+        again = await call(c, "ask_active_session", session="billing-ab", message="Is it done?", wait_seconds=60)
+    assert first["status"] == "sending"
+    assert again["status"] != "sending"
+    assert sent == ["Is it done?"]
+
+
+async def test_an_ask_that_could_not_be_delivered_is_sent_again_when_asked_again(tmp_path, root, live):
+    target = Target(live, str(root / "billing"))
+    sent = []
+
+    async def deliver(name, text):
+        sent.append(text)
+        return {"delivered": False, "detail": "socket gone"}
+
+    async with Client(bridge(tmp_path, root, live, target, deliver, budget=0.3)) as c:
+        for _ in range(2):
+            args = {"session": "billing-ab", "message": "go", "wait_seconds": 1}
+            assert (await c.call_tool("ask_active_session", args)).is_error
+    assert sent == ["go", "go"]
+
+
+async def test_an_ask_clears_the_record_of_asks_older_than_the_repeat_window(tmp_path, root, live, monkeypatch):
+    from claude_voice import server
+
+    monkeypatch.setattr(server, "ASK_REPEAT_SECONDS", 0.05)
+    target, deliver = a_session_that_never_answers(live, root, [], delivery_seconds=0)
+    mcp = bridge(tmp_path, root, live, target, deliver, budget=0.3)
+    async with Client(mcp) as c:
+        await call(c, "ask_active_session", session="billing-ab", message="Is it done?", wait_seconds=60)
+        await asyncio.sleep(0.1)
+        await call(c, "ask_active_session", session="billing-ab", message="And the tests?", wait_seconds=60)
+    assert [words for _, words in mcp.asks_open] == ["And the tests?"]
+
+
 async def test_a_different_ask_to_a_session_still_working_is_sent(tmp_path, root, live):
     sent = []
     target, deliver = a_session_that_never_answers(live, root, sent, delivery_seconds=0)
