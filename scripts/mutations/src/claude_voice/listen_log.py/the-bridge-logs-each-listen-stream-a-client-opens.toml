@@ -1,0 +1,5 @@
+[[rule]]
+name = "the bridge logs each listen stream a client opens"
+file = "src/claude_voice/listen_log.py"
+find = '^        logging_one = logged\(listening\.handler, changes\)$'
+replace = "        logging_one = listening.handler"
