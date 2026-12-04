@@ -1,0 +1,5 @@
+[[rule]]
+name = "the takeover line reaches only the sessions the bridge launched as the old holder"
+file = "src/claude_voice/server.py"
+find = '^    return \[d for d in rows if str\(d\.get\("sessionId"\)\) in sids\]$'
+replace = '    return list(rows)'

@@ -1,0 +1,5 @@
+[[rule]]
+name = "only the old holder of a lapsed claim is told it was taken over"
+file = "src/claude_voice/claims_door.py"
+find = '^        tell\(\*won\.told\)$'
+replace = '        pass'

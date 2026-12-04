@@ -57,6 +57,42 @@ async def test_the_bridge_lets_a_launched_role_free_claims_by_the_name_its_recor
     assert said == {"ok": True, "say": "owner/repo#7 is free again."}
 
 
+def test_the_takeover_line_reaches_only_the_sessions_the_bridge_launched_as_the_old_holder():
+    launched = {"s5": ("b5", None), "s6": ("b6", None), "s5b": ("b5", None)}
+    rows = [{"sessionId": s, "name": f"n-{s}"} for s in ("s5", "s6", "s5b", "stranger")]
+    assert [d["name"] for d in server._sessions_of("b5", launched, rows)] == ["n-s5", "n-s5b"]
+    assert server._sessions_of("b9", launched, rows) == []
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="the door needs SO_PEERCRED")
+async def test_the_bridge_hands_the_takeover_line_to_its_teller(tmp_path, monkeypatch):
+    store = Store(tmp_path / "b.db")
+    monkeypatch.setattr(claims_door, "identify", lambda pid, is_claude, roles: "b6")
+
+    def lapsed_take(self, repo, issue, holder, files):
+        return claims.Answer(True, holder, "yours", ("b5", "Your claim lapsed."))
+
+    monkeypatch.setattr(claims.Claims, "take", lapsed_take)
+    heard: list[tuple[str, str]] = []
+
+    async def tell(old: str, said: str) -> None:
+        heard.append((old, said))
+
+    path = tmp_path / "run" / "claims.sock"
+    door = await server._open_claims(store, path, dict, lambda: org.Chart([]), tell)
+    assert door is not None
+    try:
+        await asyncio.to_thread(claims_door.ask, path, REQUEST)
+        for _ in range(50):
+            if heard:
+                break
+            await asyncio.sleep(0.01)
+    finally:
+        door.close()
+        await door.wait_closed()
+    assert heard == [("b5", "Your claim lapsed.")]
+
+
 async def test_a_bridge_given_no_place_for_the_door_opens_none(tmp_path):
     async with Client(bridge(tmp_path, None)):
         said = await asyncio.to_thread(claims_door.ask, tmp_path / "run" / "claims.sock", REQUEST)

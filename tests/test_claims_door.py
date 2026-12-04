@@ -73,6 +73,22 @@ def test_the_door_claims_renews_and_releases_for_the_proven_role(tmp_path):
     assert book.live() == []
 
 
+def test_only_the_old_holder_of_a_lapsed_claim_is_told_it_was_taken_over(tmp_path):
+    now = [1000.0]
+    book = claims.Claims(Store(tmp_path / "b.db"), lambda _role: claims.LAPSE_SECONDS, clock=lambda: now[0])
+    told: list[tuple[str, str]] = []
+
+    def tell(old: str, said: str) -> None:
+        told.append((old, said))
+
+    claims_door.answer(book, "b5", line(do="claim", repo=REPO, issue=7), tell=tell)
+    assert not claims_door.answer(book, "b6", line(do="claim", repo=REPO, issue=7), tell=tell)["ok"]
+    assert told == []  # renewed just now, so not lapsed
+    now[0] += claims.LAPSE_SECONDS
+    assert claims_door.answer(book, "b6", line(do="claim", repo=REPO, issue=7), tell=tell)["ok"]
+    assert told == [("b5", claims.TAKEN_OVER.format(repo=REPO, issue=7, holder="b6"))]
+
+
 def manager(role: str) -> bool:
     return role == "lead"
 
