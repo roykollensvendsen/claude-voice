@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 
 import pytest
@@ -257,3 +258,66 @@ def test_a_renewed_claim_was_not_written_by_this_call(tmp_path):
     record = claims.Claims(Store(tmp_path / "b.db"), lambda r: None)
     record.take(REPO, 7, "contribute", [])
     assert record.take(REPO, 7, "contribute", []).taken_at is None
+
+
+# -- the manager hears of every start ---------------------------------------------------------
+
+LEAD = "cv-lead"
+
+
+def led(programme: str = "cv") -> org.Chart:
+    """The contribute role as a builder in programme cv, with a manager in `programme`."""
+    builder = org.Programme("cv", "cv", roles=(org.Role("b9", "Builder nine", sessions=(NAME,), builder=True),))
+    if programme == "cv":
+        lead = org.Role("manager", "Manager", sessions=(LEAD,))
+        return org.Chart([org.Programme("cv", "cv", roles=(*builder.roles, lead))])
+    other = org.Programme(programme, programme, roles=(org.Role("manager", "Manager", sessions=(LEAD,)),))
+    return org.Chart([builder, other])
+
+
+async def heard_after_start(tmp_path, made, monkeypatch, chart):
+    monkeypatch.setattr(org, "load", lambda folders: chart)
+    ready_clone(made)
+    lead = {"pid": PID, "sessionId": "sid-lead", "cwd": str(made[0]), "name": LEAD, "kind": "bg", "status": "idle"}
+    (made[2] / f"{LEAD}.json").write_text(json.dumps(lead), encoding="utf-8")
+    heard: list[tuple[str, str]] = []
+
+    async def deliver(name, line):
+        heard.append((name, line))
+        return {"delivered": True}
+
+    home, _, live, table = made
+    m = SessionManager(Store(tmp_path / "b.db"), project_root=home, client_factory=FakeClaude())
+    server = build_server(
+        m,
+        conversations=lambda **k: [],
+        live_dir=live,
+        start_background=Starter(live),
+        find_program=lambda name: None,
+        stop_background=Stopper(live),
+        start_seconds=1.0,
+        roles_file=table,
+        doctor_host=ReadyHost(),
+        deliver=deliver,
+    )
+    async with Client(server) as c:
+        out = await c.call_tool("start_role", {"role": "contribute", "issue": 7, "repo": REPO})
+        for _ in range(100):  # the line goes on a task of its own
+            if heard:
+                break
+            await asyncio.sleep(0.01)
+    assert not out.is_error
+    return heard
+
+
+async def test_every_role_start_is_told_to_its_programme_s_manager_with_the_route_it_came_by(
+    tmp_path,
+    world,  # noqa: F811
+    monkeypatch,
+):
+    heard = await heard_after_start(tmp_path, world, monkeypatch, led())
+    assert heard == [(LEAD, f"{NAME} started as role contribute for {REPO}#7, over MCP, caller unknown.")]
+
+
+async def test_another_programme_s_manager_hears_nothing_of_a_role_start(tmp_path, world, monkeypatch):  # noqa: F811
+    assert await heard_after_start(tmp_path, world, monkeypatch, led("food")) == []

@@ -2121,14 +2121,17 @@ def build_server(
         if not took.won:
             raise ToolError(f"{took.say} Nothing was started.")
         try:
-            return await launch_held(role, start, task)
+            return await launch_held(role, start, task, f"{repo}#{issue}")
         except BaseException:
             if took.taken_at is not None:  # a claim the role held already stays
                 record.release_own(repo, issue, role, took.taken_at)
             raise
 
-    async def launch_held(role: str, start: role_start.Start, task: str | None) -> dict[str, Any]:
-        """Start the role, with its start lock held by the caller, and record what started."""
+    async def launch_held(
+        role: str, start: role_start.Start, task: str | None, issue: str | None = None
+    ) -> dict[str, Any]:
+        """Start the role, with its start lock held by the caller, record what started, and tell
+        the role's manager. `issue` is the owner/name#number the start is for, if any."""
         folder = start.folder
         name = start_name(start)
         mode = start.mode  # checked with the rest of the start: only dontAsk, or none
@@ -2160,7 +2163,21 @@ def build_server(
         # RULE: a launched role record keeps the permission mode it started in
         pinned["permission_mode"] = mode
         store.set_setting(f"role:{role}", {**held, **pinned})
+        start_told(name, str(folder), role_start.told_line(role, name, issue))
         return {"role": role, "name": name, "claude_session_id": found.get("sessionId"), "status": found.get("status")}
+
+    def start_told(name: str, folder: str, line: str) -> None:
+        """Tell the managers of the started role's programme, each on a task of its own."""
+        chart = org_now()
+        at = chart.place(folder, [name])
+        place = chart.placer()
+        for d in reachable() if at.programme is not None else []:
+            lead = place(d)
+            # RULE: every role start is told to its programme's manager, with the route it came by
+            if lead.programme is at.programme and lead.role is not None and lead.role.code == "manager":
+                sent = asyncio.ensure_future(tell_one(address(d), line, what="a role start"))
+                in_flight.add(sent)
+                sent.add_done_callback(in_flight.discard)
 
     @tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False))
     async def start_role(
