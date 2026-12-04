@@ -1,9 +1,10 @@
 """Write what a reviewer works out by hand for a pull request into one file, so they only read the change.
 
-    uv run python scripts/review_prep.py --repo <owner>/<name> --pr <N> --clone <path>
+    uv run python scripts/review_prep.py --repo <owner>/<name> --pr <N> [--clone <path>]
 
 The clone is a checkout of the repository under review; the pull request's head and base
-are fetched into it when it lacks them. The file goes to
+are fetched into it when it lacks them. Without --clone, a bare clone is made in a temporary
+folder, only the head and base are fetched from GitHub, and the folder is removed afterwards. The file goes to
 ``~/.local/state/claude-voice/reviews/prep/<name>-<N>-<head12>.json``, with the patch beside
 it as ``.patch``. A head already prepared is never written again, so nothing is overwritten.
 
@@ -21,6 +22,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import tempfile
 import tomllib
 from collections.abc import Callable
 from datetime import datetime
@@ -198,24 +200,55 @@ def previous(reviews: pathlib.Path, name: str, pr: int) -> dict[str, Any]:
 def prepare(
     repo: str,
     pr: int,
-    clone_path: pathlib.Path,
+    clone_path: pathlib.Path | None,
     *,
     terms: pathlib.Path = TERMS,
     out: pathlib.Path = STATE / "prep",
     reviews: pathlib.Path = STATE,
     gh: Gh = run_gh,
+    remote: str | None = None,
+    scratch: pathlib.Path | None = None,
 ) -> pathlib.Path:
-    """Write the prep file for one pull request at its current head, and return its path."""
-    owner, name = repo.split("/", 1)
+    """Write the prep file for one pull request at its current head, and return its path.
+
+    Without a clone, a bare one is made in a temporary folder under `scratch` (the system's
+    own by default), holding only what the pull request's head and base need. That folder is
+    removed when this returns, whether it wrote the file or failed."""
+    name = repo.split("/", 1)[1]
     view = json.loads(gh(["gh", "pr", "view", str(pr), "--repo", repo, "--json", FIELDS]))
     head, base = view["headRefOid"], view["baseRefOid"]
     written = out / f"{name}-{pr}-{head[:12]}.json"
     if written.exists():
         print(f"{written} is already prepared for this head; nothing written")
         return written
-    clone = Clone(clone_path)
-    if not (clone.has(head) and clone.has(base)):
-        clone.git("fetch", "-q", "origin", f"refs/pull/{pr}/head", f"refs/heads/{view['baseRefName']}")
+    wanted = [f"+refs/pull/{pr}/head:refs/prep/head", f"+refs/heads/{view['baseRefName']}:refs/prep/base"]
+    if clone_path is not None:
+        clone = Clone(clone_path)
+        if not (clone.has(head) and clone.has(base)):
+            clone.git("fetch", "-q", "origin", f"refs/pull/{pr}/head", f"refs/heads/{view['baseRefName']}")
+        return _write(clone, repo, pr, view, written, terms=terms, out=out, reviews=reviews)
+    # RULE: without a checkout the temporary bare clone is removed even when it fails
+    with tempfile.TemporaryDirectory(prefix="review-prep-", dir=scratch) as folder:
+        clone = Clone(pathlib.Path(folder))
+        clone.git("init", "-q", "--bare")
+        clone.git("fetch", "-q", remote or f"https://github.com/{repo}.git", *wanted)
+        return _write(clone, repo, pr, view, written, terms=terms, out=out, reviews=reviews)
+
+
+def _write(
+    clone: Clone,
+    repo: str,
+    pr: int,
+    view: dict[str, Any],
+    written: pathlib.Path,
+    *,
+    terms: pathlib.Path,
+    out: pathlib.Path,
+    reviews: pathlib.Path,
+) -> pathlib.Path:
+    """Work out the facts from a clone that holds the head and base, and write the prep file."""
+    owner, name = repo.split("/", 1)
+    head, base = view["headRefOid"], view["baseRefOid"]
     merge_base = clone.git("merge-base", base, head).strip()
     logins = {c["oid"]: (c.get("authors") or [{}])[0].get("login") for c in view.get("commits") or []}
     shas = clone.git("rev-list", "--reverse", f"{merge_base}..{head}").split()
@@ -255,7 +288,7 @@ def prepare(
     }
     out.mkdir(parents=True, exist_ok=True)
     written.with_suffix(".patch").write_text(clone.git("format-patch", "--stdout", f"{merge_base}..{head}"))
-    written.write_text(json.dumps(facts, indent=2, ensure_ascii=False) + "\n")
+    written.write_text(json.dumps(facts, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return written
 
 
@@ -263,7 +296,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--repo", required=True, help="owner/name")
     parser.add_argument("--pr", required=True, type=int)
-    parser.add_argument("--clone", required=True, type=pathlib.Path, help="a checkout of the repository")
+    parser.add_argument(
+        "--clone", type=pathlib.Path, help="a checkout of the repository; without one, a temporary bare clone"
+    )
     parser.add_argument("--terms", type=pathlib.Path, default=TERMS)
     parser.add_argument("--out", type=pathlib.Path, default=STATE / "prep")
     parser.add_argument("--reviews", type=pathlib.Path, default=STATE)
