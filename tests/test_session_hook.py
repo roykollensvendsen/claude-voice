@@ -384,7 +384,7 @@ def test_the_session_hook_is_written_once_beside_the_rules_and_every_other_hook_
     assert "session hook" in out.line()
     second = permissions.hook_command(["acme/garage", "acme/tv"], tmp_path / "terms")
     permissions.apply(repo, rules, backup_root=tmp_path / "b", hook=second)
-    written = json.loads((repo / permissions.SETTINGS).read_text())["hooks"]["PreToolUse"]
+    written = json.loads((repo / permissions.SETTINGS).read_text(encoding="utf-8"))["hooks"]["PreToolUse"]
     commands = [h["command"] for entry in written for h in entry["hooks"]]
     assert commands == ["my-own-hook", second]
     again = permissions.apply(repo, rules, backup_root=tmp_path / "b", hook=second)

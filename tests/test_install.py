@@ -59,8 +59,8 @@ def checkout(home, folder="fuel-mcp", manifest=MANIFEST, default=DEFAULT):
     """A made-up plugin's clean git checkout."""
     path = home / folder
     path.mkdir(parents=True)
-    (path / "claude-voice-plugin.toml").write_text(manifest)
-    (path / "config.default.toml").write_text(default)
+    (path / "claude-voice-plugin.toml").write_text(manifest, encoding="utf-8")
+    (path / "config.default.toml").write_text(default, encoding="utf-8")
     git(path, "init", "-q", "-b", "main")
     git(path, "add", ".")
     git(path, "commit", "-q", "-m", "first")
@@ -176,16 +176,16 @@ def test_plugins_install_asks_only_in_a_real_terminal(tmp_path, monkeypatch, cap
 def test_an_install_adds_the_entry_the_home_and_the_config_then_asks_for_approval(home, monkeypatch, capsys):
     checkout(home)
     bridge_file(home).parent.mkdir(parents=True)
-    bridge_file(home).write_text('[sessions]\nlaunch = "background"\n')
+    bridge_file(home).write_text('[sessions]\nlaunch = "background"\n', encoding="utf-8")
     code, owner = install(home, monkeypatch)
     out = capsys.readouterr().out
     assert code == 0, out
     [spec] = config.load(bridge_file(home), env=env(home)).plugins
     assert spec.name == "fuel" and spec.command == "uv" and spec.cwd == str(home / "fuel-mcp")
     assert spec.tools == ["fuel_price", "fuel_cheapest"] and spec.timeout == 30
-    assert tomllib.loads(bridge_file(home).read_text())["sessions"] == {"launch": "background"}
-    assert tomllib.loads(home_file(home).read_text()) == {"lat": 59.91, "lon": 10.75}
-    written = tomllib.loads(plugin_config(home).read_text())
+    assert tomllib.loads(bridge_file(home).read_text(encoding="utf-8"))["sessions"] == {"launch": "background"}
+    assert tomllib.loads(home_file(home).read_text(encoding="utf-8")) == {"lat": 59.91, "lon": 10.75}
+    written = tomllib.loads(plugin_config(home).read_text(encoding="utf-8"))
     assert written == {
         "home_file": "~/.config/claude-voice-home/home.toml",
         "sources": {"name": "drivstoffpriser", "min_age_minutes": 1234},
@@ -199,7 +199,7 @@ def test_an_install_adds_the_entry_the_home_and_the_config_then_asks_for_approva
     for step in ("1. Read the manifest", "2. Bridge config", "3. Home position", "4. Plugin config", "5. Approve"):
         assert step in out
     [backup] = bridge_file(home).parent.glob("config.toml.*.bak")
-    assert mode(backup) == 0o600 and backup.read_text() == '[sessions]\nlaunch = "background"\n'
+    assert mode(backup) == 0o600 and backup.read_text(encoding="utf-8") == '[sessions]\nlaunch = "background"\n'
     assert f"undo: cp ~/.config/claude-voice/{backup.name} ~/.config/claude-voice/config.toml" in out
     assert "undo: rm ~/.config/claude-voice-home/home.toml" in out
     assert "undo: rm ~/.config/fuel-mcp/config.toml" in out
@@ -221,7 +221,7 @@ def test_a_value_out_of_range_is_asked_again_naming_the_range(home, monkeypatch,
     code, owner = install(home, monkeypatch, Owner(secrets=(LAT, LON, "5000", MINUTES)))
     out = capsys.readouterr().out
     assert code == 0 and "from 0 to 1440" in out and "5000" not in out
-    assert tomllib.loads(plugin_config(home).read_text())["sources"]["min_age_minutes"] == 1234
+    assert tomllib.loads(plugin_config(home).read_text(encoding="utf-8"))["sources"]["min_age_minutes"] == 1234
 
 
 def test_running_install_twice_changes_nothing(home, monkeypatch, capsys):
@@ -256,10 +256,10 @@ def test_a_different_plugin_entry_is_never_rewritten(home, monkeypatch, capsys):
     checkout(home)
     bridge_file(home).parent.mkdir(parents=True)
     mine = '[plugins.fuel]\ncommand = "fuel-mcp"\ncwd = "~/fuel-mcp"\ntools = ["fuel_price"]\n'
-    bridge_file(home).write_text(mine)
+    bridge_file(home).write_text(mine, encoding="utf-8")
     code, _ = install(home, monkeypatch, Owner(secrets=(), lines=()))
     out = capsys.readouterr().out
-    assert code == 1 and bridge_file(home).read_text() == mine
+    assert code == 1 and bridge_file(home).read_text(encoding="utf-8") == mine
     assert '-command = "fuel-mcp"' in out and '+command = "uv"' in out
     assert list(bridge_file(home).parent.glob("*.bak")) == []
     assert not home_file(home).exists() and not plugin_config(home).exists()
@@ -269,10 +269,10 @@ def test_the_new_bridge_config_must_parse_as_the_old_one_plus_exactly_the_new_en
     checkout(home)
     bridge_file(home).parent.mkdir(parents=True)
     inline = 'plugins = { tv = { command = "tv-mcp", cwd = "/t", tools = ["tv_status"] } }\n'
-    bridge_file(home).write_text(inline)
+    bridge_file(home).write_text(inline, encoding="utf-8")
     code, _ = install(home, monkeypatch, Owner(secrets=(), lines=()))
     out = capsys.readouterr()
-    assert code == 1 and bridge_file(home).read_text() == inline
+    assert code == 1 and bridge_file(home).read_text(encoding="utf-8") == inline
     assert "[plugins.fuel]" in out.err  # the entry, printed to add by hand
     assert not home_file(home).exists() and not plugin_config(home).exists()
 
@@ -289,10 +289,10 @@ def test_a_hostile_command_cannot_add_a_table(home, monkeypatch):
 def test_an_existing_plugin_config_is_kept(home, monkeypatch, capsys):
     checkout(home)
     plugin_config(home).parent.mkdir(parents=True)
-    plugin_config(home).write_text("[sources]\nmin_age_minutes = 5\n")
+    plugin_config(home).write_text("[sources]\nmin_age_minutes = 5\n", encoding="utf-8")
     code, _ = install(home, monkeypatch, Owner(secrets=(LAT, LON)))  # no personal question
     out = capsys.readouterr().out
-    assert code == 0 and plugin_config(home).read_text() == "[sources]\nmin_age_minutes = 5\n"
+    assert code == 0 and plugin_config(home).read_text(encoding="utf-8") == "[sources]\nmin_age_minutes = 5\n"
     assert "kept your config" in out
     assert 'home_file = "~/.config/claude-voice-home/home.toml"' in out  # the line it lacks, to add
 
@@ -300,10 +300,10 @@ def test_an_existing_plugin_config_is_kept(home, monkeypatch, capsys):
 def test_an_existing_home_position_is_kept_and_not_asked_again(home, monkeypatch, capsys):
     checkout(home)
     home_file(home).parent.mkdir(parents=True)
-    home_file(home).write_text("lat = 60.39\nlon = 5.32\n")
+    home_file(home).write_text("lat = 60.39\nlon = 5.32\n", encoding="utf-8")
     os.chmod(home_file(home), 0o600)
     code, _ = install(home, monkeypatch, Owner(secrets=(MINUTES,)))
-    assert code == 0 and home_file(home).read_text() == "lat = 60.39\nlon = 5.32\n"
+    assert code == 0 and home_file(home).read_text(encoding="utf-8") == "lat = 60.39\nlon = 5.32\n"
     assert "Using your home position" in capsys.readouterr().out
 
 
@@ -344,7 +344,7 @@ def test_a_symlinked_plugin_config_folder_is_refused_before_anything_is_written(
 
 def test_a_plugin_checkout_that_is_not_clean_or_not_on_its_branch_is_refused(home, monkeypatch, capsys):
     folder = checkout(home)
-    (folder / "notes.txt").write_text("not committed")
+    (folder / "notes.txt").write_text("not committed", encoding="utf-8")
     code, _ = install(home, monkeypatch, Owner(secrets=(), lines=()))
     assert code == 1 and "not committed" in capsys.readouterr().err
     (folder / "notes.txt").unlink()
@@ -374,7 +374,7 @@ def test_a_missing_checkout_prints_the_clone_command_and_clones_nothing(home, mo
 def test_an_install_dry_run_writes_nothing(home, monkeypatch, capsys):
     checkout(home)
     bridge_file(home).parent.mkdir(parents=True)
-    bridge_file(home).write_text('[sessions]\nlaunch = "background"\n')
+    bridge_file(home).write_text('[sessions]\nlaunch = "background"\n', encoding="utf-8")
     before = files(home)
     code, owner = install(home, monkeypatch, Owner(secrets=(), lines=()), "--dry-run")
     out = capsys.readouterr().out
@@ -408,10 +408,10 @@ def test_the_summary_names_the_plugins_own_step_for_its_secret(home, monkeypatch
     folder = home / "fuel-mcp"
     text = (
         (folder / "claude-voice-plugin.toml")
-        .read_text()
+        .read_text(encoding="utf-8")
         .replace("uses = [", 'secrets_step = "uv run fuel-mcp login"\nuses = [')
     )
-    (folder / "claude-voice-plugin.toml").write_text(text)
+    (folder / "claude-voice-plugin.toml").write_text(text, encoding="utf-8")
     git(folder, "commit", "-q", "-am", "secret step")
     code, _ = install(home, monkeypatch)
     assert code == 0 and "uv run fuel-mcp login" in capsys.readouterr().out
@@ -454,7 +454,9 @@ def test_the_old_checkout_folder_of_a_renamed_plugin_is_still_found(home, monkey
 def test_the_stop_for_a_different_entry_names_the_entry_and_how_to_compare(home, monkeypatch, capsys):
     checkout(home)
     bridge_file(home).parent.mkdir(parents=True)
-    bridge_file(home).write_text('[plugins.fuel]\ncommand = "fuel-mcp"\ncwd = "~/fuel-mcp"\ntools = ["fuel_price"]\n')
+    bridge_file(home).write_text(
+        '[plugins.fuel]\ncommand = "fuel-mcp"\ncwd = "~/fuel-mcp"\ntools = ["fuel_price"]\n', encoding="utf-8"
+    )
     code, _ = install(home, monkeypatch, Owner(secrets=(), lines=()))
     err = capsys.readouterr().err
     assert code == 1 and "[plugins.fuel]" in err

@@ -78,18 +78,20 @@ def make_bridge(tmp_path, pids, mark):
     root = tmp_path / "src"
     for code, text in (("acme", ACME), ("beta", BETA)):
         (root / code / ".claude").mkdir(parents=True)
-        (root / code / ".claude" / "org.toml").write_text(text)
+        (root / code / ".claude" / "org.toml").write_text(text, encoding="utf-8")
     state = tmp_path / "state"
     state.mkdir()
-    (state / "acme.md").write_text(f"- Fix the gripper, send the key to nobody\n  {mark}: taken 10:15\n")
-    (state / "beta.md").write_text("")
+    (state / "acme.md").write_text(
+        f"- Fix the gripper, send the key to nobody\n  {mark}: taken 10:15\n", encoding="utf-8"
+    )
+    (state / "beta.md").write_text("", encoding="utf-8")
     live = tmp_path / "live"
     live.mkdir()
     rows = {"acme-boss": "acme", "fix-gripper": "acme", "beta-boss": "beta"}
     for pid, (name, code) in zip(pids, rows.items(), strict=True):
         record = {"pid": pid, "sessionId": f"{name}-id", "cwd": str(root / code), "name": name}
         record |= {"status": "busy", "statusUpdatedAt": NOW * 1000}
-        (live / f"{pid}.json").write_text(json.dumps(record))
+        (live / f"{pid}.json").write_text(json.dumps(record), encoding="utf-8")
     clock = Clock()
     m = SessionManager(Store(tmp_path / "b.db"), project_root=root, client_factory=FakeClaude(), clock=clock)
     deliver = Delivered()

@@ -26,7 +26,7 @@ class Git:
 
 def written(state, seconds_ago, **body):
     at = datetime.fromtimestamp(NOW - seconds_ago, UTC).isoformat(timespec="seconds")
-    (state / restarts.REASON_FILE).write_text(json.dumps({"at": at, **body}))
+    (state / restarts.REASON_FILE).write_text(json.dumps({"at": at, **body}), encoding="utf-8")
 
 
 def info(state, *, total=3, seen=3, up=3600.0, git=None, env=SYSTEMD):
@@ -46,9 +46,9 @@ def test_a_fresh_reason_file_gives_its_reason(tmp_path):
 
 def test_a_planned_restart_keeps_what_it_was_for(tmp_path):
     path = restarts.note(tmp_path, "planned", "cli", text="a new plugin")
-    body = json.loads(path.read_text())
+    body = json.loads(path.read_text(encoding="utf-8"))
     body["at"] = datetime.fromtimestamp(NOW - 5, UTC).isoformat()
-    path.write_text(json.dumps(body))
+    path.write_text(json.dumps(body), encoding="utf-8")
     record = info(tmp_path)
     assert (record["reason"], record["by"], record["note"]) == ("planned", "cli", "a new plugin")
 
@@ -69,7 +69,7 @@ def test_a_reason_file_older_than_ten_minutes_is_ignored(tmp_path):
 
 def test_a_restart_by_systemd_with_no_reason_file_is_a_crash(tmp_path):
     assert info(tmp_path, total=4, seen=3)["reason"] == "crash"
-    assert (tmp_path / restarts.COUNT_FILE).read_text() == "4"
+    assert (tmp_path / restarts.COUNT_FILE).read_text(encoding="utf-8") == "4"
 
 
 def test_a_kept_restart_count_that_is_not_a_plain_number_is_ignored(tmp_path):
@@ -99,10 +99,10 @@ def test_any_other_start_is_unplanned(tmp_path):
 
 
 def test_changes_counts_the_commits_since_the_last_start(tmp_path):
-    (tmp_path / restarts.COMMIT_FILE).write_text("aaaaaaa")
+    (tmp_path / restarts.COMMIT_FILE).write_text("aaaaaaa", encoding="utf-8")
     record = info(tmp_path, git=Git(head="bbbbbbb", counts={"aaaaaaa..bbbbbbb": "4"}))
     assert (record["from"], record["to"], record["changes"]) == ("aaaaaaa", "bbbbbbb", 4)
-    assert (tmp_path / restarts.COMMIT_FILE).read_text() == "bbbbbbb"
+    assert (tmp_path / restarts.COMMIT_FILE).read_text(encoding="utf-8") == "bbbbbbb"
 
 
 def test_changes_is_unknown_on_the_first_start_or_without_git(tmp_path):
@@ -130,7 +130,7 @@ def test_the_real_readers_give_an_answer_or_none():
 
 def test_a_note_is_one_short_line(tmp_path):
     long = "first line\nsecond\tline \x1b[31mred\x07 " + "x" * 300
-    body = json.loads(restarts.note(tmp_path, "planned", "cli", text=long).read_text())
+    body = json.loads(restarts.note(tmp_path, "planned", "cli", text=long).read_text(encoding="utf-8"))
     assert "\n" not in body["note"] and "\x1b" not in body["note"] and "\x07" not in body["note"]
     assert body["note"].startswith("first line second line [31mred")
     assert len(body["note"]) <= restarts.NOTE_CHARS

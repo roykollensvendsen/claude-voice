@@ -377,7 +377,7 @@ def _measured(folder: Path | None, kept: list[dict[str, Any]] | None) -> list[di
     """Every measured version, oldest first: the file's history, then main's kept levels,
     each carrying the time budget the file sets."""
     try:
-        recorded = json.loads((folder / FILE).read_text()) if folder else None
+        recorded = json.loads((folder / FILE).read_text(encoding="utf-8")) if folder else None
     except (OSError, ValueError):
         recorded = None
     budget = (recorded or {}).get("test_budget")
@@ -389,7 +389,7 @@ def _measured(folder: Path | None, kept: list[dict[str, Any]] | None) -> list[di
 def exemptions(folder: Path | None) -> dict[str, str]:
     """The reason for each measure the owner agreed to leave outside its limit, by its id."""
     try:
-        entries = tomllib.loads((folder / EXEMPTIONS).read_text()).get("exempt", []) if folder else []
+        entries = tomllib.loads((folder / EXEMPTIONS).read_text(encoding="utf-8")).get("exempt", []) if folder else []
     except (OSError, tomllib.TOMLDecodeError):
         return {}
     out = {}

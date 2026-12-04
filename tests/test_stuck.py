@@ -146,7 +146,10 @@ def test_the_stuck_settings_change_each_threshold(tmp_path):
     default = config.load(tmp_path / "none.toml", env={"HOME": str(tmp_path)}).stuck
     assert default == config.Stuck(True, 90, 3, 10, 10)
     f = tmp_path / "c.toml"
-    f.write_text("[stuck]\nenabled = false\nwait_s = 30\nrefusals = 5\nrefusal_window_min = 2\nquiet_min = 45\n")
+    f.write_text(
+        "[stuck]\nenabled = false\nwait_s = 30\nrefusals = 5\nrefusal_window_min = 2\nquiet_min = 45\n",
+        encoding="utf-8",
+    )
     chosen = config.load(f, env={"HOME": str(tmp_path)}).stuck
     assert chosen == config.Stuck(False, 30, 5, 2, 45)
     assert chosen.limits() == stuck.Limits(30, 5, 2, 45)
@@ -170,7 +173,7 @@ def test_a_stuck_setting_that_is_not_a_positive_number_is_refused(tmp_path, body
     from claude_voice import config
 
     f = tmp_path / "c.toml"
-    f.write_text(f"[stuck]\n{body}\n")
+    f.write_text(f"[stuck]\n{body}\n", encoding="utf-8")
     with pytest.raises(config.ConfigError, match=r"\[stuck\]"):
         config.load(f, env={"HOME": str(tmp_path)})
 
@@ -178,7 +181,7 @@ def test_a_stuck_setting_that_is_not_a_positive_number_is_refused(tmp_path, body
 def _lines(path, *entries):
     import json
 
-    path.write_text("".join(json.dumps(e) + "\n" for e in entries))
+    path.write_text("".join(json.dumps(e) + "\n" for e in entries), encoding="utf-8")
     return path
 
 
@@ -209,7 +212,7 @@ def test_entries_that_are_not_turns_do_not_hide_an_open_tool_call(tmp_path):
 def test_a_missing_or_broken_transcript_is_empty_and_closed(tmp_path):
     assert stuck.transcript_state(tmp_path / "none.jsonl") == (0, False)
     broken = tmp_path / "x.jsonl"
-    broken.write_text('{"type": "assistant", "mess\n')
+    broken.write_text('{"type": "assistant", "mess\n', encoding="utf-8")
     assert stuck.transcript_state(broken)[1] is False
 
 

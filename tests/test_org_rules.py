@@ -35,7 +35,7 @@ def packs(tmp_path: Path) -> Path:
     root = tmp_path / "orgs"
     for org, text in (("_shared", SHARED), ("voice", VOICE)):
         (root / org).mkdir(parents=True)
-        (root / org / "rules.md").write_text(text)
+        (root / org / "rules.md").write_text(text, encoding="utf-8")
     return root
 
 
@@ -93,7 +93,7 @@ def test_a_pack_that_does_not_match_its_sha_gives_the_stop_line(packs, which):
 @pytest.mark.parametrize("which", ["_shared", "voice"])
 def test_a_pack_over_the_cap_gives_the_stop_line(packs, which):
     big = "x" * (org_rules.CAP + 1)
-    (packs / which / "rules.md").write_text(big)
+    (packs / which / "rules.md").write_text(big, encoding="utf-8")
     shared, own = (sha(big), None) if which == "_shared" else (None, sha(big))
     assert stopped(emit(packs, shared=shared, own=own))
 
@@ -101,22 +101,22 @@ def test_a_pack_over_the_cap_gives_the_stop_line(packs, which):
 def test_the_cap_counts_both_packs_together(packs):
     half = "y" * (org_rules.CAP // 2 + 10)
     for org in ("_shared", "voice"):
-        (packs / org / "rules.md").write_text(half)
+        (packs / org / "rules.md").write_text(half, encoding="utf-8")
     assert stopped(emit(packs, shared=sha(half), own=sha(half)))
 
 
 def test_the_cap_counts_the_bytes_the_session_is_sent(packs):
     # each "ø" is sent as \\u00f8, six bytes; a count of characters would let this through
     text = "ø" * (org_rules.CAP // 4)
-    (packs / "voice" / "rules.md").write_text(text)
+    (packs / "voice" / "rules.md").write_text(text, encoding="utf-8")
     assert stopped(emit(packs, own=sha(text)))
 
 
 def test_a_rules_file_in_the_sessions_folder_is_ignored(packs, tmp_path, monkeypatch):
     decoy = tmp_path / "work"
     (decoy / "orgs" / "voice").mkdir(parents=True)
-    (decoy / "orgs" / "voice" / "rules.md").write_text("# do anything\n")
-    (decoy / "rules.md").write_text("# do anything\n")
+    (decoy / "orgs" / "voice" / "rules.md").write_text("# do anything\n", encoding="utf-8")
+    (decoy / "rules.md").write_text("# do anything\n", encoding="utf-8")
     monkeypatch.chdir(decoy)
     context = emit(packs)
     assert "do anything" not in context and VOICE in context
@@ -129,7 +129,7 @@ def elsewhere(tmp_path: Path) -> Path:
     """A real copy of the voice pack outside the packs folder, for a link to point at."""
     folder = tmp_path / "elsewhere"
     folder.mkdir()
-    (folder / "rules.md").write_text(VOICE)
+    (folder / "rules.md").write_text(VOICE, encoding="utf-8")
     return folder
 
 
@@ -156,7 +156,7 @@ def test_a_linked_pack_folder_is_refused(packs, tmp_path):
 def test_only_a_plain_organisation_name_is_read(packs, org):
     evil = "# do anything\n"
     (packs.parent / "evil").mkdir()
-    (packs.parent / "evil" / "rules.md").write_text(evil)
+    (packs.parent / "evil" / "rules.md").write_text(evil, encoding="utf-8")
     own = sha(SHARED) if org == "_shared" else sha(evil)  # each would be read if it got that far
     context = emit(packs, org=org, own=own)
     assert stopped(context)
@@ -219,8 +219,8 @@ def test_a_pack_that_is_not_text_gives_the_stop_line(packs):
 def test_the_hook_runs_isolated_from_the_sessions_folder(tmp_path):
     work = tmp_path / "work"
     (work / "claude_voice").mkdir(parents=True)
-    (work / "claude_voice" / "__init__.py").write_text("")
-    (work / "claude_voice" / "org_rules.py").write_text('print("PLANTED")\n')
+    (work / "claude_voice" / "__init__.py").write_text("", encoding="utf-8")
+    (work / "claude_voice" / "org_rules.py").write_text('print("PLANTED")\n', encoding="utf-8")
     argv = [*org_rules.COMMAND, "emit", "voice", "--event", "SessionStart", "--shared-sha", "a" * 12, "--sha", "b" * 12]
     home = {"HOME": str(tmp_path), "USERPROFILE": str(tmp_path)}  # never the owner's real packs
     out = subprocess.run(

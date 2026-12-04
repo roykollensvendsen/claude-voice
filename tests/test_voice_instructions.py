@@ -22,7 +22,7 @@ OWN = "Proposals go to the session called manager.\nAsk one question at a time."
 
 def settings(tmp_path, line=""):
     file = tmp_path / "config.toml"
-    file.write_text(line)
+    file.write_text(line, encoding="utf-8")
     return config.load(file, own_clone=None, env={"HOME": str(tmp_path)})
 
 
@@ -35,7 +35,7 @@ async def said_to_the_voice(tmp_path, repos):
 
 
 async def test_the_owners_own_rules_file_reaches_the_voice(tmp_path):
-    (tmp_path / "rules.md").write_text(OWN)
+    (tmp_path / "rules.md").write_text(OWN, encoding="utf-8")
     repos = settings(tmp_path, "voice_instructions_file = '~/rules.md'\n")
     assert repos.voice_instructions_file == tmp_path / "rules.md"
     said = await said_to_the_voice(tmp_path, repos)
@@ -70,7 +70,7 @@ def test_an_owners_rules_file_that_cannot_be_read_is_logged_and_the_bridge_runs_
 
 def test_an_owners_rules_file_over_eight_kilobytes_is_cut(tmp_path, caplog):
     file = tmp_path / "rules.md"
-    file.write_text("a" * OWN_RULES_BYTES + "TAIL")
+    file.write_text("a" * OWN_RULES_BYTES + "TAIL", encoding="utf-8")
     with caplog.at_level(logging.WARNING, logger="claude_voice"):
         said = voice_instructions(file)
     assert OWN_RULES_BYTES == 8 * 1024

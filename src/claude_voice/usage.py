@@ -39,7 +39,7 @@ def _lines(folder: Path) -> list[dict[str, Any]]:
     found = []
     for path in sorted(folder.expanduser().glob("*.json")) if folder.expanduser().is_dir() else []:
         try:
-            found.append(json.loads(path.read_text()))
+            found.append(json.loads(path.read_text(encoding="utf-8")))
         except (OSError, ValueError):
             continue
     return found
@@ -94,7 +94,7 @@ def warning(current: dict[str, Any] | None) -> dict[str, Any] | None:
 def context(folder: Path, session_id: str) -> dict[str, Any] | None:
     """How full a session's context was at its latest status line."""
     try:
-        line = json.loads((folder.expanduser() / f"{session_id}.json").read_text())
+        line = json.loads((folder.expanduser() / f"{session_id}.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     used = (line.get("context_window") or {}).get("used_percentage")

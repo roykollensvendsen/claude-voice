@@ -74,14 +74,16 @@ def guard(folder):
     """The role's folder has the shipped permission rules, as `claude-voice permissions` writes them."""
     rules = permissions.for_folder(permissions.load(), Path(folder), home=_home())
     (Path(folder) / ".claude").mkdir(exist_ok=True)
-    (Path(folder) / permissions.SETTINGS).write_text(json.dumps({"permissions": {"deny": rules.deny}}))
+    (Path(folder) / permissions.SETTINGS).write_text(
+        json.dumps({"permissions": {"deny": rules.deny}}), encoding="utf-8"
+    )
 
 
 def converse(folder, conversation=ID, cwd=None):
     path = transcript_files.transcript_path(_home() / ".claude" / "projects", folder, conversation)
     path.parent.mkdir(parents=True, exist_ok=True)
     lines = [{"type": "summary"}, {"type": "user", "cwd": cwd or folder, "sessionId": conversation}]
-    path.write_text("".join(json.dumps(line) + "\n" for line in lines))
+    path.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
 
 
 @pytest.fixture
@@ -227,7 +229,7 @@ def test_a_changed_role_definition_is_not_woken(place):
     own.parent.mkdir(parents=True)
 
     def spec(text):
-        own.write_text(text)
+        own.write_text(text, encoding="utf-8")
         return {"folder": place, "settings": str(own), "settings_sha256": hashlib.sha256(text.encode()).hexdigest()}
 
     keep(place, spec=spec('{"permissions": {"deny": ["Bash(a:*)"]}}'))
@@ -244,7 +246,7 @@ def test_cv_up_resumes_only_in_the_role_s_own_folder(place):
 
 
 def test_cv_up_refuses_while_the_role_s_folder_lacks_the_rules_on_the_bridge_s_records(place):
-    (Path(place) / permissions.SETTINGS).write_text(json.dumps({"permissions": {"deny": []}}))
+    (Path(place) / permissions.SETTINGS).write_text(json.dumps({"permissions": {"deny": []}}), encoding="utf-8")
     assert "claude-voice permissions" in refused(place)
 
 

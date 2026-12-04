@@ -97,14 +97,14 @@ def bridge(tmp_path, pids):
 def make_bridge(tmp_path, pids, deliver, org_text=ORG, waiting_for="permission prompt", approvals=None):
     root = tmp_path / "src"
     (root / "acme" / ".claude").mkdir(parents=True)
-    (root / "acme" / ".claude" / "org.toml").write_text(org_text)
+    (root / "acme" / ".claude" / "org.toml").write_text(org_text, encoding="utf-8")
     live = tmp_path / "live"
     live.mkdir()
     waits = {"acme-boss": ("idle", NOW), "fix-gripper": ("waiting", NOW - 6 * 60)}
     for pid, (name, (status, since)) in zip(pids, waits.items(), strict=True):
         record = {"pid": pid, "sessionId": f"{name}-id", "cwd": str(root / "acme"), "name": name}
         record |= {"status": status, "statusUpdatedAt": since * 1000, "waitingFor": waiting_for}
-        (live / f"{pid}.json").write_text(json.dumps(record))
+        (live / f"{pid}.json").write_text(json.dumps(record), encoding="utf-8")
     clock = Clock()
     tmux = FakeTmux(pids)
     m = SessionManager(

@@ -9,7 +9,7 @@ from claude_voice.config import PluginSpec
 def _program(folder: Path) -> Path:
     program = folder / "bin" / "claude-voice"
     program.parent.mkdir(parents=True)
-    program.write_text("#!/bin/sh\n")
+    program.write_text("#!/bin/sh\n", encoding="utf-8")
     return program
 
 

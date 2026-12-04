@@ -46,11 +46,11 @@ def listening_socket(env: Mapping[str, str], first_fd: int = LISTEN_FD) -> socke
 
 def read_settings(etc: Path = ETC) -> tuple[str, bytes, tuple[int, int]]:
     """This machine's name, the hub's public key, and the night hours."""
-    machine = (etc / "machine").read_text().strip()
-    key = signing.parse_public_key((etc / "hub.pub").read_text())
+    machine = (etc / "machine").read_text(encoding="utf-8").strip()
+    key = signing.parse_public_key((etc / "hub.pub").read_text(encoding="utf-8"))
     night = core.NIGHT
     try:
-        found = tomllib.loads((etc / "config.toml").read_text())
+        found = tomllib.loads((etc / "config.toml").read_text(encoding="utf-8"))
         night = (int(found["night_start"]), int(found["night_end"]))
     except (OSError, KeyError, ValueError):
         pass

@@ -34,8 +34,8 @@ def known_checkout(home, manifest=PLAIN, origin=ORIGIN):
     level with the branch it follows."""
     path = home / "fuel-mcp"
     path.mkdir(parents=True)
-    (path / "claude-voice-plugin.toml").write_text(manifest)
-    (path / "config.default.toml").write_text("[sources]\nmin_age_minutes = 60\n")
+    (path / "claude-voice-plugin.toml").write_text(manifest, encoding="utf-8")
+    (path / "config.default.toml").write_text("[sources]\nmin_age_minutes = 60\n", encoding="utf-8")
     git(path, "init", "-q", "-b", "main")
     git(path, "add", ".")
     git(path, "commit", "-q", "-m", "first")
@@ -66,7 +66,7 @@ def test_a_known_plugin_that_needs_nothing_personal_is_installed_with_no_one_at_
     known_checkout(home)
     assert no_ask(home) == 0
     said = capsys.readouterr().out
-    table = tomllib.loads(bridge_file(home).read_text())["plugins"]["fuel"]
+    table = tomllib.loads(bridge_file(home).read_text(encoding="utf-8"))["plugins"]["fuel"]
     assert table["tools"] == ["fuel_price", "fuel_cheapest"] and table["cwd"] == "~/fuel-mcp"
     assert "fuel-mcp key set" in said, "the plugin's own key step is the owner's next step"
     assert "claude-voice plugins approve fuel" in said
@@ -83,7 +83,7 @@ def test_an_install_with_no_one_asked_never_approves(home):
 @pytest.mark.parametrize(
     "spoil",
     [
-        lambda path: (path / "stray.txt").write_text("x"),  # not clean
+        lambda path: (path / "stray.txt").write_text("x", encoding="utf-8"),  # not clean
         lambda path: git(path, "commit", "-q", "--allow-empty", "-m", "ahead"),  # not level
         lambda path: git(path, "remote", "set-url", "origin", "git@github.com:someone/fuel-mcp.git"),
         lambda path: git(path, "remote", "set-url", "--add", "--push", "origin", "git@github.com:x/y.git"),
@@ -108,7 +108,7 @@ def test_a_plugin_that_would_ask_the_owner_anything_is_refused_before_anything_i
 def test_a_plugin_whose_answers_are_all_in_place_needs_no_one(home):
     known_checkout(home, WITH_HOME)
     home_file(home).parent.mkdir(parents=True)
-    home_file(home).write_text("lat = 59.91\nlon = 10.75\n")
+    home_file(home).write_text("lat = 59.91\nlon = 10.75\n", encoding="utf-8")
     assert no_ask(home) == 0
 
 

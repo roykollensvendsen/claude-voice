@@ -16,7 +16,7 @@ from claude_voice import manifest
 from claude_voice.manifest import ManifestError
 
 ROOT = Path(__file__).resolve().parent.parent
-SCHEMA = json.loads((ROOT / "docs" / "plugin-manifest" / "v1.json").read_text())
+SCHEMA = json.loads((ROOT / "docs" / "plugin-manifest" / "v1.json").read_text(encoding="utf-8"))
 DOC = ROOT / "docs" / "plugin-manifest.md"
 
 FUEL = {
@@ -204,7 +204,7 @@ def test_every_constraint_in_the_published_format_has_a_case_that_breaks_only_it
 
 
 def test_every_manifest_rule_names_the_part_of_the_format_it_mirrors():
-    lines = (ROOT / "src/claude_voice/manifest.py").read_text().splitlines()
+    lines = (ROOT / "src/claude_voice/manifest.py").read_text(encoding="utf-8").splitlines()
     marked = [n for n, line in enumerate(lines) if line.strip().startswith("# RULE:")]
     assert marked
     for n in marked:
@@ -234,7 +234,7 @@ def test_the_published_format_is_a_valid_schema_with_examples_that_fit():
 
 
 def test_the_page_shows_a_manifest_that_fits():
-    text = DOC.read_text()
+    text = DOC.read_text(encoding="utf-8")
     block = text.split("```toml\n", 1)[1].split("```", 1)[0]
     body = tomllib.loads(block)
     assert schema_says(body) and bridge_says(body)
@@ -295,8 +295,10 @@ def test_a_personal_field_that_names_a_secret_is_refused():
 def test_a_manifest_is_read_from_the_checkout_and_says_what_is_wrong(tmp_path):
     with pytest.raises(ManifestError, match="does not exist"):
         manifest.read(tmp_path)
-    (tmp_path / manifest.FILE).write_text("manifest = [")
+    (tmp_path / manifest.FILE).write_text("manifest = [", encoding="utf-8")
     with pytest.raises(ManifestError, match="not valid TOML"):
         manifest.read(tmp_path)
-    (tmp_path / manifest.FILE).write_text('manifest = 1\nname = "x"\ncommand = "x"\ntools = ["x_a"]\n')
+    (tmp_path / manifest.FILE).write_text(
+        'manifest = 1\nname = "x"\ncommand = "x"\ntools = ["x_a"]\n', encoding="utf-8"
+    )
     assert manifest.read(tmp_path).name == "x"

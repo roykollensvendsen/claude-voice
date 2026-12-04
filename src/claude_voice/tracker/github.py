@@ -383,12 +383,12 @@ def _low(state: Path, low: bool) -> bool:
     """Note whether the rate limit is low; True only when that just began."""
     path = state / "board-sync.json"
     try:
-        was = bool(json.loads(path.read_text()).get("low"))
+        was = bool(json.loads(path.read_text(encoding="utf-8")).get("low"))
     except (OSError, ValueError):
         was = False
     if was != low:
         state.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"low": low}))
+        path.write_text(json.dumps({"low": low}), encoding="utf-8")
     return low and not was
 
 

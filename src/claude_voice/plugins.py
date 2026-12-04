@@ -115,7 +115,7 @@ def mark_fingerprint(spec: PluginSpec, listing: dict[str, dict[str, Any]]) -> st
 
 def _approvals(path: Path) -> dict[str, Any]:
     try:
-        return dict(json.loads(path.expanduser().read_text()))
+        return dict(json.loads(path.expanduser().read_text(encoding="utf-8")))
     except (OSError, ValueError):
         return {}
 
@@ -364,7 +364,7 @@ def _write(name: str, entry: dict[str, Any], path: Path | None) -> None:
 def _save(target: Path, body: dict[str, Any]) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     spare = target.with_name(target.name + ".tmp")
-    spare.write_text(json.dumps(body, indent=2) + "\n")
+    spare.write_text(json.dumps(body, indent=2) + "\n", encoding="utf-8")
     os.chmod(spare, 0o600)
     os.replace(spare, target)
 
@@ -435,7 +435,7 @@ class Plugin:
         self.unlisted = self.refused = None
 
         async def read() -> None:
-            async with self.open() as client:
+            async with self.open() as client:  # no encoding: the plugin's client, not a file
                 rules = getattr(client, "instructions", None) or None
                 for tool in (await client.list_tools()).tools:
                     if tool.name in self.spec.tools:
@@ -474,7 +474,7 @@ class Plugin:
         """Hold the connection open in a task of its own: the client must be closed in the
         task that opened it."""
         try:
-            async with self.open() as client:
+            async with self.open() as client:  # no encoding: the plugin's client, not a file
                 self._client, self.state = client, "running"
                 self._ready.set()
                 log.info("plugin %s started%s", self.spec.name, " again" if self._down else "")

@@ -41,7 +41,7 @@ class DeveloperMode:
 
     def _until(self) -> float | None:
         try:
-            until = json.loads(self.path.read_text()).get("until")
+            until = json.loads(self.path.read_text(encoding="utf-8")).get("until")
         except (OSError, ValueError, AttributeError):
             return None
         return float(until) if isinstance(until, int | float) else None
@@ -49,7 +49,7 @@ class DeveloperMode:
     def _write(self, until: float | None) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         spare = self.path.with_name(self.path.name + ".tmp")
-        spare.write_text(json.dumps({"until": until}) + "\n")
+        spare.write_text(json.dumps({"until": until}) + "\n", encoding="utf-8")
         os.replace(spare, self.path)
 
     def state(self) -> dict[str, Any]:

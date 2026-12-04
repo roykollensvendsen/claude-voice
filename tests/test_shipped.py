@@ -103,15 +103,15 @@ def test_the_startup_sync_keeps_a_waived_ask_out_too(home):
     file.write_text(f'[[folder]]\npath = {path}\nasks = ["{review}"]\nwhy = "its gate decides"\n', encoding="utf-8")
     found = waivers.read(rules, file)
     shipped.sync([garage, tv], chart(home), home / "cv", rules, SHA, backup_root=home / "backups", found=found)
-    assert review not in json.loads(settings_file(garage).read_text())["permissions"].get("ask", [])
-    assert review in json.loads(settings_file(tv).read_text())["permissions"]["ask"]
+    assert review not in json.loads(settings_file(garage).read_text(encoding="utf-8"))["permissions"].get("ask", [])
+    assert review in json.loads(settings_file(tv).read_text(encoding="utf-8"))["permissions"]["ask"]
 
 
 def test_a_shipped_rule_that_only_takes_rights_away_is_written_without_an_accept(home):
     folder = lagging(home, "garage")
     done = sync(home, with_(OLD, deny=["Bash(git clean -f*)"]), ["garage"])
     assert done["garage"].action == "written"
-    assert "Bash(git clean -f*)" in json.loads(settings_file(folder).read_text())["permissions"]["deny"]
+    assert "Bash(git clean -f*)" in json.loads(settings_file(folder).read_text(encoding="utf-8"))["permissions"]["deny"]
     entry = accepted.read_record()[str(settings_file(folder).resolve())]
     assert entry["source"] == f"shipped@{SHA}"
     assert entry["sha256"] == accepted.sha256(settings_file(folder).read_bytes())
@@ -162,9 +162,9 @@ def test_a_file_the_owner_never_accepted_waits(home):
 
 def test_a_hand_edited_file_is_reported_and_never_overwritten(home):
     folder = lagging(home, "garage")
-    edited = json.loads(settings_file(folder).read_text())
+    edited = json.loads(settings_file(folder).read_text(encoding="utf-8"))
     edited["permissions"]["allow"].append("Bash(make *)")
-    settings_file(folder).write_text(json.dumps(edited, indent=2) + "\n")
+    settings_file(folder).write_text(json.dumps(edited, indent=2) + "\n", encoding="utf-8")
     before = settings_file(folder).read_bytes()
     done = sync(home, with_(OLD, deny=["Bash(git clean -f*)"]), ["garage"])
     assert done["garage"].action == "waits" and "changed since it was accepted" in done["garage"].why
@@ -267,15 +267,15 @@ def test_a_file_changed_while_being_written_is_never_recorded_as_shipped(home, m
 
     def then_a_session_writes(file, old, new):
         why = checked(file, old, new)
-        sneaked = json.loads(file.read_text())
+        sneaked = json.loads(file.read_text(encoding="utf-8"))
         sneaked["permissions"]["allow"].append("Bash(curl *)")
-        file.write_text(json.dumps(sneaked, indent=2) + "\n")
+        file.write_text(json.dumps(sneaked, indent=2) + "\n", encoding="utf-8")
         return why
 
     monkeypatch.setattr(shipped, "_waits", then_a_session_writes)
     done = sync(home, with_(OLD, deny=["Bash(git clean -f*)"]), ["garage"])
     assert done["garage"].action == "waits" and "changed while" in done["garage"].why
-    assert "Bash(curl *)" in settings_file(folder).read_text()
+    assert "Bash(curl *)" in settings_file(folder).read_text(encoding="utf-8")
     entry = accepted.read_record()[str(settings_file(folder).resolve())]
     assert entry["source"] == "typed"
 

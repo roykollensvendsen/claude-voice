@@ -147,7 +147,7 @@ async def test_the_key_is_stored_only_as_a_hash(pairing, tmp_path):
     application = app(pairing)
     key = await paired(pairing, application)
     for f in (tmp_path / "agent").iterdir():
-        assert key not in f.read_text()
+        assert key not in f.read_text(encoding="utf-8")
         assert private(f)
 
 
@@ -284,7 +284,7 @@ class Machine:
 def test_agent_install_writes_a_user_service_and_says_what_to_run_on_the_hub(tmp_path):
     m = Machine(tmp_path)
     assert m.install() == 0
-    assert "ExecStart=/venv/bin/python -m claude_voice.cli agent" in m.unit.read_text()
+    assert "ExecStart=/venv/bin/python -m claude_voice.cli agent" in m.unit.read_text(encoding="utf-8")
     assert ["systemctl", "--user", "enable", "--now", "claude-voice-agent.service"] in m.ran
     told = "\n".join(m.said)
     assert '[machines.laptop-host]\naddress = "100.64.0.2"' in told
@@ -295,16 +295,16 @@ def test_agent_install_writes_a_user_service_and_says_what_to_run_on_the_hub(tmp
 def test_agent_install_with_sessions_turns_them_on_and_keeps_the_rest(tmp_path):
     m = Machine(tmp_path)
     m.settings.parent.mkdir(parents=True)
-    m.settings.write_text('[plugins.door]\ncommand = "door-mcp"\n')
+    m.settings.write_text('[plugins.door]\ncommand = "door-mcp"\n', encoding="utf-8")
     assert m.install(sessions=True) == 0
-    text = m.settings.read_text()
+    text = m.settings.read_text(encoding="utf-8")
     assert text.startswith('[plugins.door]\ncommand = "door-mcp"\n')
     import tomllib
 
     parsed = tomllib.loads(text)
     assert parsed["agent"]["sessions"] is True and parsed["sessions"]["launch"] == "background"
     assert m.install(sessions=True) == 0  # a second time changes nothing
-    assert m.settings.read_text() == text
+    assert m.settings.read_text(encoding="utf-8") == text
 
 
 def test_agent_install_stops_when_tailscale_is_not_up(tmp_path):

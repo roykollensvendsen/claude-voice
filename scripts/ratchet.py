@@ -410,7 +410,7 @@ def measure(
         )
         if suite.returncode:
             raise SystemExit(f"{SUITE_RED}\n" + suite.stdout[-2000:])
-        coverage = round(json.loads(report.read_text())["totals"]["percent_covered"], 2)
+        coverage = round(json.loads(report.read_text(encoding="utf-8"))["totals"]["percent_covered"], 2)
     passed = re.search(r"(\d+) passed", suite.stdout)
     lint = _run("uv", "run", "ruff", "check", ".", "--output-format", "json")
     types = _run("uv", "run", "mypy", "src")
@@ -560,7 +560,7 @@ def write_levels(path: Path, now: dict[str, Any]) -> None:
 def base_levels(kept: Path | None, measure_base: Callable[[], dict[str, Any]]) -> dict[str, Any]:
     """Main's kept levels for the base, or, when they are missing, the base measured."""
     try:
-        levels = json.loads(kept.read_text()) if kept else None
+        levels = json.loads(kept.read_text(encoding="utf-8")) if kept else None
     except (OSError, ValueError):
         levels = None
     if isinstance(levels, dict) and "coverage" in levels:
@@ -645,7 +645,7 @@ def measure_at(ref: str, skip_mutation: bool = False) -> dict[str, Any]:
             raise BaseUnmeasured(ref, measured.stdout + measured.stderr)
         if measured.returncode:
             raise SystemExit(f"Measuring {ref} failed:\n{measured.stdout[-2000:]}{measured.stderr[-2000:]}")
-        return dict(json.loads(out.read_text()))
+        return dict(json.loads(out.read_text(encoding="utf-8")))
     finally:
         held.remove()
 

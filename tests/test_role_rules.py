@@ -27,7 +27,7 @@ PINS = {"_shared": "a" * 12, "voice": "b" * 12}
 @pytest.fixture
 def pins(tmp_path: Path) -> Path:
     path = tmp_path / "pins.json"
-    path.write_text(json.dumps(PINS))
+    path.write_text(json.dumps(PINS), encoding="utf-8")
     return path
 
 
@@ -70,7 +70,7 @@ def test_a_manager_is_not_told_the_lanes_rules(pins):
 def test_before_the_packs_are_installed_a_lane_gets_no_hook(tmp_path, pins_text):
     path = tmp_path / "pins.json"
     if pins_text is not None:
-        path.write_text(pins_text)
+        path.write_text(pins_text, encoding="utf-8")
     assert hooks(settings({"name": "builder"}, path), "SessionStart") == []
 
 

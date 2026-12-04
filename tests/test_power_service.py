@@ -126,12 +126,12 @@ def test_only_cv_power_holds_a_power_right():
 
 def test_the_helper_code_has_no_privilege_tool_no_password_and_no_way_round_an_inhibitor():
     for source in sorted(SOURCE.glob("*.py")):
-        assert words(source.read_text()) == [], source.name
+        assert words(source.read_text(encoding="utf-8")) == [], source.name
 
 
 def test_the_helper_code_runs_no_command_that_the_login_manager_s_own_calls_replace():
     for source in sorted(SOURCE.glob("*.py")):
-        assert commands(source.read_text()) == [], source.name
+        assert commands(source.read_text(encoding="utf-8")) == [], source.name
 
 
 def test_the_scans_find_what_they_look_for():
@@ -145,7 +145,7 @@ def test_the_scans_find_what_they_look_for():
 
 def test_the_helper_imports_nothing_from_the_bridge():
     for source in sorted(SOURCE.glob("*.py")):
-        for node in ast.walk(ast.parse(source.read_text())):
+        for node in ast.walk(ast.parse(source.read_text(encoding="utf-8"))):
             names = [a.name for a in node.names] if isinstance(node, ast.Import) else []
             names += [node.module or ""] if isinstance(node, ast.ImportFrom) and not node.level else []
             assert not [n for n in names if n.split(".")[0] == "claude_voice"], source.name
@@ -223,10 +223,10 @@ def test_the_settings_are_this_machine_the_hub_key_and_the_night_hours(tmp_path)
     hub = Hub()
     import base64
 
-    (tmp_path / "machine").write_text(MACHINE + "\n")
-    (tmp_path / "hub.pub").write_text(base64.b64encode(hub.public).decode() + "\n")
+    (tmp_path / "machine").write_text(MACHINE + "\n", encoding="utf-8")
+    (tmp_path / "hub.pub").write_text(base64.b64encode(hub.public).decode() + "\n", encoding="utf-8")
     assert server.read_settings(tmp_path) == (MACHINE, hub.public, (23, 7))
-    (tmp_path / "config.toml").write_text("night_start = 22\nnight_end = 6\n")
+    (tmp_path / "config.toml").write_text("night_start = 22\nnight_end = 6\n", encoding="utf-8")
     assert server.read_settings(tmp_path)[2] == (22, 6)
 
 
@@ -289,9 +289,9 @@ def test_the_entry_point_picks_cancel_or_serve(monkeypatch):
 
 def test_the_helper_is_a_package_of_its_own_with_every_dependency_locked_by_hash():
     root = SOURCE.parent.parent
-    package = tomllib.loads((root / "power-helper/pyproject.toml").read_text())
+    package = tomllib.loads((root / "power-helper/pyproject.toml").read_text(encoding="utf-8"))
     names = {re.split(r"[<>=]", dependency)[0] for dependency in package["project"]["dependencies"]}
-    lock = (root / "power-helper/requirements.lock").read_text()
+    lock = (root / "power-helper/requirements.lock").read_text(encoding="utf-8")
     entries = re.split(r"\n(?=\S)", lock.strip())
     locked = {entry.split("==")[0] for entry in entries}
     assert names <= locked, "a dependency the helper names has no locked entry"

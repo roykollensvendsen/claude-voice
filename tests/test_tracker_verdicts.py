@@ -18,7 +18,7 @@ OLD = "b" * 40
 def write(reviews, name, **body):
     reviews.mkdir(exist_ok=True)
     path = reviews / name
-    path.write_text(json.dumps(body))
+    path.write_text(json.dumps(body), encoding="utf-8")
     return path
 
 
@@ -118,7 +118,7 @@ def test_a_file_that_is_a_link_too_big_not_json_or_with_a_bad_head_is_ignored(tm
     reviews.mkdir()
     (reviews / "demo-1.quality.json").symlink_to(real)
     write(reviews, "demo-2.quality.json", **stamp(notes="x" * verdicts.MAX_BYTES))
-    (reviews / "demo-3.quality.json").write_text("not json")
+    (reviews / "demo-3.quality.json").write_text("not json", encoding="utf-8")
     write(reviews, "demo-4.quality.json", **stamp(head="abc"))
     write(reviews, "demo-5.quality.json", **stamp(head=HEAD.upper()))
     found = verdicts.read(reviews, OWNER, {"demo"})
@@ -155,7 +155,7 @@ def test_a_reviewing_claim_keeps_the_files_notes(tmp_path):
     reviews = tmp_path / "reviews"
     path = write(reviews, "demo-12.quality.json", **stamp(verdict="changes", head=OLD, notes=["n1"], followups=["f1"]))
     assert verdicts.claim(path, "quality-claude-voice", HEAD, at="2026-11-22T11:00:00+01:00") is True
-    body = json.loads(path.read_text())
+    body = json.loads(path.read_text(encoding="utf-8"))
     assert (body["verdict"], body["head"], body["at"]) == ("reviewing", HEAD, "2026-11-22T11:00:00+01:00")
     assert body["notes"] == ["n1"] and body["followups"] == ["f1"]
 
@@ -164,7 +164,7 @@ def test_a_reviewer_who_approved_this_head_does_not_claim_it_again(tmp_path):
     reviews = tmp_path / "reviews"
     path = write(reviews, "demo-12.quality.json", **stamp())
     assert verdicts.claim(path, "quality-claude-voice", HEAD, at="2026-11-22T11:00:00+01:00") is False
-    assert json.loads(path.read_text())["verdict"] == "approve"
+    assert json.loads(path.read_text(encoding="utf-8"))["verdict"] == "approve"
 
 
 def test_a_claim_on_a_new_file_starts_it(tmp_path):
@@ -172,7 +172,7 @@ def test_a_claim_on_a_new_file_starts_it(tmp_path):
     reviews.mkdir()
     path = reviews / "demo-12.quality.json"
     assert verdicts.claim(path, "quality-claude-voice", HEAD, at="2026-11-22T11:00:00+01:00") is True
-    assert json.loads(path.read_text()) == {
+    assert json.loads(path.read_text(encoding="utf-8")) == {
         "by": "quality-claude-voice",
         "verdict": "reviewing",
         "head": HEAD,
@@ -193,7 +193,7 @@ def test_claude_voice_tracker_claim_starts_a_review_in_the_reviewers_own_file(tm
     env = {"HOME": str(tmp_path)}
     args = ["tracker", "claim", "demo-12.quality.json", "--by", "quality-claude-voice", "--head", HEAD]
     assert cli.main(args, env=env) == 0
-    body = json.loads((reviews / "demo-12.quality.json").read_text())
+    body = json.loads((reviews / "demo-12.quality.json").read_text(encoding="utf-8"))
     assert (body["verdict"], body["head"], body["notes"]) == ("reviewing", HEAD, ["n1"])
     assert "claimed" in capsys.readouterr().out
 
@@ -223,7 +223,7 @@ def test_a_claim_never_writes_through_a_link(tmp_path):
     link.symlink_to(elsewhere)
     with pytest.raises(verdicts.NotPlain):
         verdicts.claim(link, "quality-claude-voice", HEAD, at="2026-11-22T11:00:00+01:00")
-    assert json.loads(elsewhere.read_text())["verdict"] == "changes" and link.is_symlink()
+    assert json.loads(elsewhere.read_text(encoding="utf-8"))["verdict"] == "changes" and link.is_symlink()
     # A link to a file not there yet is refused too, so the claim never creates its target.
     dangling = reviews / "demo-13.quality.json"
     dangling.symlink_to(tmp_path / "made.json")
@@ -254,7 +254,7 @@ def test_a_claim_never_overwrites_a_file_it_cannot_read_or_another_reviewers(con
     reviews = tmp_path / "reviews"
     reviews.mkdir()
     path = reviews / "demo-12.quality.json"
-    path.write_text(content)
+    path.write_text(content, encoding="utf-8")
     with pytest.raises(verdicts.NotPlain):
         verdicts.claim(path, "quality-claude-voice", HEAD, at="2026-11-22T11:00:00+01:00")
-    assert path.read_text() == content
+    assert path.read_text(encoding="utf-8") == content

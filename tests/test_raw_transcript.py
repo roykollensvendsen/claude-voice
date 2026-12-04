@@ -45,7 +45,7 @@ def test_peer_messages_that_arrive_mid_turn_are_kept_and_other_meta_entries_are_
     ]
     path = tmp_path / project_key_for_directory(cwd) / "sid-1.jsonl"
     path.parent.mkdir(parents=True)
-    path.write_text("".join(json.dumps(x) + "\n" for x in lines) + '{"type": "user", "trunc')
+    path.write_text("".join(json.dumps(x) + "\n" for x in lines) + '{"type": "user", "trunc', encoding="utf-8")
 
     turns = recent_turns(read_raw_transcript("sid-1", cwd, projects_dir=tmp_path), None)
     assert [(t["role"], t["text"]) for t in turns] == [
@@ -138,7 +138,7 @@ def test_the_open_question_is_the_newest_unanswered_one_and_odd_lines_are_skippe
     path.parent.mkdir(parents=True)
 
     def add(*lines):
-        with path.open("a") as f:
+        with path.open("a", encoding="utf-8") as f:
             f.write("".join(line + "\n" for line in lines))
 
     bare = json.dumps({"type": "assistant", "message": {"content": ["a bare string"]}})
@@ -166,7 +166,7 @@ def uses(id_, name="Bash"):
 def transcript_of(tmp_path, *lines):
     path = tmp_path / project_key_for_directory("/w") / "q.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("".join(line + "\n" for line in lines))
+    path.write_text("".join(line + "\n" for line in lines), encoding="utf-8")
 
 
 def test_a_question_the_session_went_past_is_not_open(tmp_path):

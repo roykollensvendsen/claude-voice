@@ -44,7 +44,7 @@ def _git(*args: str) -> None:
 
 def _marker_program(tmp_path: Path) -> tuple[Path, Path]:
     marker, program = tmp_path / "marker", tmp_path / "mark.sh"
-    program.write_text(f'#!/bin/sh\necho ran >> "{marker}"\n')
+    program.write_text(f'#!/bin/sh\necho ran >> "{marker}"\n', encoding="utf-8")
     program.chmod(0o755)
     return marker, program
 
@@ -53,13 +53,13 @@ def _repo(tmp_path: Path) -> Path:
     """A clone with a tracked file, an upstream one commit ahead, and attributes naming drivers."""
     upstream, repo = tmp_path / "upstream", tmp_path / "repo"
     upstream.mkdir()
-    (upstream / ".gitattributes").write_text("*.txt filter=f diff=d merge=m\n")
-    (upstream / "a.txt").write_text("a\n")
+    (upstream / ".gitattributes").write_text("*.txt filter=f diff=d merge=m\n", encoding="utf-8")
+    (upstream / "a.txt").write_text("a\n", encoding="utf-8")
     _git("init", "-q", "-b", "main", str(upstream))
     _git("-C", str(upstream), "add", ".")
     _git("-C", str(upstream), "commit", "-q", "-m", "one")
     _git("clone", "-q", str(upstream), str(repo))
-    (upstream / "a.txt").write_text("a\nb\n")
+    (upstream / "a.txt").write_text("a\nb\n", encoding="utf-8")
     _git("-C", str(upstream), "commit", "-q", "-am", "two")
     stamp = (repo / "a.txt").stat().st_mtime + 100  # git must read the file again, so a filter runs
     os.utime(repo / "a.txt", (stamp, stamp))
@@ -72,14 +72,14 @@ def _plant(tmp_path: Path, repo: Path, how: str) -> Path:
     planted = "".join(f"[{section}]\n\t{key} = {program}\n" for section, key in PLANTED)
     settings = repo / ".git" / "config"
     if how == "set directly":
-        settings.write_text(settings.read_text() + planted)
+        settings.write_text(settings.read_text(encoding="utf-8") + planted, encoding="utf-8")
     else:
         extra = tmp_path / "extra.config"
-        extra.write_text(planted)
+        extra.write_text(planted, encoding="utf-8")
         head = "[include]" if how == "through include.path" else '[includeIf "gitdir:**/repo/"]'
-        settings.write_text(settings.read_text() + f"{head}\n\tpath = {extra}\n")
+        settings.write_text(settings.read_text(encoding="utf-8") + f"{head}\n\tpath = {extra}\n", encoding="utf-8")
     for name in ("post-index-change", "reference-transaction", "post-merge"):
-        (repo / ".git" / "hooks" / name).write_text(f'#!/bin/sh\necho ran >> "{marker}"\n')
+        (repo / ".git" / "hooks" / name).write_text(f'#!/bin/sh\necho ran >> "{marker}"\n', encoding="utf-8")
         (repo / ".git" / "hooks" / name).chmod(0o755)
     return marker
 
@@ -136,7 +136,7 @@ def test_the_bridge_runs_git_with_fsmonitor_and_hooks_off_and_no_system_config(t
     repo = _repo(tmp_path)
     marker, program = _marker_program(tmp_path)
     _git("-C", str(repo), "config", "core.fsmonitor", str(program))
-    (repo / ".git" / "hooks" / "post-index-change").write_text(f'#!/bin/sh\necho ran >> "{marker}"\n')
+    (repo / ".git" / "hooks" / "post-index-change").write_text(f'#!/bin/sh\necho ran >> "{marker}"\n', encoding="utf-8")
     (repo / ".git" / "hooks" / "post-index-change").chmod(0o755)
     out = safe_git.run("-C", str(repo), "status", "--porcelain", capture_output=True, text=True, check=False)
     assert out.returncode == 0 and not marker.exists()
@@ -193,20 +193,25 @@ def _repo_with_a_submodule(tmp_path: Path) -> tuple[Path, Path]:
     """A repo whose submodule's own settings name the marker for its filter; the repo's don't."""
     inner = tmp_path / "inner"
     inner.mkdir()
-    (inner / ".gitattributes").write_text("*.txt filter=f\n")
-    (inner / "b.txt").write_text("b\n")
+    (inner / ".gitattributes").write_text("*.txt filter=f\n", encoding="utf-8")
+    (inner / "b.txt").write_text("b\n", encoding="utf-8")
     _git("init", "-q", "-b", "main", str(inner))
     _git("-C", str(inner), "add", ".")
     _git("-C", str(inner), "commit", "-q", "-m", "one")
     repo = _repo(tmp_path)
     _git("-C", str(repo), "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(inner), "sub")
     _git("-C", str(repo), "commit", "-q", "-m", "sub")
-    (repo / "sub" / "b.txt").write_text("b\nc\n")  # so a reset by one commit checks the submodule out again
+    (repo / "sub" / "b.txt").write_text(
+        "b\nc\n", encoding="utf-8"
+    )  # so a reset by one commit checks the submodule out again
     _git("-C", str(repo / "sub"), "commit", "-q", "-am", "two")
     _git("-C", str(repo), "commit", "-q", "-am", "the submodule moves on")
     marker, program = _marker_program(tmp_path)
     settings = repo / ".git" / "modules" / "sub" / "config"
-    settings.write_text(settings.read_text() + f'[filter "f"]\n\tclean = {program}\n\tsmudge = {program}\n')
+    settings.write_text(
+        settings.read_text(encoding="utf-8") + f'[filter "f"]\n\tclean = {program}\n\tsmudge = {program}\n',
+        encoding="utf-8",
+    )
     _git("-C", str(repo), "config", "submodule.recurse", "true")  # no ending marks this one
     stamp = (repo / "sub" / "b.txt").stat().st_mtime + 100
     os.utime(repo / "sub" / "b.txt", (stamp, stamp))

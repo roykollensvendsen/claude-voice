@@ -125,7 +125,7 @@ def _ask_phone(
 ) -> dict[str, Any] | None:
     """The phone's answer, or None when nobody is looking, none came in time, or the bridge failed."""
     try:
-        opened = bridge.open(body)
+        opened = bridge.open(body)  # no encoding: the bridge's own call, not a file
     except Exception as failed:
         # RULE: a box that cannot reach the bridge leaves a line in the log
         missed(body, type(failed).__name__)
@@ -384,7 +384,7 @@ def spoken_to() -> str:
     """The session the voice is talking to, or nothing: the file the box-refusing hook reads too."""
     base = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
     try:
-        chosen = json.loads((Path(base) / "voice-bridge" / "target.json").read_text())
+        chosen = json.loads((Path(base) / "voice-bridge" / "target.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return ""
     if not isinstance(chosen, dict) or chosen.get("kind") != "session":
@@ -422,7 +422,7 @@ def _token() -> str:
     if token:
         return token
     try:
-        for line in ENV_FILE.expanduser().read_text().splitlines():
+        for line in ENV_FILE.expanduser().read_text(encoding="utf-8").splitlines():
             if line.startswith("CLAUDE_VOICE_TOKEN="):
                 return line.split("=", 1)[1].strip()
     except OSError:
