@@ -102,6 +102,7 @@ the bridge says which are missing, with the exact fix, through its
 | `list_replies` | the replies not yet confirmed heard, older ones too, for when `whats_new` says some wait |
 | `fleet_recap` | every session in one call, each with a line on what it is doing |
 | `plugins_status` | every running plugin asked how it is at once, a few seconds each: who answered and how, who failed, and who was too slow; only a status tool the plugin marks read-only is called |
+| `use_read_tool` | a plugin's read-only tool that the call was not given, such as one from a plugin that started later; it never reaches a bridge tool or one that changes anything, and `[voice] dispatcher = false` leaves it out |
 | `get_active_session`, `set_active_session` | the session the owner talks to, chosen on the companion page or by voice |
 | `check_dependencies` | which dependencies are missing for full use of the bridge, and the exact fix for each |
 | `update_bridge` | update claude-voice: pull, install, test, restart, and roll back if anything fails |

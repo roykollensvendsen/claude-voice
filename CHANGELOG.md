@@ -39,6 +39,11 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   A run killed while one of its own lines was off puts it back at the next start.
 - The settings file takes `[voice] dispatcher`, true by default, and refuses any
   other value at start-up. It will turn off the voice's read-only tool reach (#405).
+- `use_read_tool` lets a call already running use a plugin's read-only tool that it
+  was not given, such as one from a plugin that started later. It reaches only a
+  ready plugin tool that the approval and the live listing both mark read-only. It
+  never reaches a bridge tool or a tool that presses. `[voice] dispatcher = false`
+  leaves it out (#405).
 
 ### Changed
 

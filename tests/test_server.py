@@ -282,6 +282,7 @@ async def test_status_tools_are_marked_read_only_so_clients_need_no_confirmation
         "wait_for_session",
         "developer_mode_request",  # a question only; the confirm is what switches
         "plugin_approve_request",
+        "use_read_tool",  # reaches only plugin tools that only read (#405)
     }
     for name in read_only:
         ann = tools[name].annotations
