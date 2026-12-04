@@ -941,7 +941,7 @@ def build_server(
     watching_stuck = _stuck_watch(stuck_watch, stuck_settings, manager.clock)
 
     def count_refusal(refusal: denials.Refusal) -> None:
-        watching_stuck.refused(refusal.session, stuck.call_key(refusal.tool, refusal.input))
+        watching_stuck.refusal_seen(refusal.session, stuck.call_key(refusal.tool, refusal.input))
 
     in_flight: set[asyncio.Future[Any]] = set()  # the bridge's own deliveries still under way
     # the session a yes is for hears it; reachable is defined further down, and read at each yes

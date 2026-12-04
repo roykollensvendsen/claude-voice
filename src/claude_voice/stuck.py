@@ -155,7 +155,7 @@ class Watch:
         self.refusals: dict[tuple[str, str], list[float]] = {}
         self.in_spell: set[str] = set()
 
-    def refused(self, session: str, call: str) -> None:
+    def refusal_seen(self, session: str, call: str) -> None:
         """Count one refusal of `call` by `session`, already matched to the hook's record."""
         self.refusals.setdefault((session, call), []).append(self.clock())
 
