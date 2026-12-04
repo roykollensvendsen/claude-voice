@@ -319,5 +319,23 @@ async def test_every_role_start_is_told_to_its_programme_s_manager_with_the_rout
     assert heard == [(LEAD, f"{NAME} started as role contribute for {REPO}#7, over MCP, caller unknown.")]
 
 
+async def test_a_start_for_an_issue_names_its_number_and_the_caller_s_words_in_the_first_message(
+    tmp_path,
+    world,  # noqa: F811
+):
+    ready_clone(world)
+    starter = Starter(world[2])
+    async with Client(bridge(tmp_path, world, starter)) as c:
+        args = {"role": "contribute", "issue": 7, "repo": REPO, "task": "  Fix the cap  "}
+        out = await c.call_tool("start_role", args)
+    assert not out.is_error and f"Issue {REPO}#7. Fix the cap" in starter.calls[0]["prompt"]
+
+
+def test_a_start_for_an_issue_with_no_words_still_names_the_issue():
+    from claude_voice import roles
+
+    assert roles.issue_task(f"{REPO}#7", None) == f"Issue {REPO}#7."
+
+
 async def test_another_programme_s_manager_hears_nothing_of_a_role_start(tmp_path, world, monkeypatch):  # noqa: F811
     assert await heard_after_start(tmp_path, world, monkeypatch, led("food")) == []
