@@ -58,6 +58,7 @@ from . import (
     idle,
     launch,
     lineage,
+    listen_log,
     machines,
     mailbox,
     metrics,
@@ -1022,7 +1023,11 @@ def build_server(
         lowlevel.create_initialization_options, NotificationOptions(tools_changed=True)
     )
 
+    tool_changes = listen_log.ToolChanges()
+    listen_log.wrap(lowlevel, tool_changes)
+
     async def tools_changed() -> None:
+        tool_changes.count += 1
         with contextlib.suppress(Exception):
             await mcp._subscriptions.publish(ToolsListChanged())
         for session in list(LISTENERS):

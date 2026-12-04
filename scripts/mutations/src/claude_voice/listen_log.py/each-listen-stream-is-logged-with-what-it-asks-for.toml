@@ -1,0 +1,5 @@
+[[rule]]
+name = "each listen stream is logged with what it asks for"
+file = "src/claude_voice/listen_log.py"
+find = '^        log\.info\("listen opened, asks for: %s", asked_for\(params\.notifications\)\)$'
+replace = "        pass"

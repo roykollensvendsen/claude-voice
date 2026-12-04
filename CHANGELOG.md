@@ -8,6 +8,9 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The bridge's log has one line when a client opens a listen stream, naming
+  the changes it asks to hear about. A second line, when the stream closes,
+  counts the tool list changes sent meanwhile (#405).
 - An MCP server that starts, follows, resumes and stops Claude Code sessions
   through the Claude Agent SDK, on the owner's subscription.
 - Sign-in with OAuth for phone apps, and the login secret as a bearer token for
