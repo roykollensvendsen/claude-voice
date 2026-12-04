@@ -1,0 +1,5 @@
+[[rule]]
+name = "a plugin offered keeps its ready listing in the copy"
+file = "src/claude_voice/server.py"
+find = '^            listing_copy.keep\(listing_copy_file, spec.name, listing\)$'
+replace = "            pass"

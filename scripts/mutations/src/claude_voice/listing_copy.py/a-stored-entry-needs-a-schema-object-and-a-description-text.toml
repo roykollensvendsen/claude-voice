@@ -1,0 +1,5 @@
+[[rule]]
+name = "a stored entry needs a schema object and a description text"
+file = "src/claude_voice/listing_copy.py"
+find = '^    if not isinstance\(known.get\("schema"\), dict\) or not isinstance\(known.get\("description"\), str\):$'
+replace = "    if False:"

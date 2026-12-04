@@ -46,6 +46,11 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   leaves it out (#405).
 - Health's timings, the log and the call log name a call through `use_read_tool` by
   the tool it reaches too, as `use_read_tool:weather_now`, so a slow one shows.
+- A call that starts while the plugins still start is given their tools at once. They
+  are listed from the bridge's own copy of each plugin's last checked listing, and
+  only what the owner approved exactly so is listed. A call to one waits a few
+  seconds for the plugin, then says it is starting. A missing or broken copy lists
+  nothing (#405).
 
 ### Changed
 
