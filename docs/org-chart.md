@@ -153,6 +153,28 @@ one being written, leaves the episode as it stands. Only the programme's name an
 sent, never an item's text. The bridge remembers the episodes it flagged while
 it runs, so a restart in the middle of one flags it once more.
 
+### One idle builder
+
+The same look also watches each builder role on its own, while others work.
+When all three of these hold, the programme's manager gets one line: "Builder
+B6 idle 15 min, holding nothing; 1 free item waiting."
+
+- **Idle.** Every running session of the role has been idle for
+  `idle_after_min`. A role with no running session is left to the check above.
+- **Holds nothing.** The role holds no live claim from `cv claim`, and no taken
+  line names its exact code.
+- **A free item waits.** An item is free with no taken, done or blocked line
+  under it. If its own line names an issue, as `#12` or `arm#12`, nobody may
+  hold a live claim on that issue. A bare `#12` counts as claimed when any
+  repository of the programme has a claim on number 12.
+
+When every builder is idle, only the line above is sent, never one per role.
+When a claim on the programme's repositories is held by a name that is none of
+its role codes, nothing is sent, since who holds what cannot be told. Only the
+role's name and the count leave the bridge, never an item's text. The episode
+ends when the role moves, takes a claim or a taken line, or no free item is
+left. Claims that cannot be read for a moment leave every episode as it stands.
+
 ### A silent manager
 
 The same look also watches each programme's manager. When every running

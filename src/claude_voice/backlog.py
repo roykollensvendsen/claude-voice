@@ -23,6 +23,8 @@ ITEM = re.compile(r"^(?:[-*+]|\d+[.)])\s+\S")  # a list line at the left margin
 MARK = re.compile(r"^\s+(?:[\w-]+:\s*)?(taken|done|blocked)\b", re.IGNORECASE)  # an indented line
 TAKEN_BY = re.compile(r"^\s+([\w-]+):\s*taken\b", re.IGNORECASE)  # "  b6: taken 10:15"
 LARGEST = 1_000_000  # bytes; a list larger than this is read only that far
+# "#12", "claude-voice#12" or "owner/claude-voice#12" on an item's own line
+ISSUE = re.compile(r"(?<![\w#/.-])(?:([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)?))?#(\d+)\b")
 
 
 class Outside(ValueError):
@@ -71,6 +73,21 @@ def taken(text: str) -> set[str]:
             items[-1].append(line)
     # RULE: only an item taken and not done names a role at work
     return {code for lines in items if not _done(lines) for code in _takers(lines)}
+
+
+def free(text: str) -> list[tuple[str | None, int | None]]:
+    """The issue each free item names on its own line, as (repository or None, number), or
+    (None, None) for an item that names none. An item is free with no taken, done or blocked
+    line under it; the lines under it are never read for a number."""
+    items: list[tuple[str, set[str]]] = []
+    for line in text.splitlines():
+        if ITEM.match(line):
+            items.append((line, set()))
+        elif items and (found := MARK.match(line)):
+            items[-1][1].add(found.group(1).lower())
+    # RULE: a free item names its issue only on its own line
+    named = [ISSUE.search(line) for line, marks in items if not marks]
+    return [(m.group(1), int(m.group(2))) if m else (None, None) for m in named]
 
 
 def _done(lines: list[str]) -> bool:

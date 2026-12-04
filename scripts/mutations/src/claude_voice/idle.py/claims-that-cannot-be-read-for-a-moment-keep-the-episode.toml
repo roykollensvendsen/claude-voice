@@ -1,0 +1,5 @@
+[[rule]]
+name = "claims that cannot be read for a moment keep the episode"
+file = "src/claude_voice/idle.py"
+find = '^        if live is None:$'
+replace = '        if live is None and False:'

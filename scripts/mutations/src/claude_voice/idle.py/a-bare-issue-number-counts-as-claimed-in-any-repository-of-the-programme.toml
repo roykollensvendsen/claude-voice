@@ -1,0 +1,5 @@
+[[rule]]
+name = "a bare issue number counts as claimed in any repository of the programme"
+file = "src/claude_voice/idle.py"
+find = '^        return held in _repos\(p\) or not _repos\(p\)$'
+replace = '        return False'

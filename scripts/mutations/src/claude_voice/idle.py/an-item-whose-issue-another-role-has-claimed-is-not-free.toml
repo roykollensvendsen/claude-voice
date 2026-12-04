@@ -1,0 +1,5 @@
+[[rule]]
+name = "an item whose issue another role has claimed is not free"
+file = "src/claude_voice/idle.py"
+find = '^    return sum\(1 for written, number in backlog\.free\(text\) if .*$'
+replace = '    return len(backlog.free(text))'
