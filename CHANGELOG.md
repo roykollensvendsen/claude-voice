@@ -62,7 +62,7 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   an old copy after a plugin starts. Until now this held only by the SDK's default (#405).
 - The prompt sorting no longer sends a merge to the owner just because it is night.
   Night work is a standing rule, so line 15 of the fixed list is retired.
-- The agent protocol's version 1 descriptions speak of the owner by role, as they.
+- The agent protocol's version 1 descriptions speak of the owner by role, and as they.
   Only description words changed, by a re-pin that the tests prove from git (#606).
 - The prompt sorting sends a merge made through GitHub's API to the owner, as it does for `gh pr merge`.
 - The plugin template's guide gives the sentence that ends a yes-or-no question, so the voice
