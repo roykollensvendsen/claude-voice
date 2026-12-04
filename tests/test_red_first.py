@@ -5,6 +5,7 @@ merge base with only the tests applied, and again on the branch. These tests fee
 it small sources and fake runs, so none of them builds a tree or syncs a project.
 """
 
+import os
 import pathlib
 import subprocess
 import sys
@@ -521,3 +522,27 @@ def test_a_packages_tests_run_in_the_packages_own_folder(tmp_path):
     assert before == {ids[0]: "failed"}
     assert after == {ids[0]: "passed"}
     assert set_up == [("packages", "p"), ("packages", "p")]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no stop signal to send oneself")
+def test_a_stopped_run_leaves_no_checkout_folder_behind(tmp_path):
+    """CI cancels a run with a stop signal, which Python answers by ending at once, finally or not."""
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    repo, base, head = fake_pull_request(
+        tmp_path, {"tests/test_a.py": "def test_a():\n    pass\n"}, {"tests/test_a.py": "def test_a():\n    assert 1\n"}
+    )
+    stopped = (
+        "import os, signal, sys\n"
+        f"sys.path.insert(0, {str(pathlib.Path(red_first.__file__).parent)!r})\n"
+        "import red_first\n"
+        "getattr(red_first, 'stop_cleanly', lambda: None)()\n"
+        "def stop_here(tree):\n"
+        "    os.kill(os.getpid(), signal.SIGTERM)\n"
+        f"red_first.run_both({base!r}, {head!r}, cwd={str(repo)!r}, setup=stop_here)(['tests/test_a.py::test_a'])\n"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", stopped], env={**os.environ, "RUNNER_TEMP": str(scratch)}, capture_output=True
+    )
+    assert done.returncode != 0  # it was stopped, not finished
+    assert list(scratch.iterdir()) == []
