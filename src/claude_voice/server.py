@@ -63,6 +63,7 @@ from . import (
     launch,
     lineage,
     listen_log,
+    listing_copy,
     machines,
     mailbox,
     metrics,
@@ -782,6 +783,7 @@ def build_server(
     plugin_approvals: Path | None = None,
     plugin_client: Callable[[Any], Any] | None = None,
     plugins_behind: bool = False,
+    listing_copy_file: Path | None = None,  # the copy of each plugin's ready listing (listing_copy)
     machine_folder: Path = machines.FOLDER,
     machine_http: machines.Http = machines.http_client,
     machine_whois: machines.Whois = tailnet.whois,
@@ -1066,6 +1068,8 @@ def build_server(
         starting = None
         if plugins_behind and not plugins_started:
             plugins_started.append(True)
+            # RULE: while the plugins start the voice is offered their tools from the copy
+            plugins.offer_stored(mcp, repos.plugins, listing_copy_file, plugin_approvals)
             starting = asyncio.create_task(start_plugins())
             starting.add_done_callback(start_ended)
         try:
@@ -1724,6 +1728,8 @@ def build_server(
         plugin, listing, _ = found
         if plugin is not None:
             plugins.present(mcp, plugin, listing, await asyncio.to_thread(commit_of, spec.cwd))
+            # RULE: a plugin offered keeps its ready listing in the copy
+            listing_copy.keep(listing_copy_file, spec.name, listing)
             active_plugins.append(plugin)
             tell_waiting(plugin)
 
@@ -1761,6 +1767,7 @@ def build_server(
                     # RULE: a plugin that cannot be offered never stops the others
                     could_not_offer(spec, exc)
         finally:
+            plugins.drop_stored(mcp)
             await tools_changed()
 
     def start_ended(task: asyncio.Task[None]) -> None:
@@ -1781,6 +1788,7 @@ def build_server(
         questions=devmode.Questions(),
         announce=tools_changed,
         offered=tell_waiting,
+        copy=listing_copy_file,
     )
     mcp.plugin_desk = desk  # type: ignore[attr-defined]  # for tests
     across.machines = machines.start_approved(
@@ -3658,6 +3666,8 @@ def serve_forever(cfg: Config) -> None:
         sessions_file=roster.FILE.expanduser(),
         activity_file=config.STATE_DIR.expanduser() / activity.FILE,
         plugins_behind=True,
+        # A proof bridge never lists from, nor writes, the owner's copy.
+        listing_copy_file=None if cfg.proof else config.STATE_DIR.expanduser() / listing_copy.FILE_NAME,
         proof=cfg.proof,
         **box_log,
         **_refusal_queue(cfg.proof),

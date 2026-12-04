@@ -1,0 +1,5 @@
+[[rule]]
+name = "a copy over its size cap is not written"
+file = "src/claude_voice/listing_copy.py"
+find = '^    if len\(text.encode\("utf-8"\)\) > MAX_BYTES:$'
+replace = "    if False:"

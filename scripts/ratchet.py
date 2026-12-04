@@ -75,6 +75,7 @@ LAYERS = {
             "procs",
             "lineage",
             "listen_log",
+            "listing_copy",
             "held_folder",
             "config",
             "store",

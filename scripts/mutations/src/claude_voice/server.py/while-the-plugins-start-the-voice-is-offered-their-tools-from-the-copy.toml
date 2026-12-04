@@ -1,0 +1,5 @@
+[[rule]]
+name = "while the plugins start the voice is offered their tools from the copy"
+file = "src/claude_voice/server.py"
+find = '^            plugins.offer_stored\(mcp, repos.plugins, listing_copy_file, plugin_approvals\)$'
+replace = "            pass"

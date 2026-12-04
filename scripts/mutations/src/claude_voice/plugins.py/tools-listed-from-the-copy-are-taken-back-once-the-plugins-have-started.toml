@@ -1,0 +1,5 @@
+[[rule]]
+name = "tools listed from the copy are taken back once the plugins have started"
+file = "src/claude_voice/plugins.py"
+find = '^    for name in gone:$'
+replace = "    for name in []:"

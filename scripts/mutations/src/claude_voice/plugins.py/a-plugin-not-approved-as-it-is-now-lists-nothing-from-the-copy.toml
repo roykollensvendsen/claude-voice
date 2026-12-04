@@ -1,0 +1,5 @@
+[[rule]]
+name = "a plugin not approved as it is now lists nothing from the copy"
+file = "src/claude_voice/plugins.py"
+find = '^    if not isinstance\(found, dict\) or not approved\(spec, approvals\):$'
+replace = "    if not isinstance(found, dict):"
