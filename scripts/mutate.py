@@ -420,7 +420,12 @@ def repeated_markers(path: str, text: str) -> list[str]:
 
 
 def ambiguous(text: str, rule: dict[str, object]) -> str | None:
-    """Why a row's pattern leaves its line unclear, or None when it names one line.
+    """Why a row's pattern leaves its line unclear, as one sentence, or None when it does not.
+
+    The sentence comes back only when the pattern matches two or more lines and the row has
+    no occurrence. It is None when the row names an occurrence, which settles the line, and
+    when the pattern matches one line or none. A pattern that matches nothing is not judged
+    here: line_of stops the run when it looks for that rule's line.
 
     A pattern on several lines with no occurrence took the first of them. New code above
     the rule, with the same words, then took the rule's place, and the run tested that.
