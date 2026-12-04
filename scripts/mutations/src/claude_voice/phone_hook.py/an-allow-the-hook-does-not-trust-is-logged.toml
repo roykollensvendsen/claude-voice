@@ -1,5 +1,0 @@
-[[rule]]
-name = "an allow the hook does not trust is logged"
-file = "src/claude_voice/phone_hook.py"
-find = '^\s*if not fine:$'
-replace = '    if False:'

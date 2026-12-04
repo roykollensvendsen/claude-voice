@@ -80,7 +80,7 @@ def test_a_call_s_hash_covers_everything_the_call_would_do():
 
 def test_the_hook_hashes_a_call_with_the_folder_it_runs_in(tmp_path, monkeypatch):
     sent = []
-    monkeypatch.setattr(phone_hook, "_send", lambda record, path: (sent.append(record), (b"ok\n", None))[1])
+    monkeypatch.setattr(phone_hook, "_exchange", lambda record, path, deadline: (sent.append(record), False)[1])
     phone_hook.send_record(hook_input(cwd="/w"), tmp_path / "hook.sock")
     assert sent[0]["hash"] == phone_hook.call_hash("Bash", {"command": "touch made.txt"}, "/w")
 
@@ -460,7 +460,7 @@ def test_a_hook_with_no_runtime_variable_still_sends_its_record(monkeypatch, tmp
     folder = runtime(tmp_path)
     monkeypatch.setattr(phone_hook, "RUN_USER", tmp_path)
     sent = []
-    monkeypatch.setattr(phone_hook, "_send", lambda record, path: (sent.append(path), (b"ok\n", None))[1])
+    monkeypatch.setattr(phone_hook, "_exchange", lambda record, path, deadline: (sent.append(path), False)[1])
     hook_input = {"hook_event_name": "PreToolUse", "session_id": SESSION, "tool_use_id": "t1", "tool_name": "Bash"}
     phone_hook.record_call({**hook_input, "tool_input": {"command": "ls"}})
     assert sent == [folder / "claude-voice" / "hook.sock"]

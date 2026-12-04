@@ -5,8 +5,9 @@ the tool and the hash of what the call would do. The bridge reads from the kerne
 sent it, finds the nearest process above that one running Claude Code's own program file (a
 name can be set to anything), and keeps the record only when that
 process speaks for the session (see denials.Binder). A record is all it takes: never a command.
-The door answers "allow" only by using up a live grant, the owner's yes from the phone for that
-very call (#413); the hook trusts that answer only from the bridge's own process. Otherwise it
+When a live grant fits the record, the owner's yes from the phone for that very call (#413), the
+door answers "grant" and keeps it. The hook checks that the bridge's own process answered and
+only then sends "take"; the door answers "allow" by using the grant up (#611). Otherwise it
 answers "ok", and never deny. A line that is too long, or not one JSON object with those four
 strings, is dropped.
 """
@@ -29,6 +30,8 @@ from claude_voice.grants import GRANT_SECONDS, Grants
 
 #: The longest record line taken; a real one is a few hundred bytes.
 MAX_LINE = 4096
+#: How long the door waits for the hook's take after it said "grant"; the grant stays after.
+TAKE_SECONDS = 1.0
 #: The most a phone shows whole of one call; a longer call is never offered.
 OFFER_CHARS = 8000
 GRANT_MINUTES = GRANT_SECONDS // 60  # how long the owner's yes lasts, as the page says it
@@ -205,6 +208,22 @@ class Refusals:
             return 404, {"error": why}
         return (409, {"error": why}) if why else (200, {"row": row_id, "said": "yes", "minutes": GRANT_MINUTES})
 
+    def fits(self, record: denials.Record, proc: denials.Proc) -> str | None:
+        """The row whose live grant fits this call from the process that speaks for its session,
+        found but not used; else None. It checks all that using it up would."""
+        if self.grants is None:
+            return None
+        row_id = self.grants.peek(record.session, proc, record.tool, record.hash)
+        with self.lock:
+            row = self.granted.get(row_id) if row_id else None
+        # RULE: the door offers a grant only where taking it could let the call run
+        return row_id if row is not None and not self.kept_for_owner(row) else None
+
+    def peeked(self, row_id: str, record: denials.Record) -> None:
+        """Log a grant the door offered that this connection never used up."""
+        if self.grants is not None:
+            self.grants.seen(row_id, record.session, record.tool, record.hash)
+
     def allowed(self, record: denials.Record, proc: denials.Proc) -> bool:
         """Whether this call, from the process that speaks for its session, uses up a live yes."""
         if self.grants is None:
@@ -275,22 +294,62 @@ def _clear(path: Path) -> None:
 
 
 async def _take(refusals: Refusals, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-    """One record line. The answer is "ok", whether it was kept or not, unless the call uses up
-    the owner's yes for it: then "allow"."""
+    """One record line, answered "ok" whether it was kept or not, unless a live grant fits it:
+    then "grant", and the hook's next line, read for a bounded time, is answered too."""
+    exchange = Exchange(refusals, lineage.peer_pid(writer.get_extra_info("socket")))
     with contextlib.suppress(Exception):
         raw = await asyncio.wait_for(reader.readline(), 2)
-        writer.write(answer(refusals, raw, lineage.peer_pid(writer.get_extra_info("socket"))))
+        writer.write(exchange.first(raw))
         await writer.drain()
+        if exchange.waiting:
+            # RULE: the door waits a bounded time for the hook's take
+            then = await asyncio.wait_for(reader.readline(), TAKE_SECONDS)
+            writer.write(exchange.second(then))
+            await writer.drain()
+    exchange.close()
     writer.close()
 
 
-def answer(refusals: Refusals, raw: bytes, sender: int | None) -> bytes:
-    """The door's answer to one record line from process `sender`."""
-    claimed = _claim(refusals, raw, sender)
-    # RULE: the door answers allow only by using up a live grant
-    if claimed is not None and refusals.allowed(*claimed):
-        return b"allow\n"
-    return b"ok\n"
+class Exchange:
+    """One connection at the door: its record first, then at most one bare "take". The take
+    names nothing: it uses only the grant this connection's own record was offered (#611)."""
+
+    def __init__(self, refusals: Refusals, sender: int | None) -> None:
+        self.refusals, self.sender = refusals, sender
+        self.claimed: tuple[denials.Record, denials.Proc] | None = None
+        self.offered: str | None = None  # the row of the grant offered, until it is answered
+
+    @property
+    def waiting(self) -> bool:
+        return self.offered is not None
+
+    def first(self, raw: bytes) -> bytes:
+        """Answer "grant" when a live grant fits the record, found but not used; else "ok"."""
+        self.claimed = _claim(self.refusals, raw, self.sender)
+        self.offered = self.refusals.fits(*self.claimed) if self.claimed else None
+        return b"grant\n" if self.offered else b"ok\n"
+
+    def second(self, then: bytes) -> bytes:
+        """Answer "allow" only to a bare take that uses up the grant this record was offered."""
+        offered, self.offered = self.offered, None
+        # RULE: a take carries nothing and uses only its own connection's record
+        if offered is None or then != b"take\n" or self.claimed is None:
+            return self._unused(offered)
+        # RULE: the door answers allow only by using up a live grant
+        if self.refusals.allowed(*self.claimed):
+            return b"allow\n"
+        return b"ok\n"
+
+    def close(self) -> None:
+        """The connection is over: a grant offered and never answered is logged."""
+        self._unused(self.offered)
+        self.offered = None
+
+    def _unused(self, offered: str | None) -> bytes:
+        # RULE: a grant offered and never taken is logged as peeked
+        if offered is not None and self.claimed is not None:
+            self.refusals.peeked(offered, self.claimed[0])
+        return b"ok\n"
 
 
 def keep(refusals: Refusals, raw: bytes, sender: int | None) -> bool:

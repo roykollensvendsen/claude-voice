@@ -1,0 +1,5 @@
+[[rule]]
+name = "a grant offered and never taken is logged as peeked"
+file = "src/claude_voice/hook_records.py"
+find = '^\s*if offered is not None and self\.claimed is not None:$'
+replace = '        if False:'

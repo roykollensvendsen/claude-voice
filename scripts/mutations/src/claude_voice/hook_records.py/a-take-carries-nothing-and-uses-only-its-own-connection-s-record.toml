@@ -1,0 +1,5 @@
+[[rule]]
+name = "a take carries nothing and uses only its own connection's record"
+file = "src/claude_voice/hook_records.py"
+find = '^\s*if offered is None or then != b"take\\n" or self\.claimed is None:$'
+replace = '        if offered is None or self.claimed is None:'

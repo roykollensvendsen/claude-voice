@@ -1,0 +1,5 @@
+[[rule]]
+name = "a grant the hook does not trust is logged"
+file = "src/claude_voice/phone_hook.py"
+find = '^\s*_log_untrusted\(record\)$'
+replace = '            pass'
