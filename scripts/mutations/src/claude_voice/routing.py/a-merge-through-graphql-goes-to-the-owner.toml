@@ -1,0 +1,5 @@
+[[rule]]
+name = "a merge through graphql goes to the owner"
+file = "src/claude_voice/routing.py"
+find = '^\s*if graphql and any\(GRAPHQL_MERGE\.search\(w\) for w in part\):$'
+replace = '    if False:'
