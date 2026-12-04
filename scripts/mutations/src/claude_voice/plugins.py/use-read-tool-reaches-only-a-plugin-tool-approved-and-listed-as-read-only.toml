@@ -1,0 +1,5 @@
+[[rule]]
+name = "use_read_tool reaches only a plugin tool approved and listed as read-only"
+file = "src/claude_voice/plugins.py"
+find = '^    if plugin is None or meta.get\("plugin_tool"\) not in plugin.looks:$'
+replace = "    if plugin is None:"

@@ -1,0 +1,5 @@
+[[rule]]
+name = "the owner can turn use_read_tool off"
+file = "src/claude_voice/server.py"
+find = '^    if not on:$'
+replace = "    if False:"

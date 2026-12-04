@@ -689,6 +689,35 @@ def offer(server: Any, plugin: Plugin, listing: dict[str, dict[str, Any]]) -> li
     return offered
 
 
+DESCRIBE_CHARS = 1000  # the most of a tool's description use_read_tool gives back
+SCHEMA_CHARS = 4000  # the longest input schema, as JSON, it gives back
+
+
+def read_tool(server: Any, running: list[Plugin], name: Any) -> Any:
+    """The offered tool `name` when it is a running plugin's ready tool that only reads, else None.
+    Ready means its approval covers its words, schema and mark; `looks` is the live mark."""
+    found = server._tool_manager._tools.get(name) if isinstance(name, str) else None
+    meta = getattr(found, "meta", None) or {}
+    plugin = next((p for p in running if p.spec.name == meta.get("plugin") and name in p.offered), None)
+    # RULE: use_read_tool reaches only a plugin tool approved and listed as read-only
+    if plugin is None or meta.get("plugin_tool") not in plugin.looks:
+        return None
+    return found
+
+
+def described(tool: Any) -> dict[str, Any]:
+    """A tool as the voice needs it to call it: its name, description and input schema, capped."""
+    schema = tool.parameters
+    # RULE: what use_read_tool describes is capped
+    fits = len(json.dumps(schema)) <= SCHEMA_CHARS
+    return {
+        "tool": tool.name,
+        "description": (tool.description or "")[:DESCRIBE_CHARS],
+        "input_schema": schema if fits else None,
+        **({} if fits else {"schema_note": f"the input schema is too long to show here; call {tool.name} by name"}),
+    }
+
+
 def instructions(listing: dict[str, dict[str, Any]]) -> str | None:
     """The plugin's own instructions as its listing carries them, so the voice is told only
     the words the owner approved."""

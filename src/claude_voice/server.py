@@ -723,6 +723,33 @@ def log_failure(what: str) -> Callable[[asyncio.Task[Any]], None]:
     return done
 
 
+async def use_read(mcp: Any, running: list[plugins.Plugin], name: str, arguments: dict[str, Any] | None) -> Any:
+    """Reach a plugin's ready read-only tool by name: its description without arguments, else its answer."""
+    found = plugins.read_tool(mcp, running, name)
+    if found is None:
+        raise ToolError(f"{name} is not a read-only plugin tool this bridge offers now")
+    if arguments is None:
+        return plugins.described(found)
+    log.info("use_read_tool -> %s", name)
+    answer = await found.run(arguments, None)
+    return answer if isinstance(answer, dict) else {"result": answer}
+
+
+def offer_read_tool(tool: Callable[..., Any], mcp: Any, running: list[plugins.Plugin], on: bool) -> None:
+    """Offer use_read_tool, unless the owner turned it off with [voice] dispatcher = false."""
+    # RULE: the owner can turn use_read_tool off
+    if not on:
+        return
+
+    @tool(annotations=READ_ONLY)
+    async def use_read_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Use a plugin's read-only tool that this call was not given.
+        Such as one from a plugin that started after the call began. Give `name` alone to get
+        its description and input schema, then call again with `arguments`. Tools that change
+        anything come in your next call, by name; this one never reaches them."""
+        return dict(await use_read(mcp, running, name, arguments))
+
+
 def build_server(
     manager: SessionManager,
     oauth: OAuthProvider | None = None,
@@ -3027,6 +3054,8 @@ def build_server(
         `failed` the reason, and `too_slow` those that did not answer in time."""
         # RULE: the plugin check asks the plugins that are running
         return await plugin_status.check(list(active_plugins))
+
+    offer_read_tool(tool, mcp, active_plugins, repos.voice.dispatcher)
 
     def caller() -> str:
         return transcripts.current_client.get()
