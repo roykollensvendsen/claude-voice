@@ -271,6 +271,33 @@ def test_a_worktree_outside_claude_worktrees_is_never_removed(cleaner, repo, nev
     assert "keep branch feat/done: checked out in a worktree that stays" in capsys.readouterr().out
 
 
+def test_a_merged_worktree_in_the_shared_worktree_folder_is_removed(cleaner, repo, never, tmp_path, capsys):
+    shared = tmp_path / "shared-worktrees"
+    place = shared / "done"
+    _git(repo, "worktree", "add", "-q", str(place), "feat/done")
+    _run(cleaner, repo, never, "--apply", "--shared-worktrees", str(shared))
+    assert not place.exists() and "feat/done" not in _branches(repo)
+    assert f"remove worktree {place}" in capsys.readouterr().out
+
+
+def test_an_unmerged_worktree_in_the_shared_worktree_folder_is_kept(cleaner, repo, never, tmp_path):
+    shared = tmp_path / "shared-worktrees"
+    place = shared / "open"
+    _git(repo, "worktree", "add", "-q", str(place), "feat/open")
+    _run(cleaner, repo, never, "--apply", "--shared-worktrees", str(shared))
+    assert place.exists() and "feat/open" in _branches(repo)
+
+
+def test_only_a_worktree_under_a_known_worktree_folder_is_removed(cleaner, repo, never, tmp_path, capsys):
+    """The repository's own worktree folder and the shared one are known; any other place is not."""
+    place = tmp_path / "elsewhere" / "done"
+    _git(repo, "worktree", "add", "-q", str(place), "feat/done")
+    _run(cleaner, repo, never, "--apply", "--shared-worktrees", str(tmp_path / "shared-worktrees"))
+    assert place.exists() and "feat/done" in _branches(repo)
+    out = capsys.readouterr().out
+    assert f"keep worktree {place}: not under .claude/worktrees or the shared worktree folder" in out
+
+
 def test_an_unmerged_worktree_is_kept(cleaner, repo, never):
     place = _worktree(repo, "open", "feat/open")
     _run(cleaner, repo, never, "--apply")
