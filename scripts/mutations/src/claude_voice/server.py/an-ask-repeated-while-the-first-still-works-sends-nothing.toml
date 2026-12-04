@@ -1,5 +1,5 @@
 [[rule]]
 name = "an ask repeated while the first still works sends nothing"
 file = "src/claude_voice/server.py"
-find = '^        if sent is None or call_started - sent\["at"\] > ASK_REPEAT_SECONDS:$'
+find = '^        if sent is None:$'
 replace = "        if True:"

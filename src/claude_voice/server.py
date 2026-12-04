@@ -2687,12 +2687,22 @@ def build_server(
             # A message would only queue behind what it waits for; send nothing.
             return _not_sent(target, blocked)
         call_started = asyncio.get_running_loop().time()
+        # RULE: an ask clears the record of asks older than the repeat window
+        for old in [k for k, v in asks_open.items() if call_started - v["at"] > ASK_REPEAT_SECONDS]:
+            del asks_open[old]
         key = (str(target["sessionId"]), message.strip())
         sent = asks_open.get(key)
         # RULE: an ask repeated while the first still works sends nothing
-        if sent is None or call_started - sent["at"] > ASK_REPEAT_SECONDS:
+        if sent is None:
             sent = {"at": call_started, "before": len(numbered_turns(target)), "busy": target.get("status") in BUSY}
-            sending = await delivered_in_budget(target, message, call_started)
+            # RULE: an ask repeated while the first is still sending is not sent again
+            asks_open[key] = sent
+            try:
+                sending = await delivered_in_budget(target, message, call_started)
+            except ToolError:
+                # RULE: an ask that could not be delivered is sent again when asked again
+                asks_open.pop(key, None)
+                raise
             if sending is not None:
                 return sending
         before, was_busy = sent["before"], sent["busy"]
@@ -3284,6 +3294,7 @@ def build_server(
     mcp.org_check = tell_programmes  # type: ignore[attr-defined]  # for tests
     mcp.idle_check = tell_idle  # type: ignore[attr-defined]  # for tests
     mcp.deliveries_in_flight = in_flight  # type: ignore[attr-defined]  # for tests
+    mcp.asks_open = asks_open  # type: ignore[attr-defined]  # for tests
     mcp.stalled_check = tell_stalled  # type: ignore[attr-defined]  # for tests
     mcp.stuck_check = tell_stuck  # type: ignore[attr-defined]  # for tests
     mcp.role_stall_check = tell_role_stall  # type: ignore[attr-defined]  # for tests
