@@ -1019,7 +1019,7 @@ def build_server(
             except OSError:
                 log.exception("the record socket could not open; refused calls are not queued")
         # RULE: the bridge opens the claims door and refuses a caller it did not start
-        door = await _open_claims(manager.store, claims_socket, launched_roles)
+        door = await _open_claims(manager.store, claims_socket, launched_roles, org_now)
         starting = None
         if plugins_behind and not plugins_started:
             plugins_started.append(True)
@@ -3473,7 +3473,10 @@ def _session_teller(
 
 
 async def _open_claims(
-    store: Store, path: Path | None, launched: Callable[[], dict[str, tuple[str, denials.Proc]]]
+    store: Store,
+    path: Path | None,
+    launched: Callable[[], dict[str, tuple[str, denials.Proc]]],
+    chart: Callable[[], org.Chart],
 ) -> asyncio.AbstractServer | None:
     """The door roles claim issues through, or None where the bridge has no place for it or it
     cannot open. A claim does not lapse yet: how long a role has not moved comes in its own change."""
@@ -3484,8 +3487,14 @@ async def _open_claims(
     def who(pid: int | None) -> str | None:
         return claims_door.identify(pid, is_claude, lambda: launched().values())
 
+    def manages(role: str) -> bool:
+        held = store.get_setting(f"role:{role}")
+        # RULE: the bridge lets a launched role free claims by the name its record gives
+        names = [role, str(held["name"])] if isinstance(held, dict) and held.get("name") else [role]
+        return claims_door.is_manager(chart(), names)
+
     try:
-        return await claims_door.serve(claims.Claims(store, lambda _role: None), path, who)
+        return await claims_door.serve(claims.Claims(store, lambda _role: None), path, who, manages)
     except OSError:
         log.exception("the claims socket could not open; no role can claim an issue")
         return None

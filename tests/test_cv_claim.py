@@ -44,6 +44,17 @@ def test_cv_release_asks_the_door_to_release_the_issue(door, capsys):
     assert capsys.readouterr().out == "owner/repo#7 released.\n"
 
 
+def test_cv_free_asks_the_door_to_free_any_claim_with_a_reason(door, capsys):
+    sent, answer = door
+    answer["say"] = "owner/repo#7 is free again."
+    assert cv.main(["free", "owner/repo", "7", "--reason", "b5 ended"]) == 0
+    assert sent == [(PLACE, {"do": "free", "repo": "owner/repo", "issue": 7, "files": [], "reason": "b5 ended"})]
+    assert capsys.readouterr().out == "owner/repo#7 is free again.\n"
+    with pytest.raises(SystemExit):
+        cv.main(["free", "owner/repo", "7"])  # a free with no reason never reaches the door
+    assert len(sent) == 1
+
+
 def test_a_refused_claim_says_why_and_exits_with_an_error(door, capsys):
     _, answer = door
     answer.update(ok=False, say="owner/repo#7 is held by b6.")

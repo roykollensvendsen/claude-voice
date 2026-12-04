@@ -9,7 +9,7 @@ import sys
 
 import pytest
 
-from claude_voice import claims, claims_door, denials
+from claude_voice import claims, claims_door, denials, org
 from claude_voice.store import Store
 
 REPO = "owner/repo"
@@ -71,6 +71,49 @@ def test_the_door_claims_renews_and_releases_for_the_proven_role(tmp_path):
     assert refused == {"ok": False, "say": f"{REPO}#7 is held by b5."}
     assert claims_door.answer(book, "b5", line(do="release", repo=REPO, issue=7))["ok"]
     assert book.live() == []
+
+
+def manager(role: str) -> bool:
+    return role == "lead"
+
+
+def test_a_manager_role_frees_another_role_s_claim_with_a_logged_reason(tmp_path):
+    book = record(tmp_path)
+    claims_door.answer(book, "b5", line(do="claim", repo=REPO, issue=7))
+    said = claims_door.answer(book, "lead", line(do="free", repo=REPO, issue=7, reason="b5 ended"), manager)
+    assert said == {"ok": True, "say": f"{REPO}#7 is free again."}
+    assert book.live() == []
+    [*_, freed] = book.log()
+    assert (freed["event"], freed["holder"], freed["detail"]) == ("released by lead", "b5", "b5 ended")
+
+
+def test_only_a_launched_manager_role_frees_another_role_s_claim(tmp_path):
+    book = record(tmp_path)
+    claims_door.answer(book, "b5", line(do="claim", repo=REPO, issue=7))
+    free = line(do="free", repo=REPO, issue=7, reason="b5 ended")
+    assert claims_door.answer(book, None, free, manager) == {"ok": False, "say": claims_door.NOT_BOUND}
+    assert claims_door.answer(book, "b6", free, manager) == {"ok": False, "say": claims_door.NOT_MANAGER}
+    blank = line(do="free", repo=REPO, issue=7, reason=" ")
+    assert claims_door.answer(book, "lead", blank, manager)["ok"] is False
+    assert [r["holder"] for r in book.live()] == ["b5"]
+
+
+def test_a_launched_role_manages_claims_only_where_the_org_file_codes_its_role_as_manager():
+    chart = org.Chart(
+        [
+            org.Programme(
+                code="cv",
+                name="claude-voice",
+                roles=(
+                    org.Role("manager", "Manager", sessions=("cv-work",)),
+                    org.Role("builder", "Builder", sessions=("cv-b5",)),
+                ),
+            )
+        ]
+    )
+    assert claims_door.is_manager(chart, ["lead", "cv-work"])
+    assert not claims_door.is_manager(chart, ["b5", "cv-b5"])
+    assert not claims_door.is_manager(chart, ["stranger"])
 
 
 @pytest.mark.parametrize(

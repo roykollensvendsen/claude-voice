@@ -113,3 +113,11 @@ may name the same file. `cv release` lets the issue go again.
 The bridge names the holder by the role it started, never by anything typed.
 A terminal the bridge did not start as a role is refused. When the bridge is
 not running, both say so.
+
+```
+cv free owner/repo 614 --reason "the role that held it has ended"
+```
+
+A manager frees any role's claim with `cv free`, for a role that ended or moved
+on. It works only from a role the bridge started whose role the org file codes
+`manager`. The reason is logged with the manager's name.
