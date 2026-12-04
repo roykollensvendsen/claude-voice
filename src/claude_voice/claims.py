@@ -137,8 +137,8 @@ class Claims:
                 self._log(now, repo, issue, holder, "released")
         return bool(gone)
 
-    def release_by_owner(self, repo: str, issue: int, reason: str) -> bool:
-        """The owner lets go of any claim, with a reason that is logged."""
+    def release_by_owner(self, repo: str, issue: int, reason: str, by: str = "the owner") -> bool:
+        """The owner, or a manager role `by` acting for them, lets go of any claim with a logged reason."""
         # RULE: the owner's release needs a reason and is logged
         if not reason.strip():
             raise ValueError("the owner's release needs a reason")
@@ -148,7 +148,7 @@ class Claims:
             if row is None:
                 return False
             self.db.execute("DELETE FROM claims WHERE repo=? AND issue=?", (repo, issue))
-            self._log(now, repo, issue, row["holder"], "released by the owner", reason.strip())
+            self._log(now, repo, issue, row["holder"], f"released by {by}", reason.strip())
         return True
 
     def live(self) -> list[dict[str, Any]]:

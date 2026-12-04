@@ -1,0 +1,5 @@
+[[rule]]
+name = "only a launched manager role frees another role's claim"
+file = "src/claude_voice/claims_door.py"
+find = '^    if not manages\(role\):$'
+replace = '    if False:'

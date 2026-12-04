@@ -1,0 +1,5 @@
+[[rule]]
+name = "the bridge lets a launched role free claims by the name its record gives"
+file = "src/claude_voice/server.py"
+find = '^        names = \[role, str\(held\["name"\]\)\].*$'
+replace = '        names = [role]'

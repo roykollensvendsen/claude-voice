@@ -4,6 +4,7 @@
 tmux pane. Neither changes anything: a pane is only read, never typed into. `cv up <role>`
 brings back a role the bridge started, whose session ended. `cv claim <repo> <issue>` and
 `cv release <repo> <issue>` hold or let go of an issue for the role this terminal runs in.
+`cv free <repo> <issue> --reason <why>` lets a manager role free any role's claim.
 """
 
 from __future__ import annotations
@@ -130,10 +131,13 @@ def up(role: str, home: Path, make: Callable[[Path], role_up.Machine] = machine)
     return 0
 
 
-def claim(do: str, repo: str, issue: int, files: list[str]) -> int:
-    """`cv claim` and `cv release`: ask the bridge's claims door, as the role this terminal runs in."""
+def claim(do: str, repo: str, issue: int, files: list[str], reason: str | None = None) -> int:
+    """`cv claim`, `cv release` and `cv free`: ask the bridge's claims door, as the role this
+    terminal runs in. Only a manager role's `free` is answered, and it carries a reason."""
     path = phone_hook.claims_socket()
-    request = {"do": do, "repo": repo, "issue": issue, "files": files}
+    request: dict[str, object] = {"do": do, "repo": repo, "issue": issue, "files": files}
+    if reason is not None:
+        request["reason"] = reason
     said = claims_door.ask(path, request) if path else {"ok": False, "say": claims_door.NO_BRIDGE}
     if said["ok"]:
         sys.stdout.write(f"{said['say']}\n")
@@ -141,6 +145,23 @@ def claim(do: str, repo: str, issue: int, files: list[str]) -> int:
         sys.stderr.write(f"cv: {said['say']}\n")
     # RULE: a refused claim says why and exits with an error
     return 0 if said["ok"] else 1
+
+
+def _door_commands(sub: Any) -> None:
+    """`cv claim`, `cv release` and `cv free`, each naming a repository and an issue."""
+    doors = (
+        ("claim", "claim an issue for this role"),
+        ("release", "release this role's claim"),
+        ("free", "free any role's claim, from a manager role"),
+    )
+    for do, said in doors:
+        door = sub.add_parser(do, help=said)
+        door.add_argument("repo", help="the repository, as owner/name")
+        door.add_argument("issue", type=int, help="the issue's number")
+        if do == "claim":
+            door.add_argument("--file", action="append", default=[], help="a file the work expects to touch")
+        if do == "free":
+            door.add_argument("--reason", required=True, help="why the claim is freed; it is logged")
 
 
 def main(
@@ -158,17 +179,14 @@ def main(
     peek_cmd.add_argument("role", help="a role, or <organisation>/<role>")
     up_cmd = sub.add_parser("up", help="bring back a role the bridge started, whose session ended")
     up_cmd.add_argument("role", help="a role from the roles file, such as builder")
-    for do, said in (("claim", "claim an issue for this role"), ("release", "release this role's claim")):
-        door = sub.add_parser(do, help=said)
-        door.add_argument("repo", help="the repository, as owner/name")
-        door.add_argument("issue", type=int, help="the issue's number")
-        if do == "claim":
-            door.add_argument("--file", action="append", default=[], help="a file the work expects to touch")
+    _door_commands(sub)
     parsed = parser.parse_args(sys.argv[1:] if argv is None else argv)
     if parsed.command == "up":
         return up(parsed.role, home, make)
-    if parsed.command in ("claim", "release"):
-        return claim(parsed.command, parsed.repo, parsed.issue, getattr(parsed, "file", []))
+    if parsed.command in ("claim", "release", "free"):
+        return claim(
+            parsed.command, parsed.repo, parsed.issue, getattr(parsed, "file", []), getattr(parsed, "reason", None)
+        )
     return read(parsed, home, run)
 
 
