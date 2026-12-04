@@ -1,0 +1,5 @@
+[[rule]]
+name = "a resumed task that was not delivered is said so"
+file = "src/claude_voice/server.py"
+find = '^        if not sent\.get\("delivered"\):$'
+replace = '        if False:'

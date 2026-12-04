@@ -310,6 +310,12 @@ def fresh_start(role: str, machine: Machine) -> str:
 def up(role: str, machine: Machine, store: Any = None) -> list[str]:
     """Bring `role` back, or refuse saying why. Returns the lines to print. `store` is where the
     bridge keeps its records; by default the bridge's database is read, and never written."""
+    return wake(role, machine, store)[0]
+
+
+def wake(role: str, machine: Machine, store: Any = None) -> tuple[list[str], Record]:
+    """As `up`, and also the record of the conversation that was woken, so a task can be sent to
+    that conversation's id alone."""
     store = store if store is not None else _Settings(machine.home / STATE / "bridge.db")
     try:
         start = role_start.checked(role, machine.table, machine.host, model=machine.model)
@@ -326,6 +332,6 @@ def up(role: str, machine: Machine, store: Any = None) -> list[str]:
             code, out, err = machine.run(command(machine.cli, record), record.folder, START_SECONDS)
             if code:
                 raise Refused(f"Claude Code did not start {role}: {(err or out).strip()[-300:]}")
-            return wait(role, record, machine)
+            return wait(role, record, machine), record
     except role_lock.Busy as exc:
         raise Refused(str(exc)) from None

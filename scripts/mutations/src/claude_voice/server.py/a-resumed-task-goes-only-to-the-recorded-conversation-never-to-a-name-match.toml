@@ -1,0 +1,5 @@
+[[rule]]
+name = "a resumed task goes only to the recorded conversation, never to a name match"
+file = "src/claude_voice/server.py"
+find = '^        target = next\(\(d for d in machine\.live\(\) if d\.get\("sessionId"\) == record\.id\), None\)$'
+replace = '        target = next((d for d in machine.live() if d.get("name") == record.name), None)'
