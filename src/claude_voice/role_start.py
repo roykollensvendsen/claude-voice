@@ -63,10 +63,14 @@ def checked(role: str, table: dict[str, dict[str, Any]], host: doctor.Host, mode
         )
     folder = roles.folder_for(spec)
     settings = roles.settings_for(spec, role)  # a role whose settings file is refused does not start
+    name = str(spec.get("name") or role)
+    return Start(spec=spec, folder=folder, name=name, settings=settings, model=model, mode=_mode(spec))
+
+
+def _mode(spec: dict[str, Any]) -> str | None:
+    """The role's permission mode, or a refusal when the roles file names one that does not exist."""
     try:
         # RULE: the checked start carries the permission mode
-        mode = roles.permission_mode(spec)
+        return roles.permission_mode(spec)
     except LookupError as exc:
         raise Refused(str(exc)) from None
-    name = str(spec.get("name") or role)
-    return Start(spec=spec, folder=folder, name=name, settings=settings, model=model, mode=mode)
