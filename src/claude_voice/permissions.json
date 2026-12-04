@@ -376,7 +376,7 @@
       "git config *remote.*.uploadpack *", "git config *remote.*.receivepack *"
     ]
   },
-  "waivable asks": ["Bash(gh pr review*)"],
+  "waivable asks": ["Bash(gh pr review*)", "Bash(gh issue comment*)"],
   "retired": {
     "allow": [
       "Bash(cp * /tmp/*)",

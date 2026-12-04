@@ -20,6 +20,7 @@ from claude_voice import permissions, waivers
 from claude_voice.cli import main
 
 REVIEW = "Bash(gh pr review*)"
+ISSUE_COMMENT = "Bash(gh issue comment*)"
 WHY = "its gate sorts the safe forms; approve stays denied"
 POSIX = pytest.mark.skipif(sys.platform == "win32", reason="links and pipes are POSIX here")
 
@@ -74,8 +75,8 @@ def refusal(rules, tmp_path, text):
 # -- the table ---------------------------------------------------------------------------
 
 
-def test_the_table_lets_a_folder_waive_only_the_review_ask(rules):
-    assert rules.waivable == [REVIEW]
+def test_the_table_lets_a_folder_waive_only_the_review_and_issue_comment_asks(rules):
+    assert rules.waivable == [REVIEW, ISSUE_COMMENT]
     assert all(text in rules.ask for text in rules.waivable)
 
 
@@ -99,6 +100,16 @@ def test_a_waived_ask_is_not_added_to_its_folder(tmp_path, rules):
     run(folder, rules, found, tmp_path)
     assert REVIEW not in settings(folder)["permissions"]["ask"]
     assert "Bash(gh pr review* --approve*)" in settings(folder)["permissions"]["deny"]
+
+
+def test_an_owner_waiver_keeps_the_issue_comment_ask_out_of_its_folder(tmp_path, rules):
+    folder = clone(tmp_path)
+    found = waivers.read(rules, waiver_file(tmp_path, entry(folder, asks=(ISSUE_COMMENT,))))
+    assert found.for_folder(folder) is not None, found.lines()
+    run(folder, rules, found, tmp_path)
+    written = settings(folder)["permissions"]["ask"]
+    assert ISSUE_COMMENT not in written
+    assert REVIEW in written
 
 
 def test_a_waived_ask_the_owner_kept_is_left_alone(tmp_path, rules):
@@ -161,7 +172,7 @@ NOT_WAIVABLE = [
     *[
         text
         for text in json.loads(permissions.TABLE.read_text(encoding="utf-8"))["ask"]["GitHub, writing what others read"]
-        if text != REVIEW
+        if text not in (REVIEW, ISSUE_COMMENT)
     ],
 ]
 
@@ -171,9 +182,10 @@ def test_only_an_ask_the_table_marks_waivable_is_waived(tmp_path, rules, text):
     assert refusal(rules, tmp_path, text)
 
 
-def test_the_comment_forms_stay_out_of_v1(rules):
-    assert "Bash(gh pr comment*)" in NOT_WAIVABLE and "Bash(gh issue comment*)" in NOT_WAIVABLE
+def test_a_waiver_for_the_pull_request_comment_ask_still_waives_nothing(tmp_path, rules):
+    assert "Bash(gh pr comment*)" in NOT_WAIVABLE
     assert not set(NOT_WAIVABLE) & set(rules.waivable)
+    assert refusal(rules, tmp_path, "Bash(gh pr comment*)")
 
 
 def test_a_waiver_file_that_cannot_be_trusted_waives_nothing(tmp_path, rules):
