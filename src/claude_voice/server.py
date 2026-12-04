@@ -84,6 +84,7 @@ from . import (
     role_lock,
     role_stall,
     role_start,
+    role_up,
     roles,
     roster,
     routing,
@@ -841,6 +842,8 @@ def build_server(
     claims_socket: Path | None = None,
     # The Claude Code sessions the kernel shows, by process, for the worker cap. None: the machine's.
     claude_sessions: Callable[[], list[int]] | None = None,
+    # What a resume through start_role reads and runs, as cv up does. None: this machine.
+    resume_machine: Callable[[], role_up.Machine] | None = None,
 ) -> MCPServer:
     auth = None
     if oauth is not None:
@@ -2191,6 +2194,40 @@ def build_server(
         start_told(name, str(folder), role_start.told_line(role, name, issue))
         return {"role": role, "name": name, "claude_session_id": found.get("sessionId"), "status": found.get("status")}
 
+    def this_machine() -> role_up.Machine:
+        return role_up.Machine(
+            home=Path.home(),
+            table=role_table(),
+            host=host,
+            cli=procs.claude_or_fail(),
+            live=live_sessions,
+            projects=projects_dir,
+            model=repos.sessions.model,
+        )
+
+    waking = resume_machine or this_machine
+
+    async def resume_role(role: str, issue: int | None, repo: str | None) -> dict[str, Any]:
+        """Wake the role's recorded conversation through cv up's own checks (#403). The conversation
+        comes only from the bridge's record of the role; a refusal starts nothing."""
+        if issue is not None:
+            where = repo or repos.repos.claude_voice
+            held = {(c["repo"], c["issue"]): c["holder"] for c in claims.Claims(store, lambda _r: None).live()}
+            # RULE: a resume claims nothing new, so its role must already hold the issue
+            if held.get((where, issue)) != role:
+                raise ToolError(
+                    f"{role} does not hold {where}#{issue}, and a resume claims nothing. Nothing was woken."
+                )
+        machine = waking()
+        try:
+            # RULE: a resume through start_role passes every check cv up makes, and never starts fresh
+            said = await asyncio.to_thread(role_up.up, role, machine, store)
+        except role_up.Refused as exc:
+            fresh = await asyncio.to_thread(role_up.fresh_start, role, machine)
+            # RULE: a refused resume says whether a fresh start would pass
+            raise ToolError(f"{exc}. Nothing was started. {fresh}") from None
+        return {"role": role, "resumed": True, "said": said}
+
     def start_told(name: str, folder: str, line: str) -> None:
         """Tell the managers of the started role's programme, each on a task of its own."""
         chart = org_now()
@@ -2202,14 +2239,20 @@ def build_server(
 
     @tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False))
     async def start_role(
-        role: str, task: str | None = None, issue: int | None = None, repo: str | None = None
+        role: str,
+        task: str | None = None,
+        issue: int | None = None,
+        repo: str | None = None,
+        resume: bool = False,
     ) -> dict[str, Any]:
-        """Start a background session for a role, such as "contribute".
-        A contribute session changes claude-voice and opens a pull request; `task` is what the owner
-        wants. With `issue`, the role first claims that issue (in `repo`, owner/name, by default
-        claude-voice's), and nothing starts while another role holds it. Reach it with
-        ask_active_session."""
+        """Start a background session for a role, such as "contribute", on `task`.
+        With `issue`, the role first claims that issue (in `repo`, owner/name, by default
+        claude-voice's), and nothing starts while another role holds it. With `resume`, the role's
+        own last conversation is woken under every check cv up makes, and a refused resume starts
+        nothing; reach it with ask_active_session."""
         try:
+            if resume:
+                return await resume_role(role, issue, repo)
             return await launch_role(role, task, issue, repo)
         except LookupError as exc:
             raise ToolError(str(exc)) from None

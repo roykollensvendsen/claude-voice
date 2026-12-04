@@ -7,9 +7,10 @@ import json
 
 import pytest
 from mcp.client import Client
+from test_role_up import CLI, ID, Claude, _state, machine, place  # noqa: F401 - place is a fixture
 from test_roles import PID, FakeClaude, ReadyHost, Starter, Stopper, bridge, ready_clone, world  # noqa: F401
 
-from claude_voice import claims, config, lineage, org
+from claude_voice import claims, config, lineage, org, role_up
 from claude_voice.server import build_server
 from claude_voice.sessions import SessionManager
 from claude_voice.store import Store
@@ -32,10 +33,10 @@ def running(live, name=NAME, sid="sid-running"):
 
 @pytest.fixture
 def placed(monkeypatch):
-    def place(builder: bool) -> None:
+    def put(builder: bool) -> None:
         monkeypatch.setattr(org, "load", lambda folders: chart(builder))
 
-    return place
+    return put
 
 
 async def test_a_builder_whose_name_is_taken_is_refused_never_given_a_suffix(tmp_path, world, placed):  # noqa: F811
@@ -421,3 +422,88 @@ def test_a_builder_that_leaves_and_comes_back_with_no_record_is_told_again():
     gap = binding_gap.Gap()
     assert gap.new(["b6"]) == ["b6"] and gap.new(["b6"]) == []
     assert gap.new([]) == [] and gap.new(["b6"]) == ["b6"]
+
+
+# -- a resume goes through cv up's checks ------------------------------------------------------
+
+
+def waking_bridge(tmp_path, folder, claude, live):
+    """A bridge whose records are cv up's, and whose resume runs `claude` on `folder`."""
+    table = tmp_path / "roles.toml"
+    table.write_text(f'[builder]\nfolder = "{folder}"\n', encoding="utf-8")
+    fresh = Starter(tmp_path)
+    m = SessionManager(Store(_state() / "bridge.db"), project_root=tmp_path, client_factory=FakeClaude())
+    server = build_server(
+        m,
+        conversations=lambda **k: [],
+        live_dir=tmp_path,
+        start_background=fresh,
+        find_program=lambda name: None,
+        stop_background=Stopper(tmp_path),
+        start_seconds=1.0,
+        roles_file=table,
+        doctor_host=ReadyHost(),
+        resume_machine=lambda: machine(folder, claude=claude, live=live),
+    )
+    return server, fresh
+
+
+async def resumed(tmp_path, folder, claude=None, live=None, **args):
+    live = [] if live is None else live
+    claude = claude or Claude(live)
+    server, fresh = waking_bridge(tmp_path, folder, claude, live)
+    async with Client(server) as c:
+        out = await c.call_tool("start_role", {"role": "builder", "resume": True, **args})
+    return out, claude, fresh
+
+
+async def test_a_resume_through_start_role_passes_every_check_cv_up_makes_and_never_starts_fresh(tmp_path, place):  # noqa: F811
+    out, claude, fresh = await resumed(tmp_path, place)
+    assert not out.is_error and out.structured_content["resumed"] is True
+    assert [argv for argv, _ in claude.starts] == [[CLI, "--bg", "--resume", ID]] and fresh.calls == []
+
+
+async def test_a_refused_resume_starts_nothing_fresh(tmp_path, place):  # noqa: F811
+    live = [{"sessionId": ID, "name": "builder", "cwd": place}]  # the conversation runs already
+    out, claude, fresh = await resumed(tmp_path, place, claude=Claude(live), live=live)
+    assert out.is_error and "Nothing was started" in out.content[0].text
+    assert claude.starts == [] and fresh.calls == []
+
+
+async def test_a_refused_resume_says_whether_a_fresh_start_would_pass(tmp_path, place):  # noqa: F811
+    live = [{"sessionId": ID, "name": "builder", "cwd": place}]
+    out, _, fresh = await resumed(tmp_path, place, claude=Claude(live), live=live)
+    said = out.content[0].text
+    assert "A fresh start would pass its checks: call start_role for builder without resume." in said
+    assert fresh.calls == []
+
+
+def test_a_refused_resume_says_why_a_fresh_start_would_not_pass_either(place):  # noqa: F811
+    from test_roles import NoGitHubHost
+
+    live = []
+    claude = Claude(live)
+    table = {"builder": {"folder": place, "guard": True}}
+    up = machine(place, claude=claude, live=live, host=NoGitHubHost(), table=table)
+    assert "A fresh start would not pass either: Not started; first:" in role_up.fresh_start("builder", up)
+    assert claude.starts == [] and live == []
+
+
+async def test_a_resume_of_a_role_with_no_record_is_refused_naming_the_next_step(tmp_path, place):  # noqa: F811
+    Store(_state() / "bridge.db").set_setting("role:builder", None)
+    out, claude, fresh = await resumed(tmp_path, place)
+    said = out.content[0].text
+    assert out.is_error and "no record of starting builder; start it with start_role instead" in said
+    assert claude.starts == [] and fresh.calls == []
+
+
+async def test_a_resume_claims_nothing_new_so_its_role_must_already_hold_the_issue(tmp_path, place):  # noqa: F811
+    out, claude, _ = await resumed(tmp_path, place, issue=7, repo=REPO)
+    assert out.is_error and f"does not hold {REPO}#7" in out.content[0].text
+    assert claude.starts == [] and claims.Claims(Store(_state() / "bridge.db"), lambda r: None).live() == []
+
+
+async def test_a_resume_for_an_issue_its_role_holds_wakes_it(tmp_path, place):  # noqa: F811
+    claims.Claims(Store(_state() / "bridge.db"), lambda r: None).take(REPO, 7, "builder", [])
+    out, claude, _ = await resumed(tmp_path, place, issue=7, repo=REPO)
+    assert not out.is_error and len(claude.starts) == 1

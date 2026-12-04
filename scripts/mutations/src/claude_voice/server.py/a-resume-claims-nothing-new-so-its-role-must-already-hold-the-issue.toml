@@ -1,0 +1,5 @@
+[[rule]]
+name = "a resume claims nothing new, so its role must already hold the issue"
+file = "src/claude_voice/server.py"
+find = '^            if held\.get\(\(where, issue\)\) != role:$'
+replace = '            if False:'
