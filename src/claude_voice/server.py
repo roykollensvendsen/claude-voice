@@ -19,7 +19,7 @@ import sys
 import threading
 import time
 import weakref
-from collections.abc import Awaitable, Callable, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Coroutine, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -1020,7 +1020,7 @@ def build_server(
             except OSError:
                 log.exception("the record socket could not open; refused calls are not queued")
         # RULE: the bridge opens the claims door and refuses a caller it did not start
-        door = await _open_claims(manager.store, claims_socket, launched_roles, org_now)
+        door = await _open_claims(manager.store, claims_socket, launched_roles, org_now, tell_old_holder)
         starting = None
         if plugins_behind and not plugins_started:
             plugins_started.append(True)
@@ -1488,6 +1488,12 @@ def build_server(
             log.info("a waiting question told to %s: no answer in time; it may have arrived", name)
             return
         log.info("a waiting question told to %s: %s", name, out.get("delivered"))
+
+    async def tell_old_holder(old: str, line: str) -> None:
+        """Tell the old holder of a lapsed claim, and nobody else, that it was taken over."""
+        rows = await asyncio.to_thread(reachable)
+        for d in _sessions_of(old, launched_roles(), rows):
+            await tell_one(address(d), line)
 
     def never_asks(entry: dict[str, Any]) -> bool:
         """Whether a roles entry starts its session in the mode that never asks."""
@@ -3488,17 +3494,33 @@ def _session_teller(
     return tell
 
 
+def _sessions_of(
+    role: str, launched: dict[str, tuple[str, denials.Proc]], rows: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """The running sessions the bridge launched as `role`."""
+    sids = {sid for sid, (name, _proc) in launched.items() if name == role}
+    # RULE: the takeover line reaches only the sessions the bridge launched as the old holder
+    return [d for d in rows if str(d.get("sessionId")) in sids]
+
+
 async def _open_claims(
     store: Store,
     path: Path | None,
     launched: Callable[[], dict[str, tuple[str, denials.Proc]]],
     chart: Callable[[], org.Chart],
+    tell: Callable[[str, str], Coroutine[Any, Any, None]] | None = None,
 ) -> asyncio.AbstractServer | None:
     """The door roles claim issues through, or None where the bridge has no place for it or it
-    cannot open. A claim does not lapse yet: how long a role has not moved comes in its own change."""
+    cannot open. `tell(old, line)` gives a lapsed claim's old holder its line. A claim does not
+    lapse yet: how long a role has not moved comes in its own change."""
     if path is None:
         return None
     is_claude = hook_records.claude_check(procs.claude_copies())
+    loop = asyncio.get_running_loop()
+
+    def told(old: str, line: str) -> None:  # on the door's thread
+        if tell is not None:
+            asyncio.run_coroutine_threadsafe(tell(old, line), loop)
 
     def who(pid: int | None) -> str | None:
         return claims_door.identify(pid, is_claude, lambda: launched().values())
@@ -3510,7 +3532,7 @@ async def _open_claims(
         return claims_door.is_manager(chart(), names)
 
     try:
-        return await claims_door.serve(claims.Claims(store, lambda _role: None), path, who, manages)
+        return await claims_door.serve(claims.Claims(store, lambda _role: None), path, who, manages, told)
     except OSError:
         log.exception("the claims socket could not open; no role can claim an issue")
         return None

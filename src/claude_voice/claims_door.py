@@ -66,11 +66,20 @@ def _free(book: claims.Claims, role: str, request: dict[str, Any], manages: Call
     return {"ok": gone, "say": f"{repo}#{issue} is free again." if gone else f"Nobody holds {repo}#{issue}."}
 
 
+def _nobody(_old: str, _line: str) -> None:
+    return None
+
+
 def answer(
-    book: claims.Claims, role: str | None, raw: bytes, manages: Callable[[str], bool] = lambda _role: False
+    book: claims.Claims,
+    role: str | None,
+    raw: bytes,
+    manages: Callable[[str], bool] = lambda _role: False,
+    tell: Callable[[str, str], None] = _nobody,
 ) -> dict[str, Any]:
     """What the door says to one request from `role`, as the door proved it. `manages(role)` says
-    whether the org file marks that launched role as manager."""
+    whether the org file marks that launched role as manager; `tell(old, line)` gives the old
+    holder of a lapsed claim the one line it is told when the claim is taken over."""
     if role is None:
         return {"ok": False, "say": NOT_BOUND}
     try:
@@ -89,6 +98,9 @@ def answer(
         won = book.take(repo, issue, holder, files)
     except (ValueError, KeyError, TypeError, AttributeError):
         return {"ok": False, "say": MALFORMED}
+    if won.told:
+        # RULE: only the old holder of a lapsed claim is told it was taken over
+        tell(*won.told)
     return {"ok": won.won, "say": won.say}
 
 
@@ -97,6 +109,7 @@ async def serve(
     path: Path | None,
     who: Callable[[int | None], str | None],
     manages: Callable[[str], bool] = lambda _role: False,
+    tell: Callable[[str, str], None] = _nobody,
 ) -> asyncio.AbstractServer | None:
     """Listen for claims at `path`, in a folder only the owner can open. Where the system cannot
     name a socket's sender (Windows), or there is no place for it, nothing listens."""
@@ -104,7 +117,7 @@ async def serve(
         return None
     _clear(path)
     server = await asyncio.start_unix_server(
-        lambda r, w: _take(book, who, manages, r, w), path=str(path), limit=MAX_LINE
+        lambda r, w: _take(book, who, (manages, tell), r, w), path=str(path), limit=MAX_LINE
     )
     path.chmod(0o600)  # noqa: ASYNC240 - one quick call as the bridge starts
     return server
@@ -120,14 +133,15 @@ def _clear(path: Path) -> None:
 async def _take(
     book: claims.Claims,
     who: Callable[[int | None], str | None],
-    manages: Callable[[str], bool],
+    hooks: tuple[Callable[[str], bool], Callable[[str, str], None]],
     reader: asyncio.StreamReader,
     writer: asyncio.StreamWriter,
 ) -> None:
+    """Answer one caller; `hooks` is the bridge's (manages, tell)."""
     with suppress(Exception):
         raw = await asyncio.wait_for(reader.readline(), 2)
         role = await asyncio.to_thread(who, lineage.peer_pid(writer.get_extra_info("socket")))
-        said = await asyncio.to_thread(answer, book, role, raw, manages)
+        said = await asyncio.to_thread(answer, book, role, raw, *hooks)
         writer.write((json.dumps(said) + "\n").encode())
         await writer.drain()
     writer.close()
