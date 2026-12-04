@@ -1,0 +1,5 @@
+[[rule]]
+name = "a claim's holder is still only from its sessions' last growth or status change"
+file = "src/claude_voice/server.py"
+find = '^    return max\(0\.0, now - last\) if last else 0\.0$'
+replace = '    return max(0.0, now - grew) if grew else 0.0'

@@ -198,6 +198,12 @@ role the bridge started, never a name a session typed, and it must also equal a
 role code in the org file. Once the claim is released, the item is no longer
 taken.
 
+A claim also lapses when every running session of its holder has shown no
+movement for two hours. Movement is a transcript that grew or a status that
+changed; a session inside a tool call is moving. A holder with no running
+session keeps its claim. Another role may then take the issue, and only the old
+holder's sessions are told.
+
 When none of that role's running sessions has moved for 30 minutes, the
 programme's manager gets one line: "Builder B6 has shown no movement for 30 min
 on a taken item." Movement means the conversation grew or the status changed.
