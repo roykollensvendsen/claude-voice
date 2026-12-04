@@ -128,6 +128,8 @@ RECORDS = [
     ".local/state/claude-voice/bridge.db-wal",
     ".local/state/claude-voice/bridge.db-shm",
     ".local/state/claude-voice/sessions.toml",
+    # The record of good test runs that sets the next update's CPU cap (#418).
+    ".local/state/claude-voice/update-test-runs.json",
 ]
 
 

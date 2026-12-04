@@ -363,7 +363,7 @@ def test_an_update_keeps_everything_its_tests_printed(suite, tmp_path):
     kept = tmp_path / "update-test.log"
     kept.write_text("an older run", encoding="utf-8")
     updater.run_tests(tmp_path, kept)
-    assert kept.read_text(encoding="utf-8") == FAILING_RUN + WARNING
+    assert kept.read_text(encoding="utf-8") == "cap 540 s, no record\n" + FAILING_RUN + WARNING
     assert [p.name for p in tmp_path.iterdir()] == ["update-test.log"]
 
 
@@ -415,9 +415,97 @@ def test_a_stopped_test_run_keeps_what_it_printed_and_says_why_it_was_stopped(mo
     kept = tmp_path / "update-test.log"
     ok, detail = updater.run_tests(tmp_path, kept)
     assert not ok
-    assert kept.read_text(encoding="utf-8") == f"..F\nFAILED tests/t.py::test_x\n{why}\n"
+    assert kept.read_text(encoding="utf-8") == f"cap 540 s, no record\n..F\nFAILED tests/t.py::test_x\n{why}\n"
     assert detail.splitlines() == ["FAILED tests/t.py::test_x", why]
     assert seen == [{"cap": updater.TESTS_CPU_CAP}]
+
+
+def recorded(tmp_path, body):
+    """A record of earlier test runs holding `body` as written, and the reader over it."""
+    path = tmp_path / "update-test-runs.json"
+    path.write_text(body, encoding="utf-8")
+    return updater.TestRuns(path)
+
+
+def test_with_no_record_the_test_run_cap_is_540(tmp_path):
+    assert updater.TestRuns(tmp_path / "none.json").cap() == (540.0, "cap 540 s, no record")
+
+
+def test_the_test_run_cap_is_three_times_the_largest_of_the_newest_five_good_runs_and_never_below_540(tmp_path):
+    assert recorded(tmp_path, "[100, 100, 100]").cap()[0] == 540.0
+    assert recorded(tmp_path, "[250]").cap() == (750.0, "cap 750 s = 3 × 250 s, from 1 run")
+    assert recorded(tmp_path, "[400, 100, 120, 110, 130, 204]").cap() == (612.0, "cap 612 s = 3 × 204 s, from 5 runs")
+
+
+@pytest.mark.parametrize(
+    "body",
+    ["", "garbage", '{"runs": [250]}', '[NaN, Infinity, -Infinity, -5, 0, true, null, "250", [250]]'],
+)
+def test_a_recorded_run_that_is_not_a_finite_number_above_0_is_dropped(tmp_path, body):
+    assert recorded(tmp_path, body).cap() == (540.0, "cap 540 s, no record")
+
+
+def test_a_good_run_beside_dropped_ones_still_counts(tmp_path):
+    assert recorded(tmp_path, "[NaN, 250, -1]").cap()[0] == 750.0
+
+
+@pytest.fixture
+def timed(monkeypatch):
+    """Each test run takes 200 CPU-seconds and ends as the test says; returns the setter."""
+    ends = {"code": 0, "note": ""}
+    clock = iter(range(0, 10_000, 200))
+    monkeypatch.setattr(updater.procs, "find", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(updater, "_children_cpu", lambda: float(next(clock)))
+    monkeypatch.setattr(
+        updater.cpu_watch,
+        "run",
+        lambda command, cwd, **kw: updater.cpu_watch.Finished(ends["code"], "1 passed\n", ends["note"]),
+    )
+    return ends
+
+
+@pytest.mark.parametrize(("code", "note"), [(0, ""), (1, ""), (None, "Stopped: the tests had hung.")])
+def test_only_a_test_run_that_passed_and_was_not_stopped_is_recorded(timed, tmp_path, code, note):
+    timed.update(code=code, note=note)
+    runs = updater.TestRuns(tmp_path / "update-test-runs.json")
+    updater.run_tests(tmp_path, tmp_path / "update-test.log", runs)
+    runs.keep()
+    assert runs.seconds() == ([200.0] if code == 0 else [])
+
+
+def test_a_sixth_recorded_run_pushes_out_the_oldest(timed, tmp_path):
+    runs = recorded(tmp_path, "[1, 2, 3, 4, 5]")
+    updater.run_tests(tmp_path, tmp_path / "update-test.log", runs)
+    runs.keep()
+    assert runs.seconds() == [2.0, 3.0, 4.0, 5.0, 200.0]
+
+
+def test_the_kept_test_run_names_its_cap_and_where_it_came_from(timed, tmp_path):
+    kept = tmp_path / "update-test.log"
+    updater.run_tests(tmp_path, kept, recorded(tmp_path, "[250]"))
+    assert kept.read_text(encoding="utf-8").splitlines()[0] == "cap 750 s = 3 × 250 s, from 1 run"
+
+
+@pytest.mark.parametrize("healthy", [True, False])
+def test_only_the_test_run_of_an_update_that_ends_updated_is_recorded(install, tmp_path, healthy):
+    origin, clone = install
+    commit(origin, "b")
+    kept = []
+    outcome = updater.run(
+        clone,
+        tmp_path / "update.json",
+        install=lambda folder: (True, "installed"),
+        tests=lambda folder: (True, "1 passed"),
+        restart=lambda: None,
+        healthy=lambda: healthy,
+        kept=lambda: kept.append(True),
+    )
+    assert outcome["result"] == ("updated" if healthy else "rolled_back")
+    assert kept == ([True] if healthy else [])
+
+
+def test_the_record_of_test_runs_is_the_bridge_s_own():
+    assert updater.TEST_RUNS == updater.STATE_DIR / "update-test-runs.json"
 
 
 def test_an_install_has_no_cpu_cap_and_says_why_it_was_stopped(monkeypatch, tmp_path):

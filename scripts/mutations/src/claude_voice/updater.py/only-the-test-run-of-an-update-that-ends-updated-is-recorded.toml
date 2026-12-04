@@ -1,0 +1,5 @@
+[[rule]]
+name = "only the test run of an update that ends updated is recorded"
+file = "src/claude_voice/updater.py"
+find = '^    kept\(\)$'
+replace = '    pass'

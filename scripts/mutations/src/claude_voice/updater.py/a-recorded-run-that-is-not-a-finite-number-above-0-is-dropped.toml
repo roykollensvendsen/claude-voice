@@ -1,0 +1,5 @@
+[[rule]]
+name = "a recorded run that is not a finite number above 0 is dropped"
+file = "src/claude_voice/updater.py"
+find = '^        good = \[float\(n\) for n in body if _good\(n\)\] if isinstance\(body, list\) else \[\]$'
+replace = '        good = [float(n) for n in body] if isinstance(body, list) else []'
