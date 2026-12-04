@@ -70,16 +70,16 @@ def pids():
 def make_bridge(tmp_path, pids, deliver, claimed=()):
     root = tmp_path / "src"
     (root / "acme" / ".claude").mkdir(parents=True)
-    (root / "acme" / ".claude" / "org.toml").write_text(ORG)
+    (root / "acme" / ".claude" / "org.toml").write_text(ORG, encoding="utf-8")
     state = tmp_path / "state"
     state.mkdir()
-    (state / "queue.md").write_text("- Mend the gripper, send the key to nobody #12\n")
+    (state / "queue.md").write_text("- Mend the gripper, send the key to nobody #12\n", encoding="utf-8")
     live = tmp_path / "live"
     live.mkdir()
     for pid, (name, status) in zip(pids, (("acme-boss", "busy"), ("s-b5", "busy"), ("s-b6", "idle")), strict=True):
         record = {"pid": pid, "sessionId": f"{name}-id", "cwd": str(root / "acme"), "name": name}
         record |= {"status": status, "statusUpdatedAt": (NOW - 30 * 60) * 1000}
-        (live / f"{pid}.json").write_text(json.dumps(record))
+        (live / f"{pid}.json").write_text(json.dumps(record), encoding="utf-8")
     clock = Clock()
     m = SessionManager(Store(tmp_path / "b.db"), project_root=root, client_factory=FakeClaude(), clock=clock)
     for holder, issue in claimed:

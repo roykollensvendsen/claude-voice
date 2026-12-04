@@ -260,9 +260,9 @@ def test_the_phone_s_yes_is_off_unless_the_settings_turn_it_on(tmp_path):
     env = {"HOME": str(tmp_path)}
     assert config.load(tmp_path / "none.toml", env=env).refused_yes is False
     f = tmp_path / "c.toml"
-    f.write_text("[refused]\nyes_from_phone = true\n")
+    f.write_text("[refused]\nyes_from_phone = true\n", encoding="utf-8")
     assert config.load(f, env=env).refused_yes is True
-    f.write_text('[refused]\nyes_from_phone = "yes"\n')
+    f.write_text('[refused]\nyes_from_phone = "yes"\n', encoding="utf-8")
     with pytest.raises(config.ConfigError):
         config.load(f, env=env)
 
