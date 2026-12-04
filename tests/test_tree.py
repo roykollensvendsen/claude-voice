@@ -298,7 +298,8 @@ def test_a_courier_counts_as_the_bridge_even_after_its_process_ended(world, tmp_
     courier_dir = tmp_path / "claude-voice-msg-abc"
     courier_dir.mkdir()
     (world.live / "courier.json").write_text(
-        json.dumps({"pid": 4242, "sessionId": "sid-c", "cwd": str(courier_dir), "name": "Owner via stemmen"})
+        json.dumps({"pid": 4242, "sessionId": "sid-c", "cwd": str(courier_dir), "name": "Owner via stemmen"}),
+        encoding="utf-8",
     )
     b, b_cwd = world.session("beta")
     world.transcript(b, b_cwd, [peer_message("Owner via stemmen", "uds:/run/user/1000/cc-socks/4242.sock")])

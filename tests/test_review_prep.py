@@ -215,7 +215,7 @@ def _without_clone(repo, tmp_path, terms, scratch):
         reviews=tmp_path / "reviews",
         gh=fake_gh(repo),
     )
-    return json.loads(written.read_text()), written
+    return json.loads(written.read_text(encoding="utf-8")), written
 
 
 def test_without_a_checkout_the_prep_file_is_the_same_as_with_one(repo, tmp_path, terms):
@@ -225,7 +225,8 @@ def test_without_a_checkout_the_prep_file_is_the_same_as_with_one(repo, tmp_path
     checked, checked_written = prep(repo, tmp_path, terms)
     bare.pop("at"), checked.pop("at")
     assert bare == checked
-    assert bare_written.with_suffix(".patch").read_text() == checked_written.with_suffix(".patch").read_text()
+    bare_patch = bare_written.with_suffix(".patch").read_text(encoding="utf-8")
+    assert bare_patch == checked_written.with_suffix(".patch").read_text(encoding="utf-8")
 
 
 def test_without_a_checkout_no_folder_is_left_behind(repo, tmp_path, terms):

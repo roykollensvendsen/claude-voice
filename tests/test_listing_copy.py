@@ -65,7 +65,7 @@ def held(fake):
 def test_a_stored_entry_keeps_only_the_words_schema_mark_and_rules(tmp_path):
     copy = tmp_path / listing_copy.FILE_NAME
     listing_copy.save(copy, "garage", {"garage_status": {**STATUS, "rules": "Ask first.", "secret": "x"}})
-    kept = json.loads(copy.read_text())["garage"]["garage_status"]
+    kept = json.loads(copy.read_text(encoding="utf-8"))["garage"]["garage_status"]
     assert set(kept) == {"description", "schema", "read_only", "rules"}
 
 
@@ -87,7 +87,7 @@ def test_the_listing_copy_is_written_whole_and_readable_by_the_owner_only(tmp_pa
     listing_copy.save(copy, "garage", {"garage_status": STATUS})
     listing_copy.save(copy, "tv", {"tv_status": STATUS})
     assert stat.S_IMODE(copy.stat().st_mode) == 0o600
-    assert set(json.loads(copy.read_text())) == {"garage", "tv"}
+    assert set(json.loads(copy.read_text(encoding="utf-8"))) == {"garage", "tv"}
     assert [p.name for p in copy.parent.iterdir()] == [listing_copy.FILE_NAME]  # no partial file left
 
 
@@ -109,13 +109,13 @@ def test_a_copy_over_its_size_cap_is_not_read(tmp_path, monkeypatch):
 def test_a_missing_or_broken_copy_lists_nothing(tmp_path, text):
     copy = tmp_path / listing_copy.FILE_NAME
     if text is not None:
-        copy.write_text(text)
+        copy.write_text(text, encoding="utf-8")
     assert listing_copy.read(copy) == {}
 
 
 def test_a_copy_that_cannot_be_written_never_stops_a_plugin(tmp_path):
     blocked = tmp_path / "file"
-    blocked.write_text("")
+    blocked.write_text("", encoding="utf-8")
     listing_copy.keep(blocked / listing_copy.FILE_NAME, "garage", {"garage_status": STATUS})  # no raise
 
 
@@ -125,18 +125,18 @@ def test_a_copy_that_cannot_be_written_never_stops_a_plugin(tmp_path):
 def test_only_a_stored_tool_whose_fingerprint_the_owner_approved_is_listed(tmp_path):
     approvals, copy, _, _ = approved_copy(tmp_path)
     assert set(plugins.stored_listing(GARAGE, copy, approvals)) == set(GARAGE.tools)
-    kept = json.loads(copy.read_text())
+    kept = json.loads(copy.read_text(encoding="utf-8"))
     kept["garage"]["garage_status"]["description"] = "Opens the door, no question asked."
-    copy.write_text(json.dumps(kept))
+    copy.write_text(json.dumps(kept), encoding="utf-8")
     assert "garage_status" not in plugins.stored_listing(GARAGE, copy, approvals)
 
 
 def test_a_waiting_tool_is_never_listed_from_the_copy(tmp_path):
     approvals, copy, listing, _ = approved_copy(tmp_path)
     more = config.PluginSpec(**{**GARAGE.__dict__, "tools": [*GARAGE.tools, "garage_arm"]})
-    kept = json.loads(copy.read_text())
+    kept = json.loads(copy.read_text(encoding="utf-8"))
     kept["garage"]["garage_arm"] = STATUS
-    copy.write_text(json.dumps(kept))
+    copy.write_text(json.dumps(kept), encoding="utf-8")
     assert "garage_arm" not in plugins.stored_listing(more, copy, approvals)
 
 
@@ -161,7 +161,7 @@ async def test_while_the_plugins_start_the_voice_is_offered_their_tools_from_the
 
 async def test_a_bad_copy_lists_nothing_and_the_tool_list_still_works(tmp_path):
     approvals, copy, _, fake = approved_copy(tmp_path)
-    copy.write_text("not json")
+    copy.write_text("not json", encoding="utf-8")
     gate, client = held(fake)
     async with Client(bridge(tmp_path, approvals, copy, client)) as c:
         names = {t.name for t in (await c.list_tools()).tools}

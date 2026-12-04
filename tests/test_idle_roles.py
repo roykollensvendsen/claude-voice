@@ -48,7 +48,7 @@ def claim(holder: str, issue: int, repo: str = "acme/arm") -> dict:
 @pytest.fixture
 def watch(tmp_path):
     clock = Clock()
-    (tmp_path / "acme.md").write_text("- Mend the gripper, send the key to nobody #12\n")
+    (tmp_path / "acme.md").write_text("- Mend the gripper, send the key to nobody #12\n", encoding="utf-8")
     return idle.RoleWatch(tmp_path, clock=clock, hour=lambda t: 12), clock, tmp_path
 
 
@@ -72,7 +72,7 @@ def test_a_builder_holding_a_claim_is_not_told(watch):
 
 def test_a_builder_named_on_a_taken_line_is_not_told(watch):
     w, _, state = watch
-    (state / "acme.md").write_text("- Mend the gripper #12\n- Paint the arm\n  b6: taken 10:15\n")
+    (state / "acme.md").write_text("- Mend the gripper #12\n- Paint the arm\n  b6: taken 10:15\n", encoding="utf-8")
     assert w.look(CHART, b6_idle_b5_busy(), place, []) == []  # the gripper is free, but b6 holds the arm
 
 
@@ -99,7 +99,7 @@ def test_a_bare_issue_number_counts_as_claimed_in_any_repository_of_the_programm
         ),
         roles=(MANAGER, B5, B6),
     )
-    (tmp_path / "acme.md").write_text("- Mend the gripper #12\n")
+    (tmp_path / "acme.md").write_text("- Mend the gripper #12\n", encoding="utf-8")
     w = idle.RoleWatch(tmp_path, clock=Clock(), hour=lambda t: 12)
     chart = org.Chart([two])
     assert (
@@ -112,7 +112,8 @@ def test_a_bare_issue_number_counts_as_claimed_in_any_repository_of_the_programm
 
 def test_an_item_naming_an_issue_with_no_claim_counts_and_one_with_no_number_counts_by_its_marks(watch):
     w, _, state = watch
-    (state / "acme.md").write_text("- Mend the gripper #12\n- Paint the arm\n- Oil the joint\n  done: 9:00\n")
+    text = "- Mend the gripper #12\n- Paint the arm\n- Oil the joint\n  done: 9:00\n"
+    (state / "acme.md").write_text(text, encoding="utf-8")
     [flag] = w.look(CHART, b6_idle_b5_busy(), place, [claim("b5", 7)])
     assert flag.free == 2
 

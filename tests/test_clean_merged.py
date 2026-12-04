@@ -232,8 +232,8 @@ def test_an_ignored_folder_that_tags_itself_as_a_cache_is_taken_as_one(cleaner, 
     _ignore(repo, ".tool-cache/")
     place = _worktree(repo, "done", "feat/done")
     (place / ".tool-cache").mkdir()
-    (place / ".tool-cache/CACHEDIR.TAG").write_text(CACHEDIR_SIGNATURE)
-    (place / ".tool-cache/data").write_text("made again\n")
+    (place / ".tool-cache/CACHEDIR.TAG").write_text(CACHEDIR_SIGNATURE, encoding="utf-8")
+    (place / ".tool-cache/data").write_text("made again\n", encoding="utf-8")
     _run(cleaner, repo, never)
     assert f"would remove worktree {place}" in (out := capsys.readouterr().out) and "takes ignored .tool-cache/" in out
 
@@ -242,7 +242,7 @@ def test_a_cache_tag_without_the_standard_signature_does_not_make_a_cache(cleane
     _ignore(repo, "keep-me/")
     place = _worktree(repo, "done", "feat/done")
     (place / "keep-me").mkdir()
-    (place / "keep-me/CACHEDIR.TAG").write_text("not the signature\n")
+    (place / "keep-me/CACHEDIR.TAG").write_text("not the signature\n", encoding="utf-8")
     _run(cleaner, repo, never, "--apply")
     assert place.exists()
     assert "it holds ignored files that are not caches: keep-me/" in capsys.readouterr().out

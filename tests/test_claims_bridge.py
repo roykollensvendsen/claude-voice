@@ -110,7 +110,7 @@ def session_with(tmp_path, sid, grew_ago, status_ago, last_turn=None):
         path = transcript_path(tmp_path / "projects", row["cwd"], sid)
         path.parent.mkdir(parents=True, exist_ok=True)
         turn = last_turn or {"type": "assistant", "message": {"content": [{"type": "text", "text": "ok"}]}}
-        path.write_text(json.dumps(turn) + "\n")
+        path.write_text(json.dumps(turn) + "\n", encoding="utf-8")
         os.utime(path, (NOW - grew_ago, NOW - grew_ago))
     return row
 

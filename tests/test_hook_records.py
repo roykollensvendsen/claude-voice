@@ -255,7 +255,9 @@ async def test_no_child_process_inherits_the_record_socket(tmp_path):
 def test_no_bridge_code_hands_open_files_to_a_child_process():
     """Python closes every inherited file in a child unless told otherwise; nothing here says so."""
     src = Path(phone_hook.__file__).parent
-    handed = [p.name for p in src.rglob("*.py") if re.search(r"close_fds\s*=\s*False|pass_fds", p.read_text("utf-8"))]
+    handed = [
+        p.name for p in src.rglob("*.py") if re.search(r"close_fds\s*=\s*False|pass_fds", p.read_text(encoding="utf-8"))
+    ]
     assert handed == []
 
 
@@ -403,7 +405,7 @@ async def test_the_bridge_tells_a_running_session_of_the_owner_s_yes(tmp_path):
 
     server = bridge(tmp_path, deliver=deliver)
     record = {"pid": os.getpid(), "sessionId": SESSION, "cwd": str(tmp_path), "name": "builder", "status": "idle"}
-    (tmp_path / "live" / f"{os.getpid()}.json").write_text(json.dumps(record))
+    (tmp_path / "live" / f"{os.getpid()}.json").write_text(json.dumps(record), encoding="utf-8")
     server.refusals.tell(SESSION, hook_records.told("Q1"))
     await asyncio.gather(*server.deliveries_in_flight)
     assert sent == [("builder", hook_records.told("Q1"))]
