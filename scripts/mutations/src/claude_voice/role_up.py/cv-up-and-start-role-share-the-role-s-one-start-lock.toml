@@ -1,0 +1,5 @@
+[[rule]]
+name = "cv up and start_role share the role's one start lock"
+file = "src/claude_voice/role_up.py"
+find = '^        with role_lock\.held\(machine\.home, role\):$'
+replace = '        if True:'

@@ -1,0 +1,5 @@
+[[rule]]
+name = "start_role holds the role's start lock from the name check through the record write"
+file = "src/claude_voice/server.py"
+find = '^            with role_lock\.held\(Path\.home\(\), role\):$'
+replace = '            if True:'

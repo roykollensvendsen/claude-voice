@@ -375,9 +375,76 @@ def test_two_cv_ups_of_one_role_never_both_start_it(place):
 
     live = []
     claude = Claude(live)
-    with uvlock.held(_state() / "locks" / "start-builder.lock", 0):
+    with uvlock.held(_lock(_home(), "builder"), 0):
         said = refused(place, claude=claude, live=live)
-    assert "another cv up" in said and claude.starts == []
+    assert "another start of builder" in said and claude.starts == []
+
+
+HOLDER = """
+import fcntl, os, sys, time
+fd = os.open(sys.argv[1], os.O_RDWR | os.O_CREAT, 0o600)
+fcntl.flock(fd, fcntl.LOCK_EX)
+print("held", flush=True)
+sys.stdin.read()
+"""
+
+
+def _lock(home, role):
+    return home / ".local/state/claude-voice/locks" / f"start-{role}.lock"
+
+
+def _held_elsewhere(home, role):
+    """A real second process holding the role's start lock, as a cv up or a bridge would."""
+    lock = _lock(home, role)
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    holder = subprocess.Popen(  # noqa: S603 - a list, never a shell
+        [sys.executable, "-I", "-c", HOLDER, str(lock)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    assert holder.stdout.readline().strip() == "held"
+    return holder
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no flock; there no start takes a lock")
+def test_cv_up_and_start_role_share_the_role_s_one_start_lock(place):
+    live = []
+    claude = Claude(live)
+    holder = _held_elsewhere(_home(), "builder")
+    try:
+        said = refused(place, claude=claude, live=live)
+    finally:
+        holder.communicate("")
+    assert "another start of builder" in said and claude.starts == []
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no flock; there no start takes a lock")
+async def test_start_role_holds_the_role_s_start_lock_from_the_name_check_through_the_record_write(
+    tmp_path,
+    world,  # noqa: F811
+):
+    ready_clone(world)
+    starter = Starter(world[2])
+    holder = _held_elsewhere(Path.home(), "contribute")
+    try:
+        async with Client(bridge(tmp_path, world, starter)) as c:
+            out = await c.call_tool("start_role", {"role": "contribute"})
+    finally:
+        holder.communicate("")
+    assert out.is_error and "another start of contribute" in out.content[0].text
+    assert starter.calls == [] and Store(tmp_path / "b.db").get_setting("role:contribute") is None
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no flock; there no start takes a lock")
+def test_the_role_s_start_lock_is_never_opened_through_a_link(place):
+    lock = _lock(_home(), "builder")
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    elsewhere = _home() / "elsewhere.lock"
+    elsewhere.write_text("", encoding="utf-8")
+    lock.symlink_to(elsewhere)
+    said = refused(place)
+    assert "start lock of builder could not be taken" in said
 
 
 def test_cv_up_prints_the_outcome_and_says_why_when_it_refuses(place, capsys):
