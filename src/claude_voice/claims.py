@@ -153,11 +153,17 @@ class Claims:
 
     def live(self) -> list[dict[str, Any]]:
         """Every claim held now, oldest first."""
-        rows = self.db.execute("SELECT * FROM claims ORDER BY taken_at, repo, issue").fetchall()
+        rows = self._rows("SELECT * FROM claims ORDER BY taken_at, repo, issue")
         return [{**dict(r), "files": json.loads(r["files"])} for r in rows]
 
     def log(self) -> list[dict[str, Any]]:
-        return [dict(r) for r in self.db.execute("SELECT * FROM claim_log ORDER BY rowid").fetchall()]
+        return [dict(r) for r in self._rows("SELECT * FROM claim_log ORDER BY rowid")]
+
+    def _rows(self, sql: str) -> list[Any]:
+        """The rows `sql` reads, in the store's turn like any write."""
+        # RULE: reading the claims never sees another thread's half-done write
+        with self.db:  # the read waits its turn
+            return self.db.execute(sql).fetchall()
 
     def overlaps(self) -> list[tuple[tuple[str, int], tuple[str, int], str]]:
         """Pairs of live claims in one repository whose expected files meet, with a file they share.
