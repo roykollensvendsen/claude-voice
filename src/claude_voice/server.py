@@ -2121,7 +2121,8 @@ def build_server(
         if not took.won:
             raise ToolError(f"{took.say} Nothing was started.")
         try:
-            return await launch_held(role, start, task, f"{repo}#{issue}")
+            named = roles.issue_task(f"{repo}#{issue}", task)
+            return await launch_held(role, start, named, f"{repo}#{issue}")
         except BaseException:
             if took.taken_at is not None:  # a claim the role held already stays
                 record.release_own(repo, issue, role, took.taken_at)

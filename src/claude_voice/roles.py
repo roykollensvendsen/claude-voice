@@ -136,6 +136,14 @@ def first_message(role: dict[str, Any], folder: Path, task: str | None) -> str:
     return text.replace("{task}", task.strip() if task and task.strip() else WAITING).strip()
 
 
+def issue_task(issue: str, task: str | None) -> str:
+    """The task a start for `issue` (owner/name#number) carries: the issue's number and the
+    caller's own words. The issue's text is anyone's to write, so it is never fetched into it."""
+    words = task.strip() if task else ""
+    # RULE: a start for an issue names its number and the caller's words in the first message
+    return f"Issue {issue}. {words}".strip()
+
+
 def guard_settings(role: dict[str, Any]) -> str | None:
     """Claude Code settings that run the guard before every shell command of a role's session.
     A role that asks for the guard gets the push check; a role with its own settings file and no

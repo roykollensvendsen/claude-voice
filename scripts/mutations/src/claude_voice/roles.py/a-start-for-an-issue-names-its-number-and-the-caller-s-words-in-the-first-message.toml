@@ -1,0 +1,5 @@
+[[rule]]
+name = "a start for an issue names its number and the caller's words in the first message"
+file = "src/claude_voice/roles.py"
+find = '^    return f"Issue \{issue\}\. \{words\}"\.strip\(\)$'
+replace = '    return words'
