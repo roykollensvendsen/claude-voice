@@ -105,9 +105,9 @@ def test_a_frozen_version_is_never_edited():
             )
 
 
-#: Why the re-pin proof skips in a clone cut short. Every CI job that runs the suite fetches
-#: the whole history (fetch-depth: 0), so there it always runs.
-SHALLOW = "this clone is shallow, so git cannot prove the re-pins; fetch the whole history"
+#: Why the re-pin proof fails in a clone cut short. It fails rather than skips, so a CI job
+#: that loses its full history is seen at once instead of passing quietly.
+SHALLOW = "this clone is shallow, so git cannot prove the re-pins; the job needs fetch-depth: 0"
 
 
 def git(*args):
@@ -136,8 +136,7 @@ def wordless(body):
 def test_a_frozen_file_changes_only_by_a_re_pin_of_its_descriptions_proved_from_git():
     """A frozen file may change only by a re-pin recorded with a reason. Git proves each one:
     the old file hashes to what was pinned, and without its descriptions it equals the new."""
-    if git("rev-parse", "--is-shallow-repository").strip() == b"true":
-        pytest.skip(SHALLOW)
+    assert git("rev-parse", "--is-shallow-repository").strip() != b"true", SHALLOW
     frozen = load(FROZEN)
     re_pins = frozen.get("re-pins", [])
     for version, files in frozen_versions(frozen).items():
@@ -158,10 +157,10 @@ def test_a_frozen_file_changes_only_by_a_re_pin_of_its_descriptions_proved_from_
             assert digest == now, f"{version}/{name} is pinned anew with no re-pin that says why"
 
 
-def test_in_a_shallow_clone_the_re_pin_proof_skips_and_says_why(monkeypatch):
-    """Without the history, git cannot prove a re-pin; the test says so instead of failing."""
+def test_in_a_shallow_clone_the_re_pin_proof_fails_naming_fetch_depth(monkeypatch):
+    """Without the history, git cannot prove a re-pin; the test fails and names the fix."""
     monkeypatch.setitem(globals(), "git", lambda *args: b"true\n")
-    with pytest.raises(pytest.skip.Exception, match="shallow"):
+    with pytest.raises(AssertionError, match="fetch-depth: 0"):
         test_a_frozen_file_changes_only_by_a_re_pin_of_its_descriptions_proved_from_git()
 
 
