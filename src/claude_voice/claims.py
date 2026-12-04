@@ -48,6 +48,7 @@ class Answer:
     holder: str
     say: str
     told: tuple[str, str] | None = None  # (old holder, the line it is told)
+    taken_at: float | None = None  # when this call wrote the claim; None when it only renewed one
 
 
 def _checked(repo: str, issue: int, files: Iterable[str]) -> list[str]:
@@ -95,7 +96,7 @@ class Claims:
             # RULE: a free issue is won by the first role that claims it
             if won:
                 self._log(now, repo, issue, holder, "taken")
-                return Answer(True, holder, f"{repo}#{issue} is yours.")
+                return Answer(True, holder, f"{repo}#{issue} is yours.", taken_at=now)
             row = self.db.execute(
                 "SELECT holder, renewed_at, files FROM claims WHERE repo=? AND issue=?", (repo, issue)
             ).fetchone()
@@ -123,7 +124,7 @@ class Claims:
         # RULE: a lapsed claim is taken over, logged, and its old holder told
         self._log(now, repo, issue, holder, "taken over", old)
         told = (old, TAKEN_OVER.format(repo=repo, issue=issue, holder=holder))
-        return Answer(True, holder, f"{repo}#{issue} had lapsed from {old} and is yours.", told)
+        return Answer(True, holder, f"{repo}#{issue} had lapsed from {old} and is yours.", told, taken_at=now)
 
     def release(self, repo: str, issue: int, holder: str) -> bool:
         """Let go of a claim. Only its holder can."""
@@ -136,6 +137,20 @@ class Claims:
             if gone:
                 self._log(now, repo, issue, holder, "released")
         return bool(gone)
+
+    def release_own(self, repo: str, issue: int, holder: str, taken_at: float) -> bool:
+        """Let go of the claim one start just wrote, after that start failed. A claim another
+        start or role holds, or one this holder took at another time, stays."""
+        now = self.clock()
+        with self.db:
+            # RULE: a failed start frees only the claim it just wrote
+            freed = self.db.execute(
+                "DELETE FROM claims WHERE taken_at=? AND repo=? AND issue=? AND holder=?",
+                (taken_at, repo, issue, holder),
+            ).rowcount
+            if freed:
+                self._log(now, repo, issue, holder, "released", "the start that took it failed")
+        return bool(freed)
 
     def release_by_owner(self, repo: str, issue: int, reason: str, by: str = "the owner") -> bool:
         """The owner, or a manager role `by` acting for them, lets go of any claim with a logged reason."""

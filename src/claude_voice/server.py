@@ -2092,7 +2092,9 @@ def build_server(
             await asyncio.sleep(0.2)
         raise ToolError(f"{name} was started but did not appear among the running sessions")
 
-    async def launch_role(role: str, task: str | None) -> dict[str, Any]:
+    async def launch_role(
+        role: str, task: str | None, issue: int | None = None, repo: str | None = None
+    ) -> dict[str, Any]:
         try:
             start = role_start.checked(role, role_table(), host, model=repos.sessions.model)
         except role_start.Refused as exc:
@@ -2100,9 +2102,30 @@ def build_server(
         try:
             # RULE: start_role holds the role's start lock from the name check through the record write
             with role_lock.held(Path.home(), role):
-                return await launch_held(role, start, task)
+                if issue is None:
+                    return await launch_held(role, start, task)
+                return await launch_claimed(role, start, task, repo or repos.repos.claude_voice, issue)
         except role_lock.Busy as exc:
             raise ToolError(str(exc)) from None
+
+    async def launch_claimed(
+        role: str, start: role_start.Start, task: str | None, repo: str, issue: int
+    ) -> dict[str, Any]:
+        """Claim the issue for the role, then start it. A start that fails frees only the claim it took."""
+        record = claims.Claims(store, lambda _role: None)
+        try:
+            # RULE: a start for an issue claims it before anything is launched
+            took = record.take(repo, issue, role, [])
+        except ValueError as exc:
+            raise ToolError(str(exc)) from None
+        if not took.won:
+            raise ToolError(f"{took.say} Nothing was started.")
+        try:
+            return await launch_held(role, start, task)
+        except BaseException:
+            if took.taken_at is not None:  # a claim the role held already stays
+                record.release_own(repo, issue, role, took.taken_at)
+            raise
 
     async def launch_held(role: str, start: role_start.Start, task: str | None) -> dict[str, Any]:
         """Start the role, with its start lock held by the caller, and record what started."""
@@ -2140,12 +2163,16 @@ def build_server(
         return {"role": role, "name": name, "claude_session_id": found.get("sessionId"), "status": found.get("status")}
 
     @tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False))
-    async def start_role(role: str, task: str | None = None) -> dict[str, Any]:
+    async def start_role(
+        role: str, task: str | None = None, issue: int | None = None, repo: str | None = None
+    ) -> dict[str, Any]:
         """Start a background session for a role, such as "contribute".
         A contribute session changes claude-voice and opens a pull request; `task` is what the owner
-        wants. Reach it with ask_active_session."""
+        wants. With `issue`, the role first claims that issue (in `repo`, owner/name, by default
+        claude-voice's), and nothing starts while another role holds it. Reach it with
+        ask_active_session."""
         try:
-            return await launch_role(role, task)
+            return await launch_role(role, task, issue, repo)
         except LookupError as exc:
             raise ToolError(str(exc)) from None
 
