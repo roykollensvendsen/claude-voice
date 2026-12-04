@@ -272,6 +272,7 @@ async def test_status_tools_are_marked_read_only_so_clients_need_no_confirmation
         "update_status",
         "session_tree",
         "org_chart",
+        "claims_list",
         "health",
         "plugins_status",
         "get_active_session",

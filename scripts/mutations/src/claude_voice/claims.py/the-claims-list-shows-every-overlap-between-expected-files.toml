@@ -1,0 +1,5 @@
+[[rule]]
+name = "the claims list shows every overlap between expected files"
+file = "src/claude_voice/claims.py"
+find = '^        meets = \[\{"claims".*$'
+replace = '        meets: list[dict[str, Any]] = []'

@@ -186,6 +186,12 @@ class Claims:
                     out.append(((a["repo"], a["issue"]), (b["repo"], b["issue"]), met))
         return out
 
+    def board(self) -> dict[str, Any]:
+        """Every claim held now, and each pair whose expected files meet, for the manager to read."""
+        # RULE: the claims list shows every overlap between expected files
+        meets = [{"claims": [f"{a[0]}#{a[1]}", f"{b[0]}#{b[1]}"], "file": f} for a, b, f in self.overlaps()]
+        return {"claims": self.live(), "overlaps": meets}
+
 
 def _meeting(ours: list[str], theirs: list[str]) -> str | None:
     """A file both lists cover: an equal entry, or one entry matched by the other's pattern."""
