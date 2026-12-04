@@ -1,0 +1,5 @@
+[[rule]]
+name = "an asks wait counts from the start of the call, delivery included"
+file = "src/claude_voice/server.py"
+find = '^        deadline = deadline_after\(call_started, wait_seconds\)$'
+replace = "        deadline = deadline_after(started, wait_seconds)"

@@ -29,12 +29,24 @@ HOST = "http://127.0.0.1:8811"
 # -- the settings file -------------------------------------------------------------------
 
 
-def test_the_claude_app_gets_ten_seconds_and_the_voice_app_two_minutes_by_default(tmp_path):
+def test_the_claude_app_gets_eight_seconds_and_the_voice_app_two_minutes_by_default(tmp_path):
     # The app drops a call after about 30 seconds of its own clock, which may have run
-    # for a while already when it reconnects, so the bridge answers well inside that.
+    # for a while already when it reconnects, so the bridge answers well inside that. Eight,
+    # not ten, leaves room for the app's own round trip (#405).
     budgets = config.load(tmp_path / "none.toml", env={"HOME": str(tmp_path)}).budgets
-    assert budgets.seconds("claude_app") == 10 and budgets.seconds("voice_app") == 120
+    assert budgets.seconds("claude_app") == 8 and budgets.seconds("voice_app") == 120
     assert budgets.seconds("local") == 60  # anything else
+
+
+@pytest.mark.parametrize("where", ["the settings sample", "the README"])
+def test_the_default_budgets_are_stated_from_one_source(where):
+    """The sample in config.py's docstring and the README show the defaults the code uses."""
+    from pathlib import Path
+
+    readme = Path(__file__).parent.parent / "README.md"
+    text = config.__doc__ if where == "the settings sample" else readme.read_text(encoding="utf-8")
+    for client, seconds in config.BUDGETS.items():
+        assert f"{client} = {seconds:g}" in text, (where, client)
 
 
 def test_a_budget_is_set_per_client_in_the_settings_file(tmp_path):

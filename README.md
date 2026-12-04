@@ -501,7 +501,7 @@ launch = "terminal"                          # or "background"
 terminal_command = "kitty --directory {cwd}" # default: gnome-terminal, kgx, konsole or xterm, the first found
 
 [budgets]                                    # seconds each kind of client is answered within
-claude_app = 10
+claude_app = 8
 voice_app = 120
 default = 60
 ```
@@ -515,13 +515,14 @@ start can ask otherwise; the terminal command is set only here.
 
 Each kind of client is answered within its own time budget, set in a `[budgets]`
 section. The Claude app drops a tool call after about 30 seconds, and its clock
-may already have run while it reconnected, so it gets 10 (`claude_app`). The
+may already have run while it reconnected, so it gets 8 (`claude_app`). The
 voice app waits longer and gets 120 (`voice_app`); anything else gets
 `default`, 60. A message that takes Claude Code longer to deliver is answered
 "sending" and delivered in the background. Its `say` tells the caller the
 message is on its way but not yet confirmed, and that the session's output
-shows whether it arrived. A wait for a session's answer ends at the budget with
-"still working".
+shows whether it arrived. A wait for a session's answer ends at the budget,
+counted from the start of the call, with "still working". The answer then comes
+as a reply. Asking the same again while it works sends nothing twice.
 
 Your own rules for the voice go in the file `voice_instructions_file` names,
 outside this repository: which session takes your proposals, which role answers

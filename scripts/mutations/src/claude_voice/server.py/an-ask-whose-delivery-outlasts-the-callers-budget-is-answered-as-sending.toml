@@ -1,0 +1,5 @@
+[[rule]]
+name = "an ask whose delivery outlasts the callers budget is answered as sending"
+file = "src/claude_voice/server.py"
+find = '^            return sending_on\(str\(target\["sessionId"\]\), str\(target\["name"\]\), message, delivery\)$'
+replace = "            out = await delivery"
