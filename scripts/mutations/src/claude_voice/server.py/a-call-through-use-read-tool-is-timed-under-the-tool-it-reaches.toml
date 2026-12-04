@@ -1,0 +1,5 @@
+[[rule]]
+name = "a call through use_read_tool is timed under the tool it reaches"
+file = "src/claude_voice/server.py"
+find = '^    if tool == "use_read_tool" and isinstance\(inner, str\) and PLAIN_TOOL.fullmatch\(inner\):$'
+replace = "    if False:"

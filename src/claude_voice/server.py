@@ -449,6 +449,21 @@ def _trace_of(params: dict[str, Any]) -> str | None:
     return str(meta.get("trace_id") or "") or None
 
 
+PLAIN_TOOL = re.compile(r"[A-Za-z0-9_-]{1,64}")  # a name the voice gives that may become a timing key
+
+
+def tool_named(params: dict[str, Any]) -> str:
+    """The tool a call is timed and logged under: a call through use_read_tool also names the
+    tool it reaches, so a slow plugin tool shows by itself."""
+    tool = str(params.get("name", ""))
+    arguments = params.get("arguments")
+    inner = arguments.get("name") if isinstance(arguments, dict) else None
+    # RULE: a call through use_read_tool is timed under the tool it reaches
+    if tool == "use_read_tool" and isinstance(inner, str) and PLAIN_TOOL.fullmatch(inner):
+        return f"{tool}:{inner}"
+    return tool
+
+
 def _error_text(result: Any) -> str:
     """The first text of a failed tool result, which says what went wrong."""
     content = getattr(result, "content", None) or (result.get("content") if isinstance(result, dict) else None)
@@ -501,7 +516,7 @@ async def log_requests(ctx, call_next):
     kept for the courier too, so one search follows a turn through every part.
     """
     params = ctx.params if isinstance(ctx.params, dict) else {}
-    tool = str(params.get("name", ""))
+    tool = tool_named(params)
     what = f"{ctx.method} {tool}".rstrip()
     trace = _trace_of(params)
     with contextlib.suppress(TypeError):

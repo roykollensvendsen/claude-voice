@@ -11,6 +11,7 @@ from mcp.types import ToolAnnotations
 from test_plugins import bridge
 
 from claude_voice import config, plugins
+from claude_voice import server as server_module
 from claude_voice.server import build_server
 from claude_voice.sessions import SessionManager
 from claude_voice.store import Store
@@ -146,6 +147,32 @@ async def test_use_read_tool_only_reads(tmp_path):
     async with Client(bridge(tmp_path, [GARAGE], factory=lambda p: Client(fake))) as c:
         listed = {t.name: t for t in (await c.list_tools()).tools}
     assert listed["use_read_tool"].annotations.read_only_hint is True
+
+
+async def test_a_call_through_use_read_tool_is_timed_under_the_tool_it_reaches(tmp_path, caplog):
+    """Timings under the outer name alone would hide which plugin tool is slow."""
+    fake, _ = garage()
+    caplog.set_level("INFO", logger="claude_voice")
+    await use(bridge(tmp_path, [GARAGE], factory=lambda p: Client(fake)), "garage_status", {})
+    timed = {t["name"] for t in server_module.METRICS.snapshot()["tools"]}
+    assert "use_read_tool:garage_status" in timed
+    assert "mcp tools/call use_read_tool:garage_status -> ok" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("params", "named"),
+    [
+        ({"name": "use_read_tool", "arguments": {"name": "weather_now"}}, "use_read_tool:weather_now"),
+        ({"name": "use_read_tool", "arguments": {"name": "x" * 65}}, "use_read_tool"),
+        ({"name": "use_read_tool", "arguments": {"name": "a b"}}, "use_read_tool"),
+        ({"name": "use_read_tool", "arguments": {"name": 3}}, "use_read_tool"),
+        ({"name": "use_read_tool", "arguments": "weather_now"}, "use_read_tool"),
+        ({"name": "health", "arguments": {"name": "weather_now"}}, "health"),
+    ],
+)
+def test_only_a_plain_tool_name_is_added_to_the_timing_key(params, named):
+    """The voice chooses the inner name, so only a short plain name may become a key."""
+    assert server_module.tool_named(params) == named
 
 
 async def test_the_log_names_the_tool_use_read_tool_reached(tmp_path, caplog):
