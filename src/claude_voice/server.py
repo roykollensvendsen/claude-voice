@@ -2025,6 +2025,15 @@ def build_server(
             **({"note": " ".join(notes)} if notes else {}),
         }
 
+    def start_name(start: role_start.Start) -> str:
+        """The name a role starts under. A builder keeps its own name, so a taken one refuses;
+        any other role gets a suffix, as before."""
+        role = org_now().place(str(start.folder), [start.name]).role
+        # RULE: a builder whose name is taken is refused, never given a suffix
+        if role is not None and role.builds() and start.name in renames.taken(live_sessions()):
+            raise ToolError(f"{start.name} is running already. Stop it before starting it again")
+        return unused_name(start.name)
+
     def unused_name(wanted: str) -> str:
         taken = renames.taken(live_sessions())
         while wanted in taken:
@@ -2061,7 +2070,7 @@ def build_server(
     async def launch_held(role: str, start: role_start.Start, task: str | None) -> dict[str, Any]:
         """Start the role, with its start lock held by the caller, and record what started."""
         folder = start.folder
-        name = unused_name(start.name)
+        name = start_name(start)
         mode = start.mode  # checked with the rest of the start: only dontAsk, or none
         how, _, _ = how_to_start(str(folder), name, None, None)
         try:
