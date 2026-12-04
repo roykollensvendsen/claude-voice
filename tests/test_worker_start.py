@@ -339,3 +339,85 @@ def test_a_start_for_an_issue_with_no_words_still_names_the_issue():
 
 async def test_another_programme_s_manager_hears_nothing_of_a_role_start(tmp_path, world, monkeypatch):  # noqa: F811
     assert await heard_after_start(tmp_path, world, monkeypatch, led("food")) == []
+
+
+# -- builders with no record from the bridge ---------------------------------------------------
+
+
+def gap_bridge(tmp_path, made, monkeypatch, launched=False):
+    """A bridge whose chart has builder NAME and manager LEAD, both running, and what LEAD hears."""
+    monkeypatch.setattr(org, "load", lambda folders: led())
+    home, _, live, table = made
+    for name in (NAME, LEAD):
+        row = {"pid": PID, "sessionId": f"sid-{name}", "cwd": str(home), "name": name, "kind": "bg", "status": "idle"}
+        (live / f"{name}.json").write_text(json.dumps(row), encoding="utf-8")
+    store = Store(tmp_path / "b.db")
+    if launched:
+        store.set_setting("role:contribute", {"name": NAME, "id": f"sid-{NAME}", "pid": PID, "started": "1"})
+    heard: list[tuple[str, str]] = []
+
+    async def deliver(name, line):
+        heard.append((name, line))
+        return {"delivered": True}
+
+    m = SessionManager(store, project_root=home, client_factory=FakeClaude())
+    server = build_server(
+        m,
+        conversations=lambda **k: [],
+        live_dir=live,
+        start_background=Starter(live),
+        find_program=lambda name: None,
+        stop_background=Stopper(live),
+        start_seconds=1.0,
+        roles_file=table,
+        doctor_host=ReadyHost(),
+        deliver=deliver,
+    )
+    return server, store, heard
+
+
+async def looked(server, times=2):
+    for _ in range(times):
+        await server.unbound_check()
+        for task in list(server.deliveries_in_flight):
+            await task
+
+
+async def test_a_builder_with_no_record_from_the_bridge_is_told_to_its_manager_once_per_name(
+    tmp_path,
+    world,  # noqa: F811
+    monkeypatch,
+):
+    server, store, heard = gap_bridge(tmp_path, world, monkeypatch)
+    await looked(server)
+    assert [(who, line.split(" ")[0]) for who, line in heard] == [(LEAD, NAME)]
+    assert "start_role" in heard[0][1]
+
+
+async def test_a_builder_the_bridge_launched_is_not_told_as_one_with_no_record(
+    tmp_path,
+    world,  # noqa: F811
+    monkeypatch,
+):
+    server, _, heard = gap_bridge(tmp_path, world, monkeypatch, launched=True)
+    await looked(server)
+    assert heard == []
+
+
+async def test_naming_a_builder_with_no_record_never_binds_resumes_or_claims_it(
+    tmp_path,
+    world,  # noqa: F811
+    monkeypatch,
+):
+    server, store, heard = gap_bridge(tmp_path, world, monkeypatch)
+    await looked(server)
+    assert heard and store.get_setting("role:contribute") is None
+    assert claims.Claims(store, lambda r: None).live() == []
+
+
+def test_a_builder_that_leaves_and_comes_back_with_no_record_is_told_again():
+    from claude_voice import binding_gap
+
+    gap = binding_gap.Gap()
+    assert gap.new(["b6"]) == ["b6"] and gap.new(["b6"]) == []
+    assert gap.new([]) == [] and gap.new(["b6"]) == ["b6"]

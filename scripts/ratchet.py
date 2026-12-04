@@ -95,6 +95,7 @@ LAYERS = {
             "uvlock",
             "role_lock",
             "worker_cap",
+            "binding_gap",
             "session_hook",
             "literal_gh",
             "org_rules",

@@ -1,0 +1,5 @@
+[[rule]]
+name = "a builder with no record from the bridge is told to its manager once per name"
+file = "src/claude_voice/binding_gap.py"
+find = '^        fresh = \[name for name in now if name not in self\.told\]$'
+replace = '        fresh = now'

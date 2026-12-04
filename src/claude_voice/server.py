@@ -43,6 +43,7 @@ from . import (
     answers,
     api,
     backlog,
+    binding_gap,
     boxes,
     calllog,
     claims,
@@ -1070,6 +1071,8 @@ def build_server(
                         await tell_stuck()
                     with background_step("role stall", failures):
                         await tell_role_stall()
+                    with background_step("builders with no record", failures):
+                        await tell_unbound()
                     with background_step("temporary disk", failures):
                         await tell_temp_disk()  # at most every ten minutes
                     with background_step("refusal queue", failures):
@@ -1678,6 +1681,27 @@ def build_server(
             role_told = asyncio.ensure_future(tell_one(name, line))
             in_flight.add(role_told)
             role_told.add_done_callback(in_flight.discard)
+
+    unbound_told = binding_gap.Gap()
+
+    def unbound_now() -> list[tuple[str, str]]:
+        """(manager, line) for each builder newly seen running with no record from the bridge."""
+        chart, rows = org_now(), reachable()
+        place, bound = chart.placer(), launched_roles()
+        found: dict[str, org.Programme | None] = {}
+        for d in rows:
+            at = place(d)
+            if at.role is not None and at.role.builds() and str(d.get("sessionId")) not in bound:
+                found[str(d.get("name") or d.get("sessionId"))] = at.programme
+        fresh = unbound_told.new(found)
+        return [(lead, binding_gap.line(name)) for name in fresh for lead in managers_of(found[name], rows, place)]
+
+    async def tell_unbound() -> None:
+        """Tell a programme's manager once of each builder that runs with no record (#403)."""
+        for name, line in await asyncio.to_thread(unbound_now):
+            sent = asyncio.ensure_future(tell_one(name, line, what="a builder with no record"))
+            in_flight.add(sent)
+            sent.add_done_callback(in_flight.discard)
 
     def keep_roster() -> None:
         """Write each running session's row to the sessions file, when the bridge keeps one."""
@@ -3542,6 +3566,7 @@ def build_server(
     mcp.stalled_check = tell_stalled  # type: ignore[attr-defined]  # for tests
     mcp.stuck_check = tell_stuck  # type: ignore[attr-defined]  # for tests
     mcp.role_stall_check = tell_role_stall  # type: ignore[attr-defined]  # for tests
+    mcp.unbound_check = tell_unbound  # type: ignore[attr-defined]  # for tests
     mcp.temp_disk_check = check_temp_disk  # type: ignore[attr-defined]  # for tests
     mcp.temp_disk_tell = tell_temp_disk  # type: ignore[attr-defined]  # for tests
     mcp.queue_refusals = queue_refusals  # type: ignore[attr-defined]  # for tests
