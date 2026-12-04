@@ -2282,7 +2282,14 @@ def build_server(
             host, table.get("contribute"), port=bridge_port, roles=table, model=repos.sessions.model
         )
         report["checks"] += [*config.check_paths(repos), launch.check(repos.sessions, find_program, desktop)]
+        report["checks"].append(doctor.unrecorded_builders(running_builders(), set(launched_roles())))
         return report
+
+    def running_builders() -> list[tuple[str, str]]:
+        """Each running session the org chart places as a builder role, with that role's name."""
+        place = org_now().placer()
+        # RULE: the doctor checks only the running sessions the org chart places as builder roles
+        return [(str(d.get("sessionId")), r.name) for d in reachable() if (r := place(d).role) and r.builds()]
 
     @tool(annotations=READ_ONLY)
     def check_dependencies() -> dict[str, Any]:

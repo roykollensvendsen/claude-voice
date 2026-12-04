@@ -204,6 +204,10 @@ changed; a session inside a tool call is moving. A holder with no running
 session keeps its claim. Another role may then take the issue, and only the old
 holder's sessions are told.
 
+Only a builder the bridge started as its role can claim. The bridge's health
+check names each running builder role it did not start that way, with the fix:
+close that session and start it again by its role.
+
 When none of that role's running sessions has moved for 30 minutes, the
 programme's manager gets one line: "Builder B6 has shown no movement for 30 min
 on a taken item." Movement means the conversation grew or the status changed.

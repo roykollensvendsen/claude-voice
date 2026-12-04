@@ -1,0 +1,5 @@
+[[rule]]
+name = "the doctor checks only the running sessions the org chart places as builder roles"
+file = "src/claude_voice/server.py"
+find = '^        return \[\(str\(d\.get\("sessionId"\)\), r\.name\) for d in reachable\(\) if \(r := place\(d\)\.role\) and r\.builds\(\)\]$'
+replace = '        return [(str(d.get("sessionId")), r.name) for d in reachable() if (r := place(d).role)]'

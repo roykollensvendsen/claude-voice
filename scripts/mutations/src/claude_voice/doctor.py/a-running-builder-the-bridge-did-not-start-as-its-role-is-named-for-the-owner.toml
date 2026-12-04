@@ -1,0 +1,5 @@
+[[rule]]
+name = "a running builder the bridge did not start as its role is named for the owner"
+file = "src/claude_voice/doctor.py"
+find = '^    missing = sorted\(\{name for sid, name in running if sid not in launched\}\)$'
+replace = '    missing = sorted({name for sid, name in running})'

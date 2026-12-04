@@ -7,6 +7,7 @@ import sys
 
 import pytest
 from fakes import FakeClaude
+from mcp.client import Client
 
 from claude_voice import claims, idle
 from claude_voice.server import build_server
@@ -121,6 +122,18 @@ async def test_an_idle_builder_whose_only_free_item_another_role_claimed_is_not_
     await asyncio.wait_for(server.idle_check(), 5)
     await settle(server)
     assert deliver.sent == []
+
+
+async def test_the_doctor_checks_only_the_running_sessions_the_org_chart_places_as_builder_roles(tmp_path, pids):
+    server, _ = make_bridge(tmp_path, pids, Answers({"delivered": True, "detail": ""}))
+    async with Client(server) as client:
+        report = (await client.call_tool("check_dependencies", {})).structured_content
+    found = next(c for c in report["checks"] if c["id"] == "builders_recorded")
+    assert not found["ok"]
+    assert found["detail"] == (
+        "builder role Builder B5 runs with no role record; builder role Builder B6 runs with no role record"
+    )
+    assert "Manager" not in found["detail"]
 
 
 async def test_a_line_about_one_idle_builder_the_courier_never_tried_is_sent_again_next_minute(tmp_path, pids):
