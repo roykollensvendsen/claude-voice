@@ -193,6 +193,30 @@ def test_a_worktree_holding_ignored_files_that_are_not_caches_is_kept(cleaner, r
     assert f"keep worktree {place}: it holds ignored files that are not caches: CLAUDE.local.md" in out
 
 
+CACHEDIR_SIGNATURE = "Signature: 8a477f597d28d172789f06886806bc55\n# a cache, made again by its tool\n"
+
+
+def test_an_ignored_folder_that_tags_itself_as_a_cache_is_taken_as_one(cleaner, repo, never, capsys):
+    """A folder holding a CACHEDIR.TAG that starts with the standard signature is a cache."""
+    _ignore(repo, ".tool-cache/")
+    place = _worktree(repo, "done", "feat/done")
+    (place / ".tool-cache").mkdir()
+    (place / ".tool-cache/CACHEDIR.TAG").write_text(CACHEDIR_SIGNATURE)
+    (place / ".tool-cache/data").write_text("made again\n")
+    _run(cleaner, repo, never)
+    assert f"would remove worktree {place}" in (out := capsys.readouterr().out) and "takes ignored .tool-cache/" in out
+
+
+def test_a_cache_tag_without_the_standard_signature_does_not_make_a_cache(cleaner, repo, never, capsys):
+    _ignore(repo, "keep-me/")
+    place = _worktree(repo, "done", "feat/done")
+    (place / "keep-me").mkdir()
+    (place / "keep-me/CACHEDIR.TAG").write_text("not the signature\n")
+    _run(cleaner, repo, never, "--apply")
+    assert place.exists()
+    assert "it holds ignored files that are not caches: keep-me/" in capsys.readouterr().out
+
+
 def test_a_worktree_a_program_started_working_in_is_kept(cleaner, repo, never, capsys):
     place = _worktree(repo, "done", "feat/done")
     looks = iter([[], [place]])  # nobody in it when planned; somebody by the time it would go
