@@ -44,6 +44,8 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   ready plugin tool that the approval and the live listing both mark read-only. It
   never reaches a bridge tool or a tool that presses. `[voice] dispatcher = false`
   leaves it out (#405).
+- Health's timings, the log and the call log name a call through `use_read_tool` by
+  the tool it reaches too, as `use_read_tool:weather_now`, so a slow one shows.
 
 ### Changed
 
