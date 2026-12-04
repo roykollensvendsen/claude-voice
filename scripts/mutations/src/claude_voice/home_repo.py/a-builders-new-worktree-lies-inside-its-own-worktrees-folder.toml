@@ -1,0 +1,5 @@
+[[rule]]
+name = "a builders new worktree lies inside its own worktrees folder"
+file = "src/claude_voice/home_repo.py"
+find = '^\s*if target is None or not _in_worktrees\(os\.path\.join\(path, os\.path\.expanduser\(target\)\), folder\):$'
+replace = 'if False:'

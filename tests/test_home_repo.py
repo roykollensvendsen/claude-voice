@@ -160,6 +160,43 @@ def test_a_line_the_guard_cannot_split_is_refused(home):
     assert said('gh pr view "1', home)
 
 
+# -- task folders -------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git worktree add .worktrees/fix-x -b fix/x origin/main",
+        "git worktree add -b fix/x .worktrees/fix-x origin/main",
+        "git -C .worktrees worktree add new-task -b fix/y",
+    ],
+)
+def test_a_new_worktree_inside_the_folders_own_worktrees_folder_passes(home, command):
+    assert said(command, home) is None
+
+
+@pytest.mark.parametrize(
+    "target",
+    ["../x", ".worktrees/../../x", "/elsewhere/x", "worktrees/x", ".worktrees", ".worktrees/", "~/x"],
+)
+def test_a_builders_new_worktree_lies_inside_its_own_worktrees_folder(home, target):
+    assert ".worktrees/<task>" in said(f"git worktree add {target} -b fix/x", home)
+
+
+def test_a_worktree_add_with_no_folder_is_refused(home):
+    assert said("git worktree add -b fix/x", home)
+
+
+@posix_only
+def test_a_worktrees_folder_linked_to_somewhere_else_is_refused(tmp_path):
+    folder = tmp_path / "clone"
+    away = tmp_path / "away"
+    folder.mkdir()
+    away.mkdir()
+    (folder / ".worktrees").symlink_to(away, target_is_directory=True)
+    assert said("git worktree add .worktrees/fix-x -b fix/x", folder)
+
+
 # -- who is held to it --------------------------------------------------------------------
 
 

@@ -37,6 +37,10 @@ FETCHING = frozenset({"clone", "fetch", "ls-remote", "pull"})
 #: git options before the subcommand that take a value as the next word.
 GIT_VALUES = frozenset({"-c", "--config-env", "--git-dir", "--work-tree", "--namespace"})
 WRAPPERS = frozenset({"env", "command", "exec"})
+#: Where a builder's task folders live, inside its own clone and kept out of git.
+WORKTREES = ".worktrees"
+#: `git worktree add` options that take a value as the next word.
+WORKTREE_VALUES = frozenset({"-b", "-B", "--reason"})
 ASSIGNMENT = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)=(.*)", re.DOTALL)
 
 
@@ -175,12 +179,37 @@ def _git(args: list[str], upstream: str, folder: str, here: str) -> str | None:
     # RULE: a builders git run outside its own folder is refused
     if not inside(path, folder):
         return f"git would run in {path}, outside {folder}"
+    if rest[:2] == ["worktree", "add"]:
+        target = _worktree_target(rest[2:])
+        # RULE: a builders new worktree lies inside its own worktrees folder
+        if target is None or not _in_worktrees(os.path.join(path, os.path.expanduser(target)), folder):
+            return f"a new worktree goes in {os.path.join(folder, WORKTREES)}/<task>, inside the folder"
     if rest[:1] and rest[0] in FETCHING:
         for word in rest[1:]:
             # RULE: a builders clone or fetch of another repository is refused
             if ADDRESS.search(word) and repo_name(word) != repo_name(upstream):
                 return f"it reaches {word}"
     return None
+
+
+def _worktree_target(args: list[str]) -> str | None:
+    """The folder `git worktree add` makes, or None when it gives none."""
+    while args:
+        if args[0] in WORKTREE_VALUES:
+            args = args[2:]
+        elif args[0].startswith("-"):
+            args = args[1:]
+        else:
+            return args[0]
+    return None
+
+
+def _in_worktrees(path: str, folder: str) -> bool:
+    """Whether `path` is a task folder strictly inside the folder's own worktrees folder, and
+    still inside the folder once links are followed, so a linked worktrees folder never counts."""
+    worktrees = os.path.join(os.path.expanduser(folder), WORKTREES)
+    beneath = inside(path, worktrees) and inside(path, folder)
+    return beneath and os.path.normpath(path) != os.path.normpath(worktrees)
 
 
 def _git_folder(args: list[str], here: str) -> tuple[list[str], str]:
