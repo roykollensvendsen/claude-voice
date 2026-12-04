@@ -1,0 +1,5 @@
+[[rule]]
+name = "every builder idle leaves it to the whole programme flag"
+file = "src/claude_voice/idle.py"
+find = '^        if not p\.backlog or self\._all_idle\(p, rows, place\):$'
+replace = '        if not p.backlog:'

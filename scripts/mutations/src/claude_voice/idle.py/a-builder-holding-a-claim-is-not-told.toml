@@ -1,0 +1,5 @@
+[[rule]]
+name = "a builder holding a claim is not told"
+file = "src/claude_voice/idle.py"
+find = '^        held = backlog\.taken\(text\) \| .*$'
+replace = '        held = backlog.taken(text)'

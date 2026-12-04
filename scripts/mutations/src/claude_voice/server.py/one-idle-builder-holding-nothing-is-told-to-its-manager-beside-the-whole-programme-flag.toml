@@ -1,0 +1,5 @@
+[[rule]]
+name = "one idle builder holding nothing is told to its manager beside the whole programme flag"
+file = "src/claude_voice/server.py"
+find = '^        to_managers: list\[idle\.Flag \| idle\.RoleFlag\] = \[\*whole, \*one_idle\]$'
+replace = '        to_managers: list[idle.Flag | idle.RoleFlag] = [*whole]'

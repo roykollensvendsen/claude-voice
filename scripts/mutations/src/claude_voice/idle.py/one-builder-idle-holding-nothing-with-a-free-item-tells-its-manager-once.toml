@@ -1,0 +1,5 @@
+[[rule]]
+name = "one builder idle holding nothing with a free item tells its manager once"
+file = "src/claude_voice/idle.py"
+find = '^        fresh = \[f for key, f in now\.items\(\) if key not in self\.flagged\]$'
+replace = '        fresh = list(now.values())'

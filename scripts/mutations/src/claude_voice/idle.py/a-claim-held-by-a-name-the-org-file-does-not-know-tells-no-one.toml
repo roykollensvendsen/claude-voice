@@ -1,0 +1,5 @@
+[[rule]]
+name = "a claim held by a name the org file does not know tells no one"
+file = "src/claude_voice/idle.py"
+find = '^        return _unknown_holder\(p, live\)$'
+replace = '        return False'
