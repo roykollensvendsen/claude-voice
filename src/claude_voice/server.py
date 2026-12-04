@@ -2170,15 +2170,11 @@ def build_server(
     def start_told(name: str, folder: str, line: str) -> None:
         """Tell the managers of the started role's programme, each on a task of its own."""
         chart = org_now()
-        at = chart.place(folder, [name])
-        place = chart.placer()
-        for d in reachable() if at.programme is not None else []:
-            lead = place(d)
-            # RULE: every role start is told to its programme's manager, with the route it came by
-            if lead.programme is at.programme and lead.role is not None and lead.role.code == "manager":
-                sent = asyncio.ensure_future(tell_one(address(d), line, what="a role start"))
-                in_flight.add(sent)
-                sent.add_done_callback(in_flight.discard)
+        # RULE: every role start is told to its programme's manager, with the route it came by
+        for lead in managers_of(chart.place(folder, [name]).programme, reachable(), chart.placer()):
+            sent = asyncio.ensure_future(tell_one(lead, line, what="a role start"))
+            in_flight.add(sent)
+            sent.add_done_callback(in_flight.discard)
 
     @tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False))
     async def start_role(
