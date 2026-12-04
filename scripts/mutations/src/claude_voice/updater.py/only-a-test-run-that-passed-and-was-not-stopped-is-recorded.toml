@@ -1,0 +1,5 @@
+[[rule]]
+name = "only a test run that passed and was not stopped is recorded"
+file = "src/claude_voice/updater.py"
+find = '^    if runs is not None and done\.code == 0 and not done\.note and _good\(used\):$'
+replace = '    if runs is not None and _good(used):'

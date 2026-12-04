@@ -1,0 +1,5 @@
+[[rule]]
+name = "the test run cap is three times the largest of the newest five good runs and never below 540"
+file = "src/claude_voice/updater.py"
+find = '^        cap = max\(TESTS_CPU_CAP, 3 \* top\)$'
+replace = '        cap = 3 * top'
