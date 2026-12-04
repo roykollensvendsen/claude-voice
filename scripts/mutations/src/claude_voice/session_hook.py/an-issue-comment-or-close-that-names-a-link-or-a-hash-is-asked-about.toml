@@ -1,0 +1,5 @@
+[[rule]]
+name = "an issue comment or close that names a link or a hash is asked about"
+file = "src/claude_voice/session_hook.py"
+find = '^\s*if ELSEWHERE\.search\(command\):$'
+replace = 'if False:'
