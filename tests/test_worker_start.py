@@ -8,7 +8,7 @@ import pytest
 from mcp.client import Client
 from test_roles import PID, FakeClaude, ReadyHost, Starter, Stopper, bridge, ready_clone, world  # noqa: F401
 
-from claude_voice import config, lineage, org
+from claude_voice import claims, config, lineage, org
 from claude_voice.server import build_server
 from claude_voice.sessions import SessionManager
 from claude_voice.store import Store
@@ -177,3 +177,83 @@ def test_the_worker_cap_counts_a_claude_code_session_once_not_the_claude_code_pr
     parents = {10: 1, 11: 10, 12: 1, 13: 99}
     counted = worker_cap.running(lambda pid: pid in {10, 11, 12}, pids=[10, 11, 12, 13], parent=parents.get)
     assert counted == [10, 12]
+
+
+# -- claim, then launch ---------------------------------------------------------------------
+
+REPO = "owner/repo"
+
+
+def claims_now(tmp_path):
+    return {
+        (c["repo"], c["issue"]): c["holder"] for c in claims.Claims(Store(tmp_path / "b.db"), lambda r: None).live()
+    }
+
+
+class Watching(Starter):
+    """The roles tests' starter, also noting which claims were held when the launch began."""
+
+    def __init__(self, live, tmp_path, fail=False):
+        super().__init__(live)
+        self.tmp_path, self.fail, self.seen = tmp_path, fail, []
+
+    async def __call__(self, cwd, name, **kw):
+        self.seen.append(claims_now(self.tmp_path))
+        if self.fail:
+            raise RuntimeError("no terminal")
+        await super().__call__(cwd, name, **kw)
+
+
+async def start_for(tmp_path, made, starter, issue=7):
+    async with Client(bridge(tmp_path, made, starter)) as c:
+        return await c.call_tool("start_role", {"role": "contribute", "issue": issue, "repo": REPO})
+
+
+async def test_a_start_for_an_issue_claims_it_before_anything_is_launched(tmp_path, world):  # noqa: F811
+    ready_clone(world)
+    starter = Watching(world[2], tmp_path)
+    out = await start_for(tmp_path, world, starter)
+    assert not out.is_error and starter.seen == [{(REPO, 7): "contribute"}]
+    assert claims_now(tmp_path) == {(REPO, 7): "contribute"}
+
+
+async def test_a_start_for_an_issue_another_role_holds_starts_nothing(tmp_path, world):  # noqa: F811
+    ready_clone(world)
+    claims.Claims(Store(tmp_path / "b.db"), lambda r: None).take(REPO, 7, "b5", [])
+    starter = Watching(world[2], tmp_path)
+    out = await start_for(tmp_path, world, starter)
+    assert out.is_error and "held by b5" in out.content[0].text and "Nothing was started" in out.content[0].text
+    assert starter.seen == [] and claims_now(tmp_path) == {(REPO, 7): "b5"}
+
+
+async def test_a_failed_start_frees_only_the_claim_it_just_wrote(tmp_path, world):  # noqa: F811
+    ready_clone(world)
+    record = claims.Claims(Store(tmp_path / "b.db"), lambda r: None)
+    record.take(REPO, 8, "contribute", [])  # the same role's claim on another issue stays
+    record.take(REPO, 9, "b5", [])  # and so does another role's
+    out = await start_for(tmp_path, world, Watching(world[2], tmp_path, fail=True))
+    assert out.is_error and claims_now(tmp_path) == {(REPO, 8): "contribute", (REPO, 9): "b5"}
+    freed = [e for e in record.log() if e["event"] == "released"]
+    assert [(e["issue"], e["detail"]) for e in freed] == [(7, "the start that took it failed")]
+
+
+async def test_a_failed_start_keeps_a_claim_the_role_already_held(tmp_path, world):  # noqa: F811
+    ready_clone(world)
+    claims.Claims(Store(tmp_path / "b.db"), lambda r: None).take(REPO, 7, "contribute", [])
+    out = await start_for(tmp_path, world, Watching(world[2], tmp_path, fail=True))
+    assert out.is_error and claims_now(tmp_path) == {(REPO, 7): "contribute"}
+
+
+def test_a_failed_start_never_frees_a_claim_taken_at_another_time(tmp_path):
+    record = claims.Claims(Store(tmp_path / "b.db"), lambda r: None, clock=lambda: 100.0)
+    took = record.take(REPO, 7, "contribute", [])
+    assert took.taken_at == 100.0
+    assert not record.release_own(REPO, 7, "contribute", 99.0)
+    assert not record.release_own(REPO, 7, "b5", 100.0)
+    assert record.release_own(REPO, 7, "contribute", 100.0) and record.live() == []
+
+
+def test_a_renewed_claim_was_not_written_by_this_call(tmp_path):
+    record = claims.Claims(Store(tmp_path / "b.db"), lambda r: None)
+    record.take(REPO, 7, "contribute", [])
+    assert record.take(REPO, 7, "contribute", []).taken_at is None

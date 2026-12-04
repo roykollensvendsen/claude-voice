@@ -1,0 +1,5 @@
+[[rule]]
+name = "a failed start frees only the claim it just wrote"
+file = "src/claude_voice/claims.py"
+find = '^                "DELETE FROM claims WHERE taken_at=\? AND repo=\? AND issue=\? AND holder=\?",$'
+replace = '                "DELETE FROM claims WHERE taken_at IS NOT ? AND repo=? AND issue=? AND holder=?",'
