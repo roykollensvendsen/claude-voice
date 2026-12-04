@@ -1,0 +1,5 @@
+[[rule]]
+name = "without a checkout the temporary bare clone is removed even when it fails"
+file = "scripts/review_prep.py"
+find = '^    with tempfile\.TemporaryDirectory\(prefix="review-prep-", dir=scratch\) as folder:$'
+replace = '    with tempfile.TemporaryDirectory(prefix="review-prep-", dir=scratch, delete=False) as folder:'

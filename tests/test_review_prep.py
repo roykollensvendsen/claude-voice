@@ -197,3 +197,55 @@ def test_new_tests_red_first_lines_and_checks(repo, tmp_path, terms):
 def test_each_changed_workflow_says_whether_it_cancels_only_stale_pull_request_runs(repo, tmp_path, terms):
     facts, _ = prep(repo, tmp_path, terms)
     assert facts["concurrency"] == {".github/workflows/checks.yml": True, ".github/workflows/other.yml": False}
+
+
+def _without_clone(repo, tmp_path, terms, scratch):
+    """Prepare from the repository as a remote, as GitHub would be, with no checkout given."""
+    git(repo["path"], "update-ref", "refs/pull/7/head", repo["commits"][-1])
+    written = review_prep.prepare(
+        "someone/shop",
+        7,
+        None,
+        remote=str(repo["path"]),
+        scratch=scratch,
+        terms=terms,
+        out=tmp_path / "prep-bare",
+        reviews=tmp_path / "reviews",
+        gh=fake_gh(repo),
+    )
+    return json.loads(written.read_text()), written
+
+
+def test_without_a_checkout_the_prep_file_is_the_same_as_with_one(repo, tmp_path, terms):
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    bare, bare_written = _without_clone(repo, tmp_path, terms, scratch)
+    checked, checked_written = prep(repo, tmp_path, terms)
+    bare.pop("at"), checked.pop("at")
+    assert bare == checked
+    assert bare_written.with_suffix(".patch").read_text() == checked_written.with_suffix(".patch").read_text()
+
+
+def test_without_a_checkout_no_folder_is_left_behind(repo, tmp_path, terms):
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    _without_clone(repo, tmp_path, terms, scratch)
+    assert list(scratch.iterdir()) == []
+
+
+def test_without_a_checkout_the_temporary_bare_clone_is_removed_even_when_it_fails(repo, tmp_path, terms):
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    with pytest.raises(SystemExit):
+        review_prep.prepare(
+            "someone/shop",
+            7,
+            None,
+            remote=str(tmp_path / "no-such-repository"),
+            scratch=scratch,
+            terms=terms,
+            out=tmp_path / "prep-bare",
+            reviews=tmp_path / "reviews",
+            gh=fake_gh(repo),
+        )
+    assert list(scratch.iterdir()) == []
