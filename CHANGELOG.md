@@ -67,6 +67,8 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 - The prompt sorting sends a merge made through GitHub's API to the owner, as it does for `gh pr merge`.
 - The plugin template's guide gives the sentence that ends a yes-or-no question, so the voice
   waits for the owner's answer in a new plugin too (#423).
+- The owner's ask waivers may now name `Bash(gh issue comment*)` too, so a builder's
+  folder can comment on issues without a box each time. Every other comment form still asks.
 
 ### Fixed
 
