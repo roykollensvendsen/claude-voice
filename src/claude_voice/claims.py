@@ -26,21 +26,8 @@ from typing import Any
 
 from .store import Store
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS claims(
-  repo TEXT NOT NULL,
-  issue INTEGER NOT NULL,
-  holder TEXT NOT NULL,
-  taken_at REAL NOT NULL,
-  renewed_at REAL NOT NULL,
-  files TEXT NOT NULL,
-  PRIMARY KEY(repo, issue)
-);
-CREATE TABLE IF NOT EXISTS claim_log(
-  ts REAL NOT NULL, repo TEXT NOT NULL, issue INTEGER NOT NULL,
-  holder TEXT NOT NULL, event TEXT NOT NULL, detail TEXT
-);
-"""
+#: The tables live in the store's own schema, made when the store opens, so opening this
+#: record runs no script on the shared connection.
 
 #: One insert that wins only where no claim is held: two callers never both win.
 TAKE = "INSERT INTO claims VALUES (?,?,?,?,?,?) ON CONFLICT(repo, issue) DO NOTHING"
@@ -86,8 +73,8 @@ class Claims:
         clock: Callable[[], float] = time.time,
     ) -> None:
         """`idle_seconds(role)` is how long the role has shown no movement, or None if unknown."""
+        # RULE: opening the claims record never commits another writer's half-done write
         self.db = store.db
-        self.db.executescript(SCHEMA)
         self.idle_seconds, self.clock = idle_seconds, clock
 
     def _log(self, now: float, repo: str, issue: int, holder: str, event: str, detail: str | None = None) -> None:

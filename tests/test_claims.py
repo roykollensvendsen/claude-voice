@@ -89,6 +89,14 @@ def test_two_roles_racing_for_one_free_issue_get_one_win(tmp_path):
     assert {r.holder for r in results} == {winner}
 
 
+def test_opening_the_claims_record_never_commits_another_writer_s_half_done_write(tmp_path):
+    store = Store(tmp_path / "b.db")
+    store.db.execute("INSERT INTO settings VALUES ('half', '1', 0)")  # a write still open on the shared connection
+    claims.Claims(store, lambda _role: None)
+    store.db.rollback()
+    assert store.db.execute("SELECT 1 FROM settings WHERE key = 'half'").fetchone() is None
+
+
 def test_a_claim_lapses_only_after_two_hours_with_no_movement_and_no_renewal(tmp_path):
     clock, idle = Clock(), {"b5": 0.0}
     b = book(tmp_path, idle=idle, clock=clock)

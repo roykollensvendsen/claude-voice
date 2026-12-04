@@ -90,6 +90,20 @@ CREATE TABLE IF NOT EXISTS old_names(
   claude_session_id TEXT NOT NULL,
   renamed_at REAL NOT NULL
 );
+-- Which role holds which issue (claims.py), and each change to a claim.
+CREATE TABLE IF NOT EXISTS claims(
+  repo TEXT NOT NULL,
+  issue INTEGER NOT NULL,
+  holder TEXT NOT NULL,
+  taken_at REAL NOT NULL,
+  renewed_at REAL NOT NULL,
+  files TEXT NOT NULL,
+  PRIMARY KEY(repo, issue)
+);
+CREATE TABLE IF NOT EXISTS claim_log(
+  ts REAL NOT NULL, repo TEXT NOT NULL, issue INTEGER NOT NULL,
+  holder TEXT NOT NULL, event TEXT NOT NULL, detail TEXT
+);
 """
 
 UPDATABLE = {"claude_session_id", "label", "status", "last_error"}
