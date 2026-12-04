@@ -328,7 +328,7 @@ builder = false
 
 def builders_home(tmp_path, text=BUILDERS):
     (tmp_path / "acme" / ".claude").mkdir(parents=True)
-    (tmp_path / "acme" / ".claude" / "org.toml").write_text(text)
+    (tmp_path / "acme" / ".claude" / "org.toml").write_text(text, encoding="utf-8")
     (tmp_path / "state").mkdir()
     return org.load([tmp_path / "acme"])
 
