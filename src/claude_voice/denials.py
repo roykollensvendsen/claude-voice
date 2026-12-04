@@ -307,7 +307,12 @@ FILE_TOOLS = ("Edit", "Write", "Read", "NotebookEdit")
 #: "@cwd" is the folder the call runs in; a key ending in "?" is shown as yes or no.
 SHOWN: dict[str, list[tuple[str, str]]] = {
     "Bash": [("command", "command"), ("sandbox off", "dangerouslyDisableSandbox?"), ("folder", "@cwd")],
-    "Edit": [("file", "file_path"), ("replaces", "old_string"), ("with", "new_string"), ("every match", "replace_all?")],
+    "Edit": [
+        ("file", "file_path"),
+        ("replaces", "old_string"),
+        ("with", "new_string"),
+        ("every match", "replace_all?"),
+    ],
     "Write": [("file", "file_path"), ("content", "content")],
 }
 

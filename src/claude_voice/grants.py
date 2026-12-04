@@ -41,9 +41,7 @@ CREATE TABLE IF NOT EXISTS refused_log(
   signin TEXT NOT NULL
 );
 """
-TAKE = (
-    "DELETE FROM refused_grants WHERE session=? AND pid=? AND started=? AND tool=? AND hash=? RETURNING row"
-)
+TAKE = "DELETE FROM refused_grants WHERE session=? AND pid=? AND started=? AND tool=? AND hash=? RETURNING row"
 EXPIRE = "DELETE FROM refused_grants WHERE expires_at < ? RETURNING row, session, tool, hash"
 
 
@@ -59,7 +57,9 @@ class Grants:
                 self._log("ended", *row)
 
     def _log(self, event: str, row: str, session: str, tool: str, call: str, signin: str = "") -> None:
-        self.db.execute("INSERT INTO refused_log VALUES (?,?,?,?,?,?,?)", (self.clock(), event, row, session, tool, call, signin))
+        self.db.execute(
+            "INSERT INTO refused_log VALUES (?,?,?,?,?,?,?)", (self.clock(), event, row, session, tool, call, signin)
+        )
 
     def note(self, event: str, row: denials.Row, signin: str = "") -> None:
         """One line in the log, for a row offered or answered no."""

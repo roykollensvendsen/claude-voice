@@ -168,7 +168,9 @@ def test_only_a_row_the_page_would_show_is_logged_as_offered(held, monkeypatch):
     assert held.grants.log() == []
     monkeypatch.setattr(boxes, "cause", lambda box, rules, home: boxes.NOT_AUTO)
     other = {"command": "touch other.txt"}
-    held._offered(held.queue.add(SESSION, "", "Bash", phone_hook.call_hash("Bash", other, "/w"), "x", False, other, "/w"))
+    held._offered(
+        held.queue.add(SESSION, "", "Bash", phone_hook.call_hash("Bash", other, "/w"), "x", False, other, "/w")
+    )
     assert [x["event"] for x in held.grants.log()] == ["offered"]
 
 
