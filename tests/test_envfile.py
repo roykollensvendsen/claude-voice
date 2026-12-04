@@ -71,7 +71,8 @@ def bad_file(tmp_path):
         f"SPECIAL={MARK}a;{MARK}b\n"
         f'AFTER="{MARK}in"{MARK}tail\n'
         f"{MARK}notakey words\n"
-        f"export SPACED={MARK}a {MARK}b\n"
+        f"export SPACED={MARK}a {MARK}b\n",
+        encoding="utf-8",
     )
     return path
 
@@ -80,7 +81,7 @@ def test_no_value_text_ever_appears_in_what_the_check_says(tmp_path, monkeypatch
     path = bad_file(tmp_path)
     monkeypatch.setattr(envfile, "ENV_FILE", path)
     monkeypatch.setenv("CLAUDE_VOICE_ENV_FILE", str(path))
-    said = [str(p) for p in envfile.problems(path.read_text())]
+    said = [str(p) for p in envfile.problems(path.read_text(encoding="utf-8"))]
     main(["check"], env={"CLAUDE_VOICE_ROOT": str(tmp_path)}, login=lambda: (True, "signed in"))
     main(["check", "--json"], env={"CLAUDE_VOICE_ROOT": str(tmp_path)}, login=lambda: (True, "signed in"))
     with caplog.at_level(logging.WARNING):
@@ -92,7 +93,7 @@ def test_no_value_text_ever_appears_in_what_the_check_says(tmp_path, monkeypatch
 
 def test_the_check_names_each_problem_with_its_fix(tmp_path, monkeypatch, capsys):
     path = tmp_path / "env"
-    path.write_text("A=ok\nB=ok\nC=ok\nSOME_KEY=made up\n")
+    path.write_text("A=ok\nB=ok\nC=ok\nSOME_KEY=made up\n", encoding="utf-8")
     monkeypatch.setattr(envfile, "ENV_FILE", path)
     code = main(["check"], env={"CLAUDE_VOICE_ROOT": str(tmp_path)}, login=lambda: (True, "signed in"))
     assert code == 0
@@ -104,7 +105,7 @@ def test_the_check_names_each_problem_with_its_fix(tmp_path, monkeypatch, capsys
 
 def test_a_misread_env_file_line_is_a_warning_and_never_stops_the_check(tmp_path, monkeypatch, capsys):
     path = tmp_path / "env"
-    path.write_text("SOME_KEY=made up\n")
+    path.write_text("SOME_KEY=made up\n", encoding="utf-8")
     monkeypatch.setattr(envfile, "ENV_FILE", path)
     code = main(["check", "--json"], env={"CLAUDE_VOICE_ROOT": str(tmp_path)}, login=lambda: (True, "signed in"))
     out = json.loads(capsys.readouterr().out)
@@ -123,7 +124,7 @@ def test_a_missing_env_file_says_nothing(tmp_path, capsys):
 
 def test_the_bridge_logs_one_warning_line_per_problem(tmp_path, caplog):
     path = tmp_path / "env"
-    path.write_text("A=one two\n# fine\nB=ok\nC=$x\n")
+    path.write_text("A=one two\n# fine\nB=ok\nC=$x\n", encoding="utf-8")
     with caplog.at_level(logging.WARNING):
         envfile.warn(logging.getLogger("claude_voice"), {"CLAUDE_VOICE_ENV_FILE": str(path)})
     lines = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]

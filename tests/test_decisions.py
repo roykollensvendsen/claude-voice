@@ -295,7 +295,7 @@ def state(tmp_path):
 
 
 def write_lines(path, rows):
-    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
 
 
 @pytest.fixture
@@ -316,7 +316,7 @@ def test_the_command_accepts_a_recorded_yes_and_logs_the_check(state, projects, 
     write_lines(state / "decisions.jsonl", [line()])
     assert run(state, projects) == 0
     assert "accepted" in capsys.readouterr().out
-    logged = [json.loads(r) for r in (state / "decision-checks.jsonl").read_text().splitlines()]
+    logged = [json.loads(r) for r in (state / "decision-checks.jsonl").read_text(encoding="utf-8").splitlines()]
     assert logged[-1]["uuid"] == "u-yes" and logged[-1]["result"] == "accepted"
     assert logged[-1]["origin"] == "owner" and logged[-1]["quote_found"] and logged[-1]["sha_matched"]
 
@@ -324,7 +324,7 @@ def test_the_command_accepts_a_recorded_yes_and_logs_the_check(state, projects, 
 def test_the_command_accepts_a_yes_the_courier_carried(state, projects, capsys):
     write_lines(state / "decisions.jsonl", [line(uuid="u-said")])
     assert run(state, projects, uuid="u-said") == 0
-    logged = [json.loads(r) for r in (state / "decision-checks.jsonl").read_text().splitlines()]
+    logged = [json.loads(r) for r in (state / "decision-checks.jsonl").read_text(encoding="utf-8").splitlines()]
     assert logged[-1]["origin"] == "voice" and logged[-1]["quote_found"]
 
 

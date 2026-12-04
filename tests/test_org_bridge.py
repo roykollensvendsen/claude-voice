@@ -46,9 +46,9 @@ def pids():
 @pytest.fixture
 def world(tmp_path, pids):
     root = tmp_path / "src"
-    for folder, text in (("acme-robots", EXAMPLE.read_text()), ("shop", SHOP)):
+    for folder, text in (("acme-robots", EXAMPLE.read_text(encoding="utf-8")), ("shop", SHOP)):
         (root / folder / ".claude").mkdir(parents=True)
-        (root / folder / ".claude" / "org.toml").write_text(text)
+        (root / folder / ".claude" / "org.toml").write_text(text, encoding="utf-8")
     (root / "acme-robots" / ".claude" / "worktrees" / "w1").mkdir(parents=True)
     (root / "loose").mkdir()
     live = tmp_path / "live"
@@ -61,7 +61,9 @@ def world(tmp_path, pids):
     ]
     for pid, (name, sid, folder) in zip(pids, sessions, strict=False):
         record = {"pid": pid, "sessionId": sid, "cwd": str(root / folder), "name": name, "status": "idle"}
-        (live / f"{pid}.json").write_text(json.dumps({**record, "kind": "interactive", "updatedAt": 0}))
+        (live / f"{pid}.json").write_text(
+            json.dumps({**record, "kind": "interactive", "updatedAt": 0}), encoding="utf-8"
+        )
     return root, live
 
 
@@ -122,7 +124,7 @@ async def test_a_change_to_the_programmes_is_told_to_open_streams(tmp_path, worl
     root, _ = world
     with api.HUB.subscribe() as events:
         server.org_check()
-        (root / "shop" / ".claude" / "org.toml").write_text(SHOP.replace("Web shop", "The shop"))
+        (root / "shop" / ".claude" / "org.toml").write_text(SHOP.replace("Web shop", "The shop"), encoding="utf-8")
         server.org_check()  # still the chart read a moment ago
         clock.now += 11
         server.org_check()
@@ -144,7 +146,9 @@ def loose_pair(world, pid):
     """A second session in the loose folder, so the two in no programme seem to belong together."""
     root, live = world
     record = {"pid": pid, "sessionId": "loose2-id", "cwd": str(root / "loose"), "name": "loose-two"}
-    (live / f"{pid}.json").write_text(json.dumps({**record, "status": "idle", "kind": "interactive", "updatedAt": 0}))
+    (live / f"{pid}.json").write_text(
+        json.dumps({**record, "status": "idle", "kind": "interactive", "updatedAt": 0}), encoding="utf-8"
+    )
 
 
 async def test_the_session_list_hints_which_sessions_in_no_programme_belong_together(tmp_path, world, pids):
@@ -335,7 +339,7 @@ async def test_a_session_that_ends_keeps_its_row(tmp_path, world):
     await call(server, "whats_new")
     _, live = world
     for f in live.glob("*.json"):
-        if json.loads(f.read_text())["name"] == "loose":
+        if json.loads(f.read_text(encoding="utf-8"))["name"] == "loose":
             f.unlink()
     await call(server, "whats_new")
     assert kept_rows(kept)[("solo", "loose")] == "loose-id"

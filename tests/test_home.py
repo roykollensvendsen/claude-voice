@@ -33,7 +33,7 @@ def env(tmp_path):
 def test_a_home_position_is_rounded_to_two_decimals_before_it_is_written(tmp_path):
     said = []
     home.set_position(tmp_path, typed("59,91234", "10.7489"), said.append, anywhere=False)
-    text = (tmp_path / ".config/claude-voice-home/home.toml").read_text()
+    text = (tmp_path / ".config/claude-voice-home/home.toml").read_text(encoding="utf-8")
     assert tomllib.loads(text) == {"lat": 59.91, "lon": 10.75}
     assert "9123" not in text and "748" not in text
 
@@ -51,7 +51,10 @@ def test_a_home_outside_norway_is_asked_again_unless_anywhere_is_given(tmp_path)
     home.set_position(tmp_path, read, said.append, anywhere=False)
     assert len(read.prompts) == 4 and sum("from 57 to 72" in s for s in said) == 1
     home.set_position(tmp_path, typed("48.85", "2.35"), said.append, anywhere=True)
-    assert tomllib.loads((tmp_path / ".config/claude-voice-home/home.toml").read_text()) == {"lat": 48.85, "lon": 2.35}
+    assert tomllib.loads((tmp_path / ".config/claude-voice-home/home.toml").read_text(encoding="utf-8")) == {
+        "lat": 48.85,
+        "lon": 2.35,
+    }
 
 
 def test_home_set_refuses_outside_a_terminal_before_asking_anything(tmp_path, monkeypatch, capsys):
@@ -74,7 +77,7 @@ def test_home_set_shows_no_value_and_says_how_to_undo_a_change(tmp_path, monkeyp
     second = capsys.readouterr().out
     [backup] = (tmp_path / ".config/claude-voice-home").glob("home.toml.*.bak")
     assert f"cp ~/.config/claude-voice-home/{backup.name} ~/.config/claude-voice-home/home.toml" in second
-    assert tomllib.loads(backup.read_text()) == {"lat": 59.91, "lon": 10.75}
+    assert tomllib.loads(backup.read_text(encoding="utf-8")) == {"lat": 59.91, "lon": 10.75}
     for value in ("59.91", "10.75", "60.39", "5.32", "59,91"):
         assert value not in first + second
 
@@ -131,5 +134,5 @@ def test_home_set_keeps_one_backup_at_most(tmp_path):
     for lat in ("59.91", "60.39", "63.43"):
         home.set_position(tmp_path, typed(lat, "10.75"), said.append, anywhere=False)
     [backup] = (tmp_path / ".config/claude-voice-home").glob("home.toml.*.bak")
-    assert tomllib.loads(backup.read_text())["lat"] == 60.39  # the one the last undo line names
+    assert tomllib.loads(backup.read_text(encoding="utf-8"))["lat"] == 60.39  # the one the last undo line names
     assert backup.name in said[-1]

@@ -36,7 +36,7 @@ tools = ["mister_status"]
 @pytest.fixture
 def files(tmp_path):
     config = tmp_path / "config.toml"
-    config.write_text(DEMO)
+    config.write_text(DEMO, encoding="utf-8")
     approvals = tmp_path / "approved.json"
     return config, approvals
 
@@ -81,8 +81,8 @@ def test_plugins_set_refuses_each_key_a_plugin_runs_with_unless_the_owner_approv
 def test_plugins_set_lets_the_args_back_to_what_the_owner_approved(files, tmp_path):
     config, approvals = files
     _approve(config, approvals, "mister", tmp_path)
-    text = config.read_text().replace('"serve", "--simulate"]', '"serve"]')
-    config.write_text(text)  # the args as they were changed by hand, before the deny
+    text = config.read_text(encoding="utf-8").replace('"serve", "--simulate"]', '"serve"]')
+    config.write_text(text, encoding="utf-8")  # the args as they were changed by hand, before the deny
     settings_edit.set_plugin(
         config, approvals, "mister", "args", '["run", "mister-mcp", "serve", "--simulate"]', home=tmp_path
     )
@@ -174,7 +174,7 @@ def test_the_command_line_runs_each_settings_command(tmp_path):
     from claude_voice.cli import main
 
     env = {"HOME": str(tmp_path), "CLAUDE_VOICE_CONFIG": str(tmp_path / "c.toml")}
-    (tmp_path / "c.toml").write_text(DEMO)
+    (tmp_path / "c.toml").write_text(DEMO, encoding="utf-8")
     assert main(["plugins", "set", "vacuum", "timeout", "45"], env=env) == 0
     assert main(["machines", "add", "demo-laptop", "100.64.0.9"], env=env) == 0
     assert main(["set", "voice_instructions_file", "~/v.md"], env=env) == 0
@@ -211,11 +211,11 @@ tools = ["mister_status"]
 
 def test_every_command_keeps_the_files_comments_and_order(tmp_path):
     config = tmp_path / "config.toml"
-    config.write_text(COMMENTED)
+    config.write_text(COMMENTED, encoding="utf-8")
     settings_edit.set_plugin(config, None, "mister", "timeout", "45", home=tmp_path)
     settings_edit.add_machine(config, "demo-laptop", "100.64.0.9")
     settings_edit.set_top(config, "voice_instructions_file", "~/new.md")
-    text = config.read_text()
+    text = config.read_text(encoding="utf-8")
     for kept in ("# my own notes at the top", "# vacuum, simulated until the robot is back", "timeout = 30  # seconds"):
         assert kept in text, kept
     assert text.index("[plugins.vacuum]") < text.index("[plugins.mister]") < text.index("[machines.demo-laptop]")
@@ -226,9 +226,13 @@ def test_every_command_keeps_the_files_comments_and_order(tmp_path):
 
 def test_a_role_removed_takes_only_its_own_lines(tmp_path):
     roles = tmp_path / "roles.toml"
-    roles.write_text('# my roles\n[roles.a]\nfolder = "~/a"\n\n# the second\n[roles.b]\nfolder = "~/b"\n')
+    roles.write_text(
+        '# my roles\n[roles.a]\nfolder = "~/a"\n\n# the second\n[roles.b]\nfolder = "~/b"\n', encoding="utf-8"
+    )
     settings_edit.remove_role(roles, "a")
-    assert roles.read_text().startswith("# my roles\n") and "# the second" in roles.read_text()
+    assert roles.read_text(encoding="utf-8").startswith("# my roles\n") and "# the second" in roles.read_text(
+        encoding="utf-8"
+    )
     assert _read(roles) == {"roles": {"b": {"folder": "~/b"}}}
 
 

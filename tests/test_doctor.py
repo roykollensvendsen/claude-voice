@@ -49,7 +49,7 @@ def healthy(tmp_path):
     state = tmp_path / "state"
     state.mkdir()
     (state / "statusline").mkdir()
-    (state / "statusline" / "s1.json").write_text("{}")
+    (state / "statusline" / "s1.json").write_text("{}", encoding="utf-8")
     host = Host(
         answers={
             ("gh", "auth", "status"): (0, ""),
@@ -138,7 +138,7 @@ def test_tools_in_the_users_own_folders_are_found_when_the_service_path_leaves_t
     home = tmp_path / "home"
     (home / ".local" / "bin").mkdir(parents=True)
     tool = home / ".local" / "bin" / "uv"
-    tool.write_text("#!/bin/sh\necho uv 1.0\n")
+    tool.write_text("#!/bin/sh\necho uv 1.0\n", encoding="utf-8")
     tool.chmod(0o755)
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("PATH", "/usr/bin:/bin")  # as a systemd user service gets it

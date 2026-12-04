@@ -192,7 +192,7 @@ def rule_rows(clone: Clone, head: str, rules: list[dict[str, str]], found_rows: 
 
 def previous(reviews: pathlib.Path, name: str, pr: int) -> dict[str, Any]:
     try:
-        return dict(json.loads((reviews / f"{name}-{pr}.quality.json").read_text()))
+        return dict(json.loads((reviews / f"{name}-{pr}.quality.json").read_text(encoding="utf-8")))
     except (OSError, ValueError):
         return {}
 
@@ -287,7 +287,9 @@ def _write(
         "notes": [] if terms.is_file() else [f"the terms file {terms} is missing; terms are not counted"],
     }
     out.mkdir(parents=True, exist_ok=True)
-    written.with_suffix(".patch").write_text(clone.git("format-patch", "--stdout", f"{merge_base}..{head}"))
+    written.with_suffix(".patch").write_text(
+        clone.git("format-patch", "--stdout", f"{merge_base}..{head}"), encoding="utf-8"
+    )
     written.write_text(json.dumps(facts, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return written
 

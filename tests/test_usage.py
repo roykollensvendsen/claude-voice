@@ -26,7 +26,7 @@ def statusline(folder, sid, at, context=None, limits=None):
         body["context_window"] = {"used_percentage": context, "context_window_size": 200000}
     if limits is not None:
         body["rate_limits"] = limits
-    (folder / f"{sid}.json").write_text(json.dumps(body))
+    (folder / f"{sid}.json").write_text(json.dumps(body), encoding="utf-8")
 
 
 def limits(five, seven, reset_in=3600):
@@ -65,9 +65,9 @@ def test_a_warning_is_raised_as_the_plan_nears_its_limit(tmp_path, used, status)
 def test_no_dollar_figure_is_ever_passed_on(tmp_path):
     folder = tmp_path / "statusline"
     statusline(folder, "s", NOW - 60, context=40, limits=limits(20, 10))
-    raw = json.loads((folder / "s.json").read_text())
+    raw = json.loads((folder / "s.json").read_text(encoding="utf-8"))
     raw["cost"] = {"total_cost_usd": 12.5}
-    (folder / "s.json").write_text(json.dumps(raw))
+    (folder / "s.json").write_text(json.dumps(raw), encoding="utf-8")
     shown = json.dumps([usage.plan(folder, now=NOW), usage.context(folder, "s")])
     assert "cost" not in shown and "usd" not in shown.lower()
 
@@ -156,7 +156,8 @@ async def test_a_session_in_the_list_carries_its_context(tmp_path):
                 "name": "app-1",
                 "status": "idle",
             }
-        )
+        ),
+        encoding="utf-8",
     )
     statusline(tmp_path / "statusline", "s1", NOW, context=55)
     m = SessionManager(Store(tmp_path / "b.db"), project_root=tmp_path / "home", client_factory=FakeClaude())

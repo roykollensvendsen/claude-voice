@@ -125,7 +125,7 @@ def _health(fake: Fake) -> dict[str, str | None]:
 def verdict(tmp_path, name, **body):
     reviews = tmp_path / "reviews"
     reviews.mkdir(exist_ok=True)
-    (reviews / name).write_text(json.dumps({"head": HEAD, "repo": REPO} | body))
+    (reviews / name).write_text(json.dumps({"head": HEAD, "repo": REPO} | body), encoding="utf-8")
 
 
 # --- What each piece of work becomes, end to end ----------------------------------------
@@ -386,15 +386,18 @@ def test_the_sync_reads_what_the_flow_needs():
 
 def test_without_a_board_in_the_settings_nothing_is_read(tmp_path):
     config = tmp_path / "config.toml"
-    config.write_text('[repos]\nbridge = "a/b"\n')
+    config.write_text('[repos]\nbridge = "a/b"\n', encoding="utf-8")
     assert sync.settings_from(config) is None
     config.write_text(
-        f'[tracker]\nowner = "{OWNER}"\nboard = 7\nproject_id = "{PROJECT}"\nwaiting = "Waits on the team"\n'
+        f'[tracker]\nowner = "{OWNER}"\nboard = 7\nproject_id = "{PROJECT}"\nwaiting = "Waits on the team"\n',
+        encoding="utf-8",
     )
     assert sync.settings_from(config) == sync.Settings(
         OWNER, 7, PROJECT, {**sync.NAMES, "waiting": "Waits on the team"}
     )
-    config.write_text(f'[tracker]\nowner = "{OWNER}"\nboard = 7\nproject_id = "{PROJECT}"\nowner_merges = []\n')
+    config.write_text(
+        f'[tracker]\nowner = "{OWNER}"\nboard = 7\nproject_id = "{PROJECT}"\nowner_merges = []\n', encoding="utf-8"
+    )
     assert sync.settings_from(config).owner_merges == ()
 
 
@@ -402,7 +405,7 @@ def test_claude_voice_tracker_sync_runs_one_sync_from_the_config(tmp_path, capsy
     from claude_voice import cli
 
     config = tmp_path / "config.toml"
-    config.write_text(f'[tracker]\nowner = "{OWNER}"\nboard = 7\nproject_id = "{PROJECT}"\n')
+    config.write_text(f'[tracker]\nowner = "{OWNER}"\nboard = 7\nproject_id = "{PROJECT}"\n', encoding="utf-8")
     fake = Fake(open_work=[pr("P1")])
     env = {"HOME": str(tmp_path), "CLAUDE_VOICE_CONFIG": str(config)}
     assert cli.tracker_command(True, env, client=fake) == 0

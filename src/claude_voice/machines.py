@@ -57,7 +57,7 @@ def _approvals_file(folder: Path) -> Path:
 
 def _approvals(folder: Path) -> dict[str, Any]:
     try:
-        return dict(json.loads(_approvals_file(folder).read_text()))
+        return dict(json.loads(_approvals_file(folder).read_text(encoding="utf-8")))
     except (OSError, ValueError):
         return {}
 
@@ -66,7 +66,7 @@ def _write_private(target: Path, text: str) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     spare = target.with_name(target.name + ".tmp")
     fd = os.open(spare, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as f:
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(text)
     os.replace(spare, target)
 
@@ -305,7 +305,7 @@ def start_approved(
     for spec in specs:
         approval = approvals.get(spec.name)
         try:
-            key = _key_file(folder, spec.name).read_text().strip()
+            key = _key_file(folder, spec.name).read_text(encoding="utf-8").strip()
         except OSError:
             key = ""
         if not isinstance(approval, dict) or not key or approval.get("address") != spec.address:

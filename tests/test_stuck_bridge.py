@@ -63,16 +63,16 @@ def pids():
 def make_bridge(tmp_path, pids, mode='permission_mode = "dontAsk"', launch=("fix-gripper-id", 1), away=False):
     root = tmp_path / "src"
     (root / "acme" / ".claude").mkdir(parents=True)
-    (root / "acme" / ".claude" / "org.toml").write_text(ORG)
+    (root / "acme" / ".claude" / "org.toml").write_text(ORG, encoding="utf-8")
     live = tmp_path / "live"
     live.mkdir()
     states = {"acme-boss": "idle", "fix-gripper": "waiting", "fix-wrist": "busy"}
     for pid, (name, status) in zip(pids, states.items(), strict=True):
         record = {"pid": pid, "sessionId": f"{name}-id", "cwd": str(root / "acme"), "name": name}
         record |= {"status": status, "statusUpdatedAt": NOW * 1000}
-        (live / f"{pid}.json").write_text(json.dumps(record))
+        (live / f"{pid}.json").write_text(json.dumps(record), encoding="utf-8")
     table = tmp_path / "roles.toml"
-    table.write_text(f"[roles.gripper]\nfolder = '{root / 'acme'}'\n{mode}\n")
+    table.write_text(f"[roles.gripper]\nfolder = '{root / 'acme'}'\n{mode}\n", encoding="utf-8")
     clock = Clock()
     store = Store(tmp_path / "b.db")
     store.set_setting("role:gripper", {"id": launch[0], "pid": pids[launch[1]], "started": "1"})

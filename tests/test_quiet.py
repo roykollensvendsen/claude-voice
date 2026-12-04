@@ -14,7 +14,7 @@ def world(tmp_path):
     (tmp_path / "acme" / ".claude").mkdir(parents=True)
     state = tmp_path / "state"
     state.mkdir()
-    (state / "queue.md").write_text(QUEUE)
+    (state / "queue.md").write_text(QUEUE, encoding="utf-8")
     clock = Clock()
     watch = quiet.Watch(state, clock=clock, hour=lambda t: clock.hour)
     return tmp_path, state, clock, watch
@@ -55,7 +55,7 @@ def test_a_manager_is_silent_only_when_all_its_sessions_are_idle_that_long(world
 
 def test_nothing_is_told_when_nothing_is_taken_or_waits(world):
     _, state, clock, _ = world
-    (state / "queue.md").write_text("1. one\n   done: it\n2. two\n   blocked: why\n")
+    (state / "queue.md").write_text("1. one\n   done: it\n2. two\n   blocked: why\n", encoding="utf-8")
     assert look(world, [boss(clock, 90)]) == []
 
 

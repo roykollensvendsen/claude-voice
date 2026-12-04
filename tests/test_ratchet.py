@@ -118,12 +118,12 @@ def test_without_cpu_time_the_wall_time_is_only_reported(monkeypatch):
 def test_measured_levels_are_written_for_main_to_keep(tmp_path):
     out = tmp_path / "levels.json"
     ratchet.write_levels(out, measured())
-    assert json.loads(out.read_text()) == BASE
+    assert json.loads(out.read_text(encoding="utf-8")) == BASE
 
 
 def test_mains_kept_levels_are_the_base_when_they_are_there(tmp_path):
     kept = tmp_path / "levels.json"
-    kept.write_text(json.dumps(BASE))
+    kept.write_text(json.dumps(BASE), encoding="utf-8")
     asked = []
     assert ratchet.base_levels(kept, lambda: asked.append(1) or {}) == BASE
     assert asked == []
@@ -131,7 +131,7 @@ def test_mains_kept_levels_are_the_base_when_they_are_there(tmp_path):
 
 def test_when_main_s_levels_are_missing_the_base_is_measured(tmp_path):
     for kept in (None, tmp_path / "missing.json", tmp_path / "broken.json"):
-        (tmp_path / "broken.json").write_text("{not json")
+        (tmp_path / "broken.json").write_text("{not json", encoding="utf-8")
         assert ratchet.base_levels(kept, lambda: BASE) == BASE
 
 
@@ -154,18 +154,18 @@ def test_complexity_is_counted_per_function_and_a_nested_function_counts_on_its_
             return 0
         """
     )
-    (tmp_path / "m.py").write_text(source)
+    (tmp_path / "m.py").write_text(source, encoding="utf-8")
     assert ratchet.complexity(tmp_path) == {"m.py": 4}  # inner: 1 + for + if + and
 
 
 def test_a_cycle_among_the_modules_is_counted_and_a_lazy_import_is_not(tmp_path):
     pkg = tmp_path / "pkg"
     pkg.mkdir()
-    (pkg / "__init__.py").write_text("")
-    (pkg / "a.py").write_text("from . import b\n")
-    (pkg / "b.py").write_text("from .a import thing\n")
-    (pkg / "c.py").write_text("def later():\n    from . import a\n")
-    (pkg / "d.py").write_text("from . import c\n")
+    (pkg / "__init__.py").write_text("", encoding="utf-8")
+    (pkg / "a.py").write_text("from . import b\n", encoding="utf-8")
+    (pkg / "b.py").write_text("from .a import thing\n", encoding="utf-8")
+    (pkg / "c.py").write_text("def later():\n    from . import a\n", encoding="utf-8")
+    (pkg / "d.py").write_text("from . import c\n", encoding="utf-8")
     assert ratchet.cycles(pkg) == 1
 
 
@@ -175,10 +175,10 @@ def test_a_cycle_among_the_modules_is_counted_and_a_lazy_import_is_not(tmp_path)
 def test_a_module_that_imports_from_a_higher_layer_is_a_breach(tmp_path):
     pkg = tmp_path / "pkg"
     pkg.mkdir()
-    (pkg / "__init__.py").write_text("")
-    (pkg / "low.py").write_text("from . import high\n")
-    (pkg / "high.py").write_text("from . import low\n")
-    (pkg / "loose.py").write_text("")
+    (pkg / "__init__.py").write_text("", encoding="utf-8")
+    (pkg / "low.py").write_text("from . import high\n", encoding="utf-8")
+    (pkg / "high.py").write_text("from . import low\n", encoding="utf-8")
+    (pkg / "loose.py").write_text("", encoding="utf-8")
     found = ratchet.layer_breaches(pkg, {"low": 0, "high": 1})
     assert set(found) == {"low (layer 0) imports high (layer 1)", "loose has no layer"}
 
@@ -189,8 +189,10 @@ def test_the_bridge_keeps_to_its_layers():
 
 def test_duplicated_code_is_the_share_of_lines_in_blocks_that_appear_twice(tmp_path):
     block = "\n".join(f"x{i} = compute({i})" for i in range(6))
-    (tmp_path / "a.py").write_text(block + "\n\nunique_a = 1\n" + "\n".join(f"y{i} = {i}" for i in range(3)) + "\n")
-    (tmp_path / "b.py").write_text("    " + block.replace("\n", "\n    ") + "\nunique_b = 2\n")
+    (tmp_path / "a.py").write_text(
+        block + "\n\nunique_a = 1\n" + "\n".join(f"y{i} = {i}" for i in range(3)) + "\n", encoding="utf-8"
+    )
+    (tmp_path / "b.py").write_text("    " + block.replace("\n", "\n    ") + "\nunique_b = 2\n", encoding="utf-8")
     assert ratchet.duplication(tmp_path) == round(100 * 12 / 17, 2)  # 12 of 17 non-blank lines
 
 
@@ -239,7 +241,7 @@ def test_a_stopped_ratchet_still_removes_its_copy_of_main(tmp_path):
     scratch = tmp_path / "scratch"
     scratch.mkdir()
     script = tmp_path / "stopped.py"
-    script.write_text(STOPPED_RATCHET)
+    script.write_text(STOPPED_RATCHET, encoding="utf-8")
     where = str(pathlib.Path(ratchet.__file__).parent)
     run = subprocess.Popen([sys.executable, str(script), where, str(scratch)], stdout=subprocess.PIPE, text=True)
     try:
@@ -502,7 +504,7 @@ def test_the_base_may_be_a_commit_no_branch_points_at(monkeypatch, tmp_path):
     git's newer protocol fetches such a commit by its id; the older one refuses it, so the test
     sets the older one, as an old git or a person's own settings would."""
     settings = tmp_path / "gitconfig"
-    settings.write_text("[protocol]\n\tversion = 0\n")
+    settings.write_text("[protocol]\n\tversion = 0\n", encoding="utf-8")
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(settings))
     here = tmp_path / "clone"
     here.mkdir()

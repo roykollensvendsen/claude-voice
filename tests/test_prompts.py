@@ -384,11 +384,11 @@ def test_the_session_the_voice_talks_to_is_read_from_its_target_file(tmp_path, m
     assert phone_hook.spoken_to() == ""
     (tmp_path / "voice-bridge").mkdir()
     target = tmp_path / "voice-bridge" / "target.json"
-    target.write_text("not json")
+    target.write_text("not json", encoding="utf-8")
     assert phone_hook.spoken_to() == ""
-    target.write_text(json.dumps({"kind": "project", "claude_session_id": "s1"}))
+    target.write_text(json.dumps({"kind": "project", "claude_session_id": "s1"}), encoding="utf-8")
     assert phone_hook.spoken_to() == ""
-    target.write_text(json.dumps({"kind": "session", "claude_session_id": "s1"}))
+    target.write_text(json.dumps({"kind": "session", "claude_session_id": "s1"}), encoding="utf-8")
     assert phone_hook.spoken_to() == "s1"
 
 
@@ -485,11 +485,12 @@ def test_installing_the_hook_keeps_every_other_setting_and_hook_and_can_run_twic
     settings = tmp_path / "settings.json"
     other = {"type": "command", "command": "$HOME/.claude/hooks/no_choice_box_while_spoken_to.py"}
     settings.write_text(
-        json.dumps({"model": "opus", "hooks": {"PreToolUse": [{"matcher": "AskUserQuestion", "hooks": [other]}]}})
+        json.dumps({"model": "opus", "hooks": {"PreToolUse": [{"matcher": "AskUserQuestion", "hooks": [other]}]}}),
+        encoding="utf-8",
     )
     phone_hook.install(settings, "/opt/cv/bin/python")
     phone_hook.install(settings, "/opt/cv/bin/python")
-    after = json.loads(settings.read_text())
+    after = json.loads(settings.read_text(encoding="utf-8"))
     assert after["model"] == "opus"
     pre = after["hooks"]["PreToolUse"]
     commands = [h["command"] for m in pre for h in m["hooks"]]
@@ -513,10 +514,11 @@ def test_installing_the_hook_again_replaces_an_older_phone_hook_line(tmp_path):
                     "PermissionRequest": [{"matcher": "*", "hooks": [dict(moved)]}],
                 }
             }
-        )
+        ),
+        encoding="utf-8",
     )
     phone_hook.install(settings, "/opt/cv/bin/python")
-    hooks = json.loads(settings.read_text())["hooks"]
+    hooks = json.loads(settings.read_text(encoding="utf-8"))["hooks"]
     commands = {event: [h["command"] for m in hooks[event] for h in m["hooks"]] for event in hooks}
     new = shlex.join(["/opt/cv/bin/python", "-I", "-S", SCRIPT])
     assert commands["PreToolUse"] == [other["command"], new]  # every call
@@ -527,10 +529,11 @@ def test_installing_the_hook_again_drops_the_retired_approver_entry(tmp_path):
     settings = tmp_path / "settings.json"
     hook = {"type": "command", "command": "python3 -I -S /old/claude-voice/src/claude_voice/phone_hook.py"}
     settings.write_text(
-        json.dumps({"hooks": {"PreToolUse": [{"matcher": r"mcp__.+__approver_[a-z_]+", "hooks": [hook]}]}})
+        json.dumps({"hooks": {"PreToolUse": [{"matcher": r"mcp__.+__approver_[a-z_]+", "hooks": [hook]}]}}),
+        encoding="utf-8",
     )
     phone_hook.install(settings, "/opt/cv/bin/python")
-    pre = json.loads(settings.read_text())["hooks"]["PreToolUse"]
+    pre = json.loads(settings.read_text(encoding="utf-8"))["hooks"]["PreToolUse"]
     assert [m["matcher"] for m in pre] == ["*"]
 
 

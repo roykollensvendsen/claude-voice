@@ -2023,7 +2023,7 @@ def build_server(
     def update_state() -> dict[str, Any]:
         """The latest update's log; open streams hear of each new step."""
         try:
-            body = json.loads(update_log.expanduser().read_text())
+            body = json.loads(update_log.expanduser().read_text(encoding="utf-8"))
         except (OSError, ValueError):
             body = {"running": False, "steps": [], "result": None}
         steps = body.get("steps") or []
@@ -3251,7 +3251,7 @@ def build_server(
         if across.split(session_id):
             return NOT_LOCAL
         desk: Terminals = mcp.terminals  # type: ignore[attr-defined]
-        return desk.open(session_id, live_sessions(), tmux.pane)
+        return desk.open(session_id, live_sessions(), tmux.pane)  # no encoding: a terminal, not a file
 
     if oauth is not None:
 

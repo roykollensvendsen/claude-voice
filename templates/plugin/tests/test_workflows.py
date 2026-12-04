@@ -92,5 +92,7 @@ def test_every_pull_request_workflow_cancels_a_superseded_run_and_on_main_only_a
     workflows = sorted((ROOT / ".github/workflows").glob("*.yml"))
     on_pull_requests = [p for p in workflows if started_by_pull_request(p.read_text(encoding="utf-8"))]
     assert on_pull_requests, "no workflow runs on pull requests"
-    missing = [p.name for p in on_pull_requests if not cancels_only_a_stale_pull_request_run(p.read_text("utf-8"))]
+    missing = [
+        p.name for p in on_pull_requests if not cancels_only_a_stale_pull_request_run(p.read_text(encoding="utf-8"))
+    ]
     assert missing == [], "give these the concurrency block in tests/test_workflows.py: " + ", ".join(missing)

@@ -82,7 +82,7 @@ class Log:
     def write(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.body))
+        tmp.write_text(json.dumps(self.body), encoding="utf-8")
         tmp.replace(self.path)
 
     def step(self, step: str, ok: bool, detail: str, keep: int = 400) -> None:
@@ -174,7 +174,7 @@ def read(path: Path = LOG) -> dict[str, Any] | None:
 def running(path: Path = LOG) -> bool:
     """Whether an update is under way: its log says so and its process is alive."""
     try:
-        body = json.loads(path.expanduser().read_text())
+        body = json.loads(path.expanduser().read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False
     return bool(body.get("running")) and procs.alive(int(body.get("pid") or 0))

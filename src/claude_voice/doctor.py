@@ -81,7 +81,7 @@ class RealHost:
     def trusted(self, folder: Path) -> bool:
         """Whether Claude Code has been told it may work in `folder` (its trust question)."""
         try:
-            config = json.loads(Path("~/.claude.json").expanduser().read_text())
+            config = json.loads(Path("~/.claude.json").expanduser().read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return False
         project = (config.get("projects") or {}).get(str(folder.resolve())) or {}

@@ -111,7 +111,8 @@ def installed_version() -> str:
     except metadata.PackageNotFoundError:
         return "unknown"
     with contextlib.suppress(ValueError, TypeError, AttributeError):
-        commit = json.loads(dist.read_text("direct_url.json") or "{}").get("vcs_info", {}).get("commit_id")
+        recorded = dist.read_text("direct_url.json")  # no encoding: importlib's own metadata reader
+        commit = json.loads(recorded or "{}").get("vcs_info", {}).get("commit_id")
         if commit:
             return str(commit)[:7]
     return dist.version

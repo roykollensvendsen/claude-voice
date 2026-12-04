@@ -208,7 +208,7 @@ async def test_a_machine_that_does_not_answer_in_two_seconds_is_reported_not_wai
 
 def test_a_machine_is_named_in_the_settings_with_its_tailnet_address(tmp_path):
     f = tmp_path / "settings.toml"
-    f.write_text('[machines.laptop-a]\naddress = "100.64.0.2"\n')
+    f.write_text('[machines.laptop-a]\naddress = "100.64.0.2"\n', encoding="utf-8")
     assert load(f, env={"HOME": str(tmp_path)}).machines == [SPEC]
 
 
@@ -217,7 +217,7 @@ def test_a_machine_is_named_in_the_settings_with_its_tailnet_address(tmp_path):
 )
 def test_a_machine_without_a_tailnet_address_is_refused(tmp_path, body):
     f = tmp_path / "settings.toml"
-    f.write_text(f"[machines.laptop-a]\n{body}\n")
+    f.write_text(f"[machines.laptop-a]\n{body}\n", encoding="utf-8")
     with pytest.raises(ConfigError, match="tailnet"):
         load(f, env={"HOME": str(tmp_path)})
 
@@ -243,7 +243,7 @@ async def test_machines_list_says_which_are_approved(laptop, tmp_path, capsys, m
     home = tmp_path / "home"
     (home / ".config/claude-voice").mkdir(parents=True)
     settings = home / "settings.toml"
-    settings.write_text('[machines.laptop-a]\naddress = "100.64.0.2"\n')
+    settings.write_text('[machines.laptop-a]\naddress = "100.64.0.2"\n', encoding="utf-8")
     env = {"HOME": str(home), "CLAUDE_VOICE_CONFIG": str(settings)}
     assert main(["machines"], env=env) == 0
     assert "not approved; run: claude-voice machines approve laptop-a" in capsys.readouterr().out

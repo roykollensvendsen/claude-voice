@@ -16,7 +16,7 @@ def git(folder, *args):
 
 
 def commit(folder, name):
-    (folder / name).write_text(name)
+    (folder / name).write_text(name, encoding="utf-8")
     git(folder, "add", name)
     git(folder, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", f"Add {name}")
     return git(folder, "rev-parse", "HEAD")
@@ -65,7 +65,7 @@ def run(clone, tmp_path, service, tests_pass=True):
         healthy=service.health,
         note=service.note,
     )
-    steps = [s["step"] for s in json.loads(log.read_text())["steps"]]
+    steps = [s["step"] for s in json.loads(log.read_text(encoding="utf-8"))["steps"]]
     return outcome, steps
 
 
@@ -90,12 +90,12 @@ def test_a_newer_version_is_pulled_tested_and_started(install, tmp_path):
 def test_local_changes_stop_the_update_before_anything_is_touched(install, tmp_path):
     origin, clone = install
     commit(origin, "b")
-    (clone / "a").write_text("my own change")
+    (clone / "a").write_text("my own change", encoding="utf-8")
     before = git(clone, "rev-parse", "HEAD")
     service = Service()
     outcome, steps = run(clone, tmp_path, service)
     assert outcome["result"] == "stopped" and "local changes" in outcome["detail"]
-    assert git(clone, "rev-parse", "HEAD") == before and (clone / "a").read_text() == "my own change"
+    assert git(clone, "rev-parse", "HEAD") == before and (clone / "a").read_text(encoding="utf-8") == "my own change"
     assert service.restarts == 0
 
 
@@ -148,9 +148,9 @@ def test_an_update_whose_tests_fail_notes_nothing(install, tmp_path):
 def test_only_one_update_runs_at_a_time(install, tmp_path):
     _, clone = install
     log = tmp_path / "update.json"
-    log.write_text(json.dumps({"running": True, "pid": __import__("os").getpid(), "steps": []}))
+    log.write_text(json.dumps({"running": True, "pid": __import__("os").getpid(), "steps": []}), encoding="utf-8")
     assert updater.running(log) is True
-    log.write_text(json.dumps({"running": True, "pid": 999999999, "steps": []}))  # a run that died
+    log.write_text(json.dumps({"running": True, "pid": 999999999, "steps": []}), encoding="utf-8")  # a run that died
     assert updater.running(log) is False
 
 
@@ -218,7 +218,9 @@ async def test_a_second_update_is_refused_while_one_runs(tmp_path):
     import os
 
     launcher = Launcher()
-    (tmp_path / "update.json").write_text(json.dumps({"running": True, "pid": os.getpid(), "steps": []}))
+    (tmp_path / "update.json").write_text(
+        json.dumps({"running": True, "pid": os.getpid(), "steps": []}), encoding="utf-8"
+    )
     _, app = bridge_with_update(tmp_path, launcher)
     async with client(app) as c:
         again = await c.post("/api/v1/update", headers=BEARER)
@@ -234,7 +236,8 @@ async def test_each_step_of_an_update_reaches_open_streams(tmp_path):
             log.write_text(
                 json.dumps(
                     {"running": True, "pid": 1, "steps": [{"step": "check", "ok": True, "detail": "", "at": "t"}]}
-                )
+                ),
+                encoding="utf-8",
             )
             await c.get("/api/v1/update", headers=BEARER)
             log.write_text(
@@ -248,7 +251,8 @@ async def test_each_step_of_an_update_reaches_open_streams(tmp_path):
                             {"step": "done", "ok": True, "detail": "", "at": "t"},
                         ],
                     }
-                )
+                ),
+                encoding="utf-8",
             )
             await c.get("/api/v1/update", headers=BEARER)
         seen = []
@@ -272,7 +276,7 @@ async def test_the_update_runs_in_the_clone_the_settings_name(tmp_path):
     clone = tmp_path / "my-cv"
     clone.mkdir()
     settings = tmp_path / "config.toml"
-    settings.write_text(f"[paths]\nclaude_voice = '{clone}'\n")
+    settings.write_text(f"[paths]\nclaude_voice = '{clone}'\n", encoding="utf-8")
     (tmp_path / "home").mkdir(exist_ok=True)
     store = Store(tmp_path / "b.db")
     m = SessionManager(store, project_root=tmp_path / "home", client_factory=FakeClaude())
@@ -357,16 +361,16 @@ def test_a_failing_update_names_the_tests_that_failed(suite, tmp_path):
 def test_an_update_keeps_everything_its_tests_printed(suite, tmp_path):
     """The whole run is kept in a file, replaced by the next run."""
     kept = tmp_path / "update-test.log"
-    kept.write_text("an older run")
+    kept.write_text("an older run", encoding="utf-8")
     updater.run_tests(tmp_path, kept)
-    assert kept.read_text() == FAILING_RUN + WARNING
+    assert kept.read_text(encoding="utf-8") == FAILING_RUN + WARNING
     assert [p.name for p in tmp_path.iterdir()] == ["update-test.log"]
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")
 def test_the_kept_test_run_is_readable_by_its_owner_alone(suite, tmp_path):
     kept = tmp_path / "update-test.log"
-    kept.write_text("an older run")
+    kept.write_text("an older run", encoding="utf-8")
     kept.chmod(0o644)
     updater.run_tests(tmp_path, kept)
     assert kept.stat().st_mode & 0o777 == 0o600
@@ -393,7 +397,7 @@ def test_the_failing_tests_names_fit_in_the_update_s_log(install, tmp_path):
         restart=lambda: None,
         healthy=lambda: True,
     )
-    steps = json.loads((tmp_path / "update.json").read_text())["steps"]
+    steps = json.loads((tmp_path / "update.json").read_text(encoding="utf-8"))["steps"]
     assert next(s for s in steps if s["step"] == "test")["detail"] == said
 
 
@@ -411,7 +415,7 @@ def test_a_stopped_test_run_keeps_what_it_printed_and_says_why_it_was_stopped(mo
     kept = tmp_path / "update-test.log"
     ok, detail = updater.run_tests(tmp_path, kept)
     assert not ok
-    assert kept.read_text() == f"..F\nFAILED tests/t.py::test_x\n{why}\n"
+    assert kept.read_text(encoding="utf-8") == f"..F\nFAILED tests/t.py::test_x\n{why}\n"
     assert detail.splitlines() == ["FAILED tests/t.py::test_x", why]
     assert seen == [{"cap": updater.TESTS_CPU_CAP}]
 
@@ -451,7 +455,7 @@ def test_an_update_brings_the_shipped_rules_to_the_repositories_once_the_bridge_
         healthy=service.health,
         rules=rules,
     )
-    steps = json.loads(log.read_text())["steps"]
+    steps = json.loads(log.read_text(encoding="utf-8"))["steps"]
     assert asked == [new]
     assert [s["step"] for s in steps][-3:] == ["verify", "rules", "done"]
     assert next(s for s in steps if s["step"] == "rules")["detail"] == "garage: written"
@@ -478,14 +482,14 @@ def test_a_shipped_rules_step_that_runs_too_long_is_stopped_with_everything_it_s
     """The step's own uv may start children; on a time-out the whole group goes."""
     marker = tmp_path / "child.pid"
     fake = tmp_path / "uv"
-    fake.write_text(f"#!/bin/sh\nsleep 60 &\necho $! > {marker}\nwait\n")
+    fake.write_text(f"#!/bin/sh\nsleep 60 &\necho $! > {marker}\nwait\n", encoding="utf-8")
     fake.chmod(0o755)
     monkeypatch.setattr(updater.procs, "find", lambda name: str(fake))
     monkeypatch.setattr(updater, "SHIPPED_SECONDS", 1.0)
     began = time.monotonic()
     said = updater.shipped_rules(tmp_path)
     assert "stopped" in said and time.monotonic() - began < 10
-    child = int(marker.read_text())
+    child = int(marker.read_text(encoding="utf-8"))
     deadline = time.monotonic() + 5
     while time.monotonic() < deadline and os.path.exists(f"/proc/{child}") and "Z" not in _state(child):
         time.sleep(0.1)

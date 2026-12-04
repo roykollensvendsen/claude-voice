@@ -76,13 +76,15 @@ def test_new_sessions_get_remote_control_and_a_window_unless_the_settings_file_s
         remote_control=True, launch="terminal", terminal_command=None
     )
     f = tmp_path / "c.toml"
-    f.write_text('[sessions]\nremote_control = false\nlaunch = "background"\nterminal_command = "kitty"\n')
+    f.write_text(
+        '[sessions]\nremote_control = false\nlaunch = "background"\nterminal_command = "kitty"\n', encoding="utf-8"
+    )
     assert config.load(f, env={"HOME": str(tmp_path)}).sessions == config.Sessions(False, "background", "kitty")
 
 
 def test_a_way_of_starting_a_session_that_does_not_exist_is_refused(tmp_path):
     f = tmp_path / "c.toml"
-    f.write_text('[sessions]\nlaunch = "window"\n')
+    f.write_text('[sessions]\nlaunch = "window"\n', encoding="utf-8")
     with pytest.raises(config.ConfigError, match="launch"):
         config.load(f, env={"HOME": str(tmp_path)})
 
@@ -97,7 +99,8 @@ class Starter:
     async def __call__(self, cwd, name, model=None, effort=None, prompt=None, settings=None, **how):
         self.calls.append(how)
         (self.live / f"{name}.json").write_text(
-            json.dumps({"pid": PID, "sessionId": f"sid-{name}", "cwd": cwd, "name": name, "status": "idle"})
+            json.dumps({"pid": PID, "sessionId": f"sid-{name}", "cwd": cwd, "name": name, "status": "idle"}),
+            encoding="utf-8",
         )
 
 

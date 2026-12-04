@@ -38,7 +38,7 @@ def _approved_before(path, *specs):
         record = plugins._record(spec, LISTING)
         record["runs"], record["place"] = _as_before(spec)
         body[spec.name] = record
-    path.write_text(json.dumps(body))
+    path.write_text(json.dumps(body), encoding="utf-8")
 
 
 def _moved(spec, **changed):
@@ -75,10 +75,10 @@ def test_the_branch_is_given_once_and_a_second_start_changes_nothing(tmp_path):
     approvals = tmp_path / "approved.json"
     _approved_before(approvals, VACUUM, GARAGE)
     plugins.migrate_branches([VACUUM, GARAGE], approvals)
-    after_first = approvals.read_text()
+    after_first = approvals.read_text(encoding="utf-8")
     later = [_moved(VACUUM, branch="mine"), _moved(GARAGE, branch="mine")]
     assert plugins.migrate_branches(later, approvals) == []
-    assert approvals.read_text() == after_first, "a later branch change is never written in"
+    assert approvals.read_text(encoding="utf-8") == after_first, "a later branch change is never written in"
     assert not any(plugins.approved(spec, approvals) for spec in later)
 
 
@@ -113,7 +113,7 @@ async def test_the_bridge_gives_the_branch_at_its_start_and_tells_the_owner(tmp_
     listing = plugins.Plugin(on_voice, lambda params: Client(fake)).listing()
     record = plugins._record(on_voice, listing)
     record["runs"], record["place"] = _as_before(on_voice)
-    (tmp_path / "approved.json").write_text(json.dumps({"garage": record}))
+    (tmp_path / "approved.json").write_text(json.dumps({"garage": record}), encoding="utf-8")
     server = bridge(tmp_path, [on_voice], approve=False, factory=lambda params: Client(fake))
     async with Client(server) as c:
         tools = {t.name for t in (await c.list_tools()).tools}

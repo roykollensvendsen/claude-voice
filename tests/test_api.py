@@ -385,7 +385,7 @@ async def test_the_plain_address_sends_a_browser_to_the_phone_page(bridge, tmp_p
     server, _, _, _ = bridge
     page = tmp_path / "ui"
     page.mkdir()
-    (page / "index.html").write_text("<html>page</html>")
+    (page / "index.html").write_text("<html>page</html>", encoding="utf-8")
     async with client(build_app(server, ui_dir=page)) as c:
         r = await c.get("/", follow_redirects=False)
     assert r.status_code in (302, 307) and r.headers["location"] == "/ui/"

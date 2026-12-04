@@ -40,7 +40,8 @@ def put(live, name, status, cwd, pid=ALIVE, sid=None):
                 "name": name,
                 "status": status,
             }
-        )
+        ),
+        encoding="utf-8",
     )
 
 

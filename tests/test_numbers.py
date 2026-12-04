@@ -36,7 +36,8 @@ def world(tmp_path):
 
 def running(world, name, sid):
     (world / "live" / f"{name}.json").write_text(
-        json.dumps({"pid": PID, "sessionId": sid, "cwd": str(world / "home" / "app"), "name": name, "status": "idle"})
+        json.dumps({"pid": PID, "sessionId": sid, "cwd": str(world / "home" / "app"), "name": name, "status": "idle"}),
+        encoding="utf-8",
     )
 
 

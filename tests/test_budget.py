@@ -51,7 +51,7 @@ def test_the_default_budgets_are_stated_from_one_source(where):
 
 def test_a_budget_is_set_per_client_in_the_settings_file(tmp_path):
     f = tmp_path / "c.toml"
-    f.write_text("[budgets]\nclaude_app = 15\ndefault = 30\n")
+    f.write_text("[budgets]\nclaude_app = 15\ndefault = 30\n", encoding="utf-8")
     budgets = config.load(f, env={"HOME": str(tmp_path)}).budgets
     assert budgets.seconds("claude_app") == 15 and budgets.seconds("voice_app") == 120
     assert budgets.seconds("in_process") == 30
@@ -59,7 +59,7 @@ def test_a_budget_is_set_per_client_in_the_settings_file(tmp_path):
 
 def test_a_time_budget_that_is_not_a_positive_number_is_refused(tmp_path):
     f = tmp_path / "c.toml"
-    f.write_text('[budgets]\nclaude_app = "soon"\n')
+    f.write_text('[budgets]\nclaude_app = "soon"\n', encoding="utf-8")
     with pytest.raises(config.ConfigError, match="claude_app"):
         config.load(f, env={"HOME": str(tmp_path)})
 
@@ -86,7 +86,8 @@ def world(tmp_path):
     (tmp_path / "home" / "billing").mkdir(parents=True)
     (tmp_path / "live").mkdir()
     (tmp_path / "live" / "billing-ab.json").write_text(
-        json.dumps({"pid": PID, "sessionId": "s1", "cwd": str(tmp_path / "home" / "billing"), "name": "billing-ab"})
+        json.dumps({"pid": PID, "sessionId": "s1", "cwd": str(tmp_path / "home" / "billing"), "name": "billing-ab"}),
+        encoding="utf-8",
     )
     return tmp_path
 
