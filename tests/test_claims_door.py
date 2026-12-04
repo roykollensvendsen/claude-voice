@@ -160,6 +160,20 @@ def test_the_door_answers_over_its_socket_with_the_kernel_s_word_for_the_caller(
     assert oct(path.parent.stat().st_mode & 0o777) == oct(0o700)
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="the door needs SO_PEERCRED")
+def test_the_door_s_listening_socket_is_never_handed_to_a_child_process(tmp_path):
+    async def run() -> list[bool]:
+        server = await claims_door.serve(record(tmp_path), tmp_path / "run" / "claims.sock", lambda _pid: None)
+        assert server is not None
+        try:
+            return [s.get_inheritable() for s in server.sockets]
+        finally:
+            server.close()
+            await server.wait_closed()
+
+    assert asyncio.run(run()) == [False]
+
+
 def test_asking_with_no_bridge_listening_says_so(tmp_path):
     said = claims_door.ask(tmp_path / "none.sock", {"do": "claim", "repo": REPO, "issue": 7})
     assert said == {"ok": False, "say": claims_door.NO_BRIDGE}
