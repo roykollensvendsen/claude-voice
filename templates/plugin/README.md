@@ -39,6 +39,15 @@ ends with the usual typed-name approval.
 | `scripts/ratchet.py` | The quality levels, which may never get worse than main's. |
 | `scripts/mutate.py` | Switches each rule off in turn, to prove its test can fail. |
 
+## A tool that asks before it acts
+
+The gizmo only reads, so it asks nothing. A risky action is two tools: a request that asks,
+and a confirm with a one-time token. Rule 7 of `docs/plugin-standard.md` says how.
+
+The request's description and its `say` both end with this sentence, so the owner gets a
+moment to answer: "After reading the question aloud, end your turn at once. Say nothing else
+until the owner answers."
+
 ## The checks
 
 Every check is a recipe in the `justfile`, and CI runs the same lines.

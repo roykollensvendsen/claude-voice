@@ -78,6 +78,16 @@ def test_the_plugin_standard_asks_a_request_to_end_the_turn_as_the_bridge_does()
     assert f'"After reading the question aloud, {stop}"' in standard
 
 
+def test_the_plugin_template_asks_a_request_to_end_the_turn_as_the_bridge_does():
+    """A plugin started from the template is told the same stop, with no extra work (#423)."""
+    from claude_voice.server import DEFAULT_RULES
+
+    stop = "end your turn at once. Say nothing else until the owner answers."
+    assert DEFAULT_RULES["wait_for_yes"].endswith(stop)
+    template = " ".join(read("templates/plugin/README.md").split())
+    assert f'"After reading the question aloud, {stop}"' in template
+
+
 def test_checking_plugin_tools_first_lines_is_on_the_deferred_list():
     """The bridge checks only its own tools' first lines; the plugins' wait for a trigger."""
     assert "Checking the first line of each plugin tool" in read("decisions/deferred.md")

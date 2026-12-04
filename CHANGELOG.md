@@ -53,6 +53,8 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 - The agent protocol's version 1 descriptions speak of the owner by role, as they.
   Only description words changed, by a re-pin that the tests prove from git (#606).
 - The prompt sorting sends a merge made through GitHub's API to the owner, as it does for `gh pr merge`.
+- The plugin template's guide gives the sentence that ends a yes-or-no question, so the voice
+  waits for the owner's answer in a new plugin too (#423).
 
 ### Fixed
 
