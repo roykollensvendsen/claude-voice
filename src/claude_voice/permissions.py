@@ -360,10 +360,24 @@ def _wanted_asks(rules: Rules) -> list[str]:
     return [rule for rule in rules.ask if rule not in rules.waived]
 
 
+def matches_nothing(rule: str) -> bool:
+    """Whether a rule can never apply: it ends in ':*', the older prefix form, and holds a star
+    before it, which that form reads as a literal star. 'Bash(ls:*)' works and is kept."""
+    return rule.endswith(":*)") and "*" in rule[: -len(":*)")]
+
+
+def _can_match(rules: list[str]) -> list[str]:
+    """The rules that can apply at all, in their order."""
+    # RULE: a rule in the settings that can never match is dropped
+    return [rule for rule in rules if not matches_nothing(rule)]
+
+
 def _merged_list(have: dict[str, Any], key: str, wanted: list[str], rules: Rules) -> list[str]:
-    """One kind of rule: the owner's own first, less any retired, then each wanted rule once."""
+    """One kind of rule: the owner's own first, less any retired and any that match nothing,
+    then each wanted rule once."""
     # RULE: rules already in the settings are kept
     kept = list(have.get(key) or [])
+    kept = _can_match(kept)
     # RULE: a retired allow or ask rule is removed
     kept = [rule for rule in kept if rule not in rules.retired_from(key)]
     for rule in wanted:
@@ -389,6 +403,8 @@ class Outcome:
     hook: bool = False
     #: What the owner's waiver kept out of this folder, and why; said on every run.
     kept_out: str = ""
+    #: Rules of any kind dropped because they can never match.
+    removed_dead: int = 0
 
     def line(self) -> str:
         # RULE: every run says what the owners waiver kept out and why
@@ -397,7 +413,8 @@ class Outcome:
     def _changed(self) -> str:
         asks = f", {self.added_ask} ask" if self.added_ask else ""
         counts = f"{self.added_allow} allow{asks} and {self.added_deny} deny rules"
-        if not any((self.added_allow, self.added_ask, self.added_deny, self.removed_allow, self.removed_ask)):
+        changed = (self.added_allow, self.added_ask, self.added_deny, self.removed_allow, self.removed_ask)
+        if not any((*changed, self.removed_dead)):
             return self._only_the_hook()
         retired = self._retired_note()
         if self.dry_run:
@@ -418,11 +435,16 @@ class Outcome:
             f"{count} retired {kind} rule{'' if count == 1 else 's'}"
             for kind, count in (("allow", self.removed_allow), ("ask", self.removed_ask))
             if count
-        ]
+        ] + self._dead_note()
         if not parts:
             return ""
         verb = "remove" if self.dry_run else "removed"
         return f", and {verb} {' and '.join(parts)}"
+
+    def _dead_note(self) -> list[str]:
+        """The words about dropped rules that match nothing, or none when none were dropped."""
+        dead = self.removed_dead
+        return [f"{dead} rule{'' if dead == 1 else 's'} that match nothing"] if dead else []
 
 
 def _read(file: Path) -> dict[str, Any]:
@@ -446,13 +468,16 @@ def _write(file: Path, settings: dict[str, Any]) -> None:
     os.replace(temporary, file)
 
 
-def _missing(rules: dict[str, Any], others: dict[str, Any], key: str) -> int:
-    """How many of one kind of rule the first table has and the second has not."""
-    return len([rule for rule in rules.get(key) or [] if rule not in (others.get(key) or [])])
+def _missing(rules: dict[str, Any], others: dict[str, Any], key: str, dead: bool = False) -> int:
+    """How many of one kind of rule the first table has and the second has not: those that can
+    never match when `dead`, else the others."""
+    gone = [rule for rule in rules.get(key) or [] if rule not in (others.get(key) or [])]
+    return len([rule for rule in gone if matches_nothing(rule) == dead])
 
 
 def _changes(folder: Path, before: dict[str, Any], after: dict[str, Any]) -> Outcome:
-    """How many rules of each kind the merge added, and how many allow and ask rules it removed."""
+    """How many rules of each kind the merge added, how many allow and ask rules it retired,
+    and how many that match nothing it dropped."""
     old, new = before.get("permissions") or {}, after["permissions"]
     return Outcome(
         folder,
@@ -461,6 +486,7 @@ def _changes(folder: Path, before: dict[str, Any], after: dict[str, Any]) -> Out
         added_ask=_missing(new, old, "ask"),
         removed_allow=_missing(old, new, "allow"),
         removed_ask=_missing(old, new, "ask"),
+        removed_dead=sum(_missing(old, new, key, dead=True) for key in ("allow", "ask", "deny")),
     )
 
 

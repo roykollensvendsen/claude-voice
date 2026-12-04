@@ -1,0 +1,5 @@
+[[rule]]
+name = "a rule in the settings that can never match is dropped"
+file = "src/claude_voice/permissions.py"
+find = '^\s*return \[rule for rule in rules if not matches_nothing\(rule\)\]$'
+replace = 'return list(rules)'
