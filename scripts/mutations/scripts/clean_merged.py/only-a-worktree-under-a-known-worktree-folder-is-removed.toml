@@ -1,0 +1,5 @@
+[[rule]]
+name = "only a worktree under a known worktree folder is removed"
+file = "scripts/clean_merged.py"
+find = '^        if not any\(_inside\(tree\.path\.resolve\(\), home\) for home in homes\):$'
+replace = '        if False:'

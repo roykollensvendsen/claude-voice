@@ -20,7 +20,8 @@ A branch is deleted only when all of these hold:
 - every commit of its own is on the base, by `git cherry`, which sees a rebase merge;
 - it is checked out in no worktree that stays.
 
-A worktree is removed only when it lies under <repo>/.claude/worktrees/, its folder exists,
+A worktree is removed only when it lies under <repo>/.claude/worktrees/ or the shared worktree
+folder (~/claude-voice-worktrees/, or --shared-worktrees), its folder exists,
 its branch (or its detached commit) is merged as above, `git status` shows nothing
 uncommitted, no ignored file in it is anything but a cache a tool makes again (CACHES), and
 no running program has its working folder inside it, looked at again just before removal.
@@ -54,6 +55,8 @@ CACHES = frozenset(
     {".venv", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "node_modules", ".hypothesis"}
     | {"build", "dist"}
 )
+#: The folder outside any repository where sessions also make their worktrees.
+SHARED_WORKTREES = pathlib.Path.home() / "claude-voice-worktrees"
 CLAUDE_TRAILER = re.compile(r"^Co-Authored-By: Claude\b", re.MULTILINE | re.IGNORECASE)
 
 
@@ -118,11 +121,17 @@ def _plural(n: int) -> str:
 
 
 def plan(
-    repo: pathlib.Path, base: str, never: set[str], cwds: Iterable[pathlib.Path]
+    repo: pathlib.Path,
+    base: str,
+    never: set[str],
+    cwds: Iterable[pathlib.Path],
+    shared: pathlib.Path | None = None,
 ) -> tuple[list[pathlib.Path], list[tuple[str, str]], list[str]]:
     """What to remove: worktrees, branches, and a line per decision."""
     said: list[str] = []
-    home = repo / ".claude" / "worktrees"
+    homes = [(repo / ".claude" / "worktrees").resolve()]
+    if shared is not None:
+        homes.append(shared.resolve())
     base_name = base.split("/", 1)[1] if base.startswith("origin/") else base
     cwds = [p.resolve() for p in cwds]
 
@@ -155,8 +164,9 @@ def plan(
                 staying.add(tree.branch)
             continue
         reason = None
-        if not _inside(tree.path.resolve(), home.resolve()):
-            reason = "not under .claude/worktrees"
+        # RULE: only a worktree under a known worktree folder is removed
+        if not any(_inside(tree.path.resolve(), home) for home in homes):
+            reason = "not under .claude/worktrees or the shared worktree folder"
         # RULE: a worktree whose folder is gone is named and skipped
         elif not tree.path.is_dir():
             reason = "its folder is gone; run git worktree prune"
@@ -204,6 +214,12 @@ def main(argv: list[str] | None = None, cwds: Callable[[], Iterable[pathlib.Path
     parser.add_argument("--repo", type=pathlib.Path, default=pathlib.Path(__file__).resolve().parent.parent)
     parser.add_argument("--base", default="origin/main")
     parser.add_argument("--never-touch", type=pathlib.Path, default=NEVER_TOUCH)
+    parser.add_argument(
+        "--shared-worktrees",
+        type=pathlib.Path,
+        default=SHARED_WORKTREES,
+        help="the folder outside the repository where sessions also make worktrees",
+    )
     parser.add_argument("--apply", action="store_true", help="remove; without it, only say what would go")
     args = parser.parse_args(argv)
     # RULE: a missing never-touch list stops everything
@@ -215,7 +231,9 @@ def main(argv: list[str] | None = None, cwds: Callable[[], Iterable[pathlib.Path
     except OSError as exc:
         print(f"stop: {exc}")
         return 2
-    gone, branches, said = plan(args.repo.resolve(), args.base, never_touch(args.never_touch), working)
+    gone, branches, said = plan(
+        args.repo.resolve(), args.base, never_touch(args.never_touch), working, args.shared_worktrees
+    )
     for line in said:
         print(line)
     verb = "" if args.apply else "would "
