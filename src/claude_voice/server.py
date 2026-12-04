@@ -2642,7 +2642,16 @@ def build_server(
     # An ask still working, by session and words: asked the same again, nothing is sent twice.
     asks_open: dict[tuple[str, str], dict[str, Any]] = {}
 
-    async def delivered_in_budget(target: dict[str, Any], message: str, call_started: float) -> dict[str, Any] | None:
+    def forget_if_undelivered(key: tuple[str, str], sent: dict[str, Any], task: asyncio.Future[Any]) -> None:
+        """Drop the note of an ask whose delivery, still going when the call answered, failed."""
+        delivered = not task.cancelled() and task.exception() is None and bool(task.result().get("delivered"))
+        # RULE: an ask whose delivery fails after answering sending is sent again when asked again
+        if not delivered and asks_open.get(key) is sent:
+            del asks_open[key]
+
+    async def delivered_in_budget(
+        target: dict[str, Any], message: str, call_started: float, key: tuple[str, str], sent: dict[str, Any]
+    ) -> dict[str, Any] | None:
         """None once the message is delivered within the caller's budget, counted from the start
         of the call; otherwise the answer to give, while the delivery goes on behind it."""
         left = deadline_after(call_started, 300) - asyncio.get_running_loop().time()
@@ -2650,6 +2659,7 @@ def build_server(
         try:
             out = await asyncio.wait_for(asyncio.shield(delivery), max(left, 0))
         except TimeoutError:
+            delivery.add_done_callback(lambda task: forget_if_undelivered(key, sent, task))
             # RULE: an ask whose delivery outlasts the callers budget is answered as sending
             return sending_on(str(target["sessionId"]), str(target["name"]), message, delivery)
         if not out.get("delivered"):
@@ -2698,7 +2708,7 @@ def build_server(
             # RULE: an ask repeated while the first is still sending is not sent again
             asks_open[key] = sent
             try:
-                sending = await delivered_in_budget(target, message, call_started)
+                sending = await delivered_in_budget(target, message, call_started, key, sent)
             except ToolError:
                 # RULE: an ask that could not be delivered is sent again when asked again
                 asks_open.pop(key, None)
