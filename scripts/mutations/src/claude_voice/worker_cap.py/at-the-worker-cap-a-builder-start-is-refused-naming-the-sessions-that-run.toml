@@ -1,0 +1,5 @@
+[[rule]]
+name = "at the worker cap a builder start is refused, naming the sessions that run"
+file = "src/claude_voice/worker_cap.py"
+find = '^    if cap is None or len\(counted\) < cap:$'
+replace = '    if True:'

@@ -1,0 +1,5 @@
+[[rule]]
+name = "the worker cap counts a Claude Code session once, not the Claude Code processes under it"
+file = "src/claude_voice/worker_cap.py"
+find = '^    return sorted\(pid for pid in found if parent\(pid\) not in found\)$'
+replace = '    return sorted(found)'

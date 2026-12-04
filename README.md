@@ -501,6 +501,7 @@ claude_voice_mobile = "~/src/claude-voice-mobile"  # the phone app's clone; defa
 remote_control = true                        # a started session can be opened in the Claude app
 launch = "terminal"                          # or "background"
 terminal_command = "kitty --directory {cwd}" # default: gnome-terminal, kgx, konsole or xterm, the first found
+max_workers = 12                             # no builder starts while this many Claude Code sessions run; default: no cap
 
 [budgets]                                    # seconds each kind of client is answered within
 claude_app = 8
