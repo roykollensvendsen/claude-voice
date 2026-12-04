@@ -1161,17 +1161,21 @@ def _for_home():
 @pytest.mark.parametrize(
     "command",
     [
-        "git worktree add /h/claude-voice-worktrees/fix-x -b fix/x origin/main",
-        "git worktree add /h/claude-voice-worktrees/fix-x fix/x",
+        "git worktree add .worktrees/fix-x -b fix/x origin/main",
+        "git worktree add .worktrees/fix-x fix/x",
     ],
 )
-def test_a_new_worktree_in_the_shared_worktrees_folder_is_allowed(command):
+def test_a_new_worktree_in_the_clones_own_worktrees_folder_is_allowed(command):
     assert decision(_for_home(), command) == "allowed"
 
 
 @pytest.mark.parametrize(
     "command",
     [
+        "git worktree add /h/claude-voice-worktrees/fix-x -b fix/x",
+        "git worktree add /h/repo/.worktrees/fix-x -b fix/x",
+        "git worktree add .worktrees/../../x",
+        "git worktree add worktrees/x",
         "git worktree add /h/elsewhere -b fix/x",
         "git worktree add /h/claude-voice-worktrees-other/x",
         "git worktree add /h/claude-voice-worktrees/../.claude/x",

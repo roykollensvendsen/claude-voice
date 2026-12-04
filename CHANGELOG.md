@@ -73,6 +73,8 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   but the plain form, and never lets one through itself; the folder's own rules decide.
 - A role with the guard is kept to its own repository and folder. Its gh or git command
   that names another repository, or runs outside the folder, is refused with where to ask.
+- A new worktree is allowed under the clone's own `.worktrees/`, no longer in a shared folder
+  outside it. A builder's guard refuses one anywhere else, even through a linked folder.
 
 ### Fixed
 

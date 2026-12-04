@@ -186,7 +186,7 @@ as theirs.
 | --- | --- |
 | read files and folders | `cat`, `head`, `tail`, `grep`, `ls` and `wc`, to look at code |
 | git, looking only | status, diffs, logs, branches and the list of worktrees, read but not changed; a plain `git fetch` |
-| git, making work on a branch | adding and committing; new branches, switching branch, cherry-picks; `git rebase origin/main` and `--continue`; pruning and removing worktrees, and adding one in `~/claude-voice-worktrees/` |
+| git, making work on a branch | adding and committing; new branches, switching branch, cherry-picks; `git rebase origin/main` and `--continue`; pruning and removing worktrees, and adding one under the clone's own `.worktrees/` |
 | bringing main up to date, by fast-forward only | `git fetch origin`, with or without `main`; `git pull --ff-only`, with or without `origin main`; and `git merge --ff-only origin/main` |
 | GitHub, looking only | reading pull requests, their checks and status, workflow runs and watching one, issues, the repository and its releases |
 | pushing a session's own pull-request branch | `git push origin <branch>`, with `-u` or `-q -u`; `git push --force-with-lease origin <branch>`, with or without `-u`; and `gh pr update-branch <n> --rebase` |
@@ -438,6 +438,15 @@ command:
 The refusal says where the question goes instead: one message to the programme's
 manager, with the repository, what is needed, and why. Reviewers and the manager
 have no such guard, so they still read across repositories.
+
+Each task gets a folder of its own inside the builder's clone, with
+`git worktree add .worktrees/<task> -b <branch>`. Inside the clone, the clone's
+rules cover it. The guard refuses a new worktree anywhere else, and one whose
+`.worktrees` folder is a link that leads out of the clone. Keep `.worktrees/`
+out of git with a line in the clone's `.git/info/exclude`; nothing is committed.
+The clone itself stays on `main`, since git checks a branch out in one worktree
+only, and the batch checks need a clean `main` there. Every task works on its
+own branch, in its own worktree.
 
 This guards against habit and is not a boundary. Every session runs as the same
 user, with a gh login that reaches every repository, so a session set on it can

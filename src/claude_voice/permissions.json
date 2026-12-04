@@ -38,7 +38,7 @@
       "Bash(git rebase origin/main)",
       "Bash(git rebase --continue)",
       "Bash(git cherry-pick *)",
-      "Bash(git worktree add {home}/claude-voice-worktrees/*)",
+      "Bash(git worktree add .worktrees/*)",
       "Bash(git worktree prune*)",
       "Bash(git worktree remove *)"
     ],
