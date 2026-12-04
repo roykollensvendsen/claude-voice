@@ -420,6 +420,30 @@ the session pushes with.
 The guard is a fence against a slip, not a wall. It cannot see a repository
 that was moved to another owner, since the old address then names someone else.
 
+### A builder stays in its own repository
+
+A role with `guard = true` is a builder, and the guard also keeps it to its own
+repository and folder. It refuses the role's `gh` or `git` command when that
+command:
+
+- names a repository other than the role's `upstream`: after `-R` or `--repo`,
+  in `GH_REPO`, in a `gh api repos/...` path, in a GitHub link, or in
+  `gh repo clone`, `view` or `fork`;
+- is `gh search` or `gh api graphql`, which reach more than one repository;
+- runs `gh` outside the role's folder, since gh takes its repository from there;
+- points `git -C` outside the folder, judged both as written and with links followed;
+- clones, fetches or pulls an address other than the upstream;
+- leaves its repository to the shell, through a variable, `$(...)` or `eval`.
+
+The refusal says where the question goes instead: one message to the programme's
+manager, with the repository, what is needed, and why. Reviewers and the manager
+have no such guard, so they still read across repositories.
+
+This guards against habit and is not a boundary. Every session runs as the same
+user, with a gh login that reaches every repository, so a session set on it can
+always get round a text check. A real boundary would be a token per builder,
+limited to its upstream. That choice is the owner's, for later.
+
 ## The session hook
 
 Two routine steps used to wait on the owner many times a day: clearing out a

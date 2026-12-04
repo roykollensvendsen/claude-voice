@@ -1,0 +1,5 @@
+[[rule]]
+name = "a role with the guard is held to its own folder and repository"
+file = "src/claude_voice/roles.py"
+find = '^\s*if role\.get\("guard"\):$'
+replace = 'if False:'

@@ -1,0 +1,5 @@
+[[rule]]
+name = "a builders clone or fetch of another repository is refused"
+file = "src/claude_voice/home_repo.py"
+find = '^\s*if ADDRESS\.search\(word\) and repo_name\(word\) != repo_name\(upstream\):$'
+replace = 'if False:'

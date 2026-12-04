@@ -101,6 +101,8 @@ LAYERS = {
             "transcript_files",
             "known_plugins",
             "denials",
+            # a builder's own repository, which the push guard holds it to
+            "home_repo",
         ),
         0,
     ),
