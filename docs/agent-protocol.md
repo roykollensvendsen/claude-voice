@@ -6,6 +6,11 @@ schemas of its own. `tests/test_agent_protocol.py` holds each frozen file to the
 bytes it was frozen with, listed in
 [`agent-protocol/frozen.json`](agent-protocol/frozen.json).
 
+The one exception is a re-pin, which changes only the words of descriptions. It is
+recorded in `frozen.json` with its reason and the old file's git blob. The test proves
+from git that the old file is the pinned one. It also proves that, with descriptions
+taken out, the old and new files are equal.
+
 This is how the hub, the laptop running the claude-voice bridge, talks to an
 agent: the small claude-voice on any other machine, a laptop, a Pi or a phone.
 Why it works this way is in
