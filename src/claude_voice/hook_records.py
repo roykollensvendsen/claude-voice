@@ -219,8 +219,14 @@ def _offer(row: denials.Row) -> dict[str, Any]:
     """One row as the page shows it before a yes."""
     # RULE: the page sees every field of a call's hash whole before a yes
     fields = [{"name": name, "text": text} for name, text in denials.hashed(row.tool, row.given, row.cwd)]
-    return {"row": row.id, "session": row.session, "role": row.role, "tool": row.tool, "fields": fields,
-            "minutes": GRANT_MINUTES}
+    return {
+        "row": row.id,
+        "session": row.session,
+        "role": row.role,
+        "tool": row.tool,
+        "fields": fields,
+        "minutes": GRANT_MINUTES,
+    }
 
 
 def told(row_id: str) -> str:
