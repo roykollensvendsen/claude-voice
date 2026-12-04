@@ -1,0 +1,5 @@
+[[rule]]
+name = "a voice dispatcher that is not true or false is refused"
+file = "src/claude_voice/config.py"
+find = '^    if not isinstance\(dispatcher, bool\):$'
+replace = "    if False:"
