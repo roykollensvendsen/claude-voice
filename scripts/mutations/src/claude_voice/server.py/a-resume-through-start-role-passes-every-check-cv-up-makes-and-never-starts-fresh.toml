@@ -1,0 +1,5 @@
+[[rule]]
+name = "a resume through start_role passes every check cv up makes, and never starts fresh"
+file = "src/claude_voice/server.py"
+find = '^            said = await asyncio\.to_thread\(role_up\.up, role, machine, store\)$'
+replace = '            said = await launch_role(role, None)'

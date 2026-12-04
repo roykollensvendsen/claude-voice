@@ -297,9 +297,20 @@ def wait(role: str, record: Record, machine: Machine) -> list[str]:
     return [f"{role} was started, but is not yet seen running. Look with: cv peek {role}"]
 
 
-def up(role: str, machine: Machine) -> list[str]:
-    """Bring `role` back, or refuse saying why. Returns the lines to print."""
-    store = _Settings(machine.home / STATE / "bridge.db")
+def fresh_start(role: str, machine: Machine) -> str:
+    """Whether a fresh start of `role` would pass start_role's checks. It only reads, and starts
+    nothing; a refused resume tells the caller this, and never falls back to it."""
+    try:
+        role_start.checked(role, machine.table, machine.host, model=machine.model)
+    except (LookupError, role_start.Refused) as exc:
+        return f"A fresh start would not pass either: {str(exc).rstrip('.')}."
+    return f"A fresh start would pass its checks: call start_role for {role} without resume."
+
+
+def up(role: str, machine: Machine, store: Any = None) -> list[str]:
+    """Bring `role` back, or refuse saying why. Returns the lines to print. `store` is where the
+    bridge keeps its records; by default the bridge's database is read, and never written."""
+    store = store if store is not None else _Settings(machine.home / STATE / "bridge.db")
     try:
         start = role_start.checked(role, machine.table, machine.host, model=machine.model)
     except (LookupError, role_start.Refused) as exc:
