@@ -1,0 +1,5 @@
+[[rule]]
+name = "a stopped run leaves no checkout folder behind"
+file = "scripts/red_first.py"
+find = '^\s*signal\.signal\(getattr\(signal, name\), stop\)$'
+replace = 'pass'
