@@ -1,0 +1,5 @@
+[[rule]]
+name = "a role the org chart cannot place counts as a builder at cv up"
+file = "src/claude_voice/cv.py"
+find = '^        return role is None or role\.builds\(\)$'
+replace = "        return role is not None and role.builds()"

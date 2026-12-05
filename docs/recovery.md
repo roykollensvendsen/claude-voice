@@ -89,10 +89,12 @@ It refuses, and says why, when:
   case: it has no saved options, so it would come back without its settings.
   Start it again with `start_role`;
 - another `cv up` or `start_role` of the same role is under way;
-- the worker cap in the bridge settings, `[sessions] max_workers`, is reached.
-  `cv up` cannot tell builders from the roles that coordinate, as the bridge
-  can. So it counts every Claude Code session against the cap and holds back
-  every role. That is stricter than `start_role`, and errs on the safe side.
+- the role is a builder, and the worker cap in the bridge settings,
+  `[sessions] max_workers`, is reached. A manager or any other role that does
+  not build wakes even at the cap. `cv up` reads the same org files as the
+  bridge to tell them apart, and a role no org file places counts as a builder.
+  It cannot tell which running sessions coordinate, as the bridge can. So it
+  counts every Claude Code session against the cap, which errs on the safe side.
 
 On Windows there is no lock that keeps two starts of one role apart. Roles
 start only on Linux and macOS, so the lock is left out there.
