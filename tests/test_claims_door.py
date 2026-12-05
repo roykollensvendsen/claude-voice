@@ -213,3 +213,9 @@ def test_the_door_s_listening_socket_is_never_handed_to_a_child_process(tmp_path
 def test_asking_with_no_bridge_listening_says_so(tmp_path):
     said = claims_door.ask(tmp_path / "none.sock", {"do": "claim", "repo": REPO, "issue": 7})
     assert said == {"ok": False, "say": claims_door.NO_BRIDGE}
+
+
+def test_on_windows_asking_says_the_door_is_unavailable_instead_of_failing(tmp_path, monkeypatch):
+    monkeypatch.setattr(claims_door.sys, "platform", "win32")
+    said = claims_door.ask(tmp_path / "none.sock", {"do": "claim", "repo": REPO, "issue": 7})
+    assert said == {"ok": False, "say": claims_door.NO_DOOR_HERE}
