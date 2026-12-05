@@ -321,6 +321,8 @@ def children_cpu() -> float | None:
     through it counts. So does the `uv run pytest` it runs: pytest counts because uv waits
     for it, and uv because `_run` waits for uv. A process left running is not counted.
     """
+    if sys.platform == "win32":  # so the type checker, run for Windows, skips what follows
+        return None
     try:
         import resource
     except ImportError:
