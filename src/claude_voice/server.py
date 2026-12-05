@@ -770,6 +770,11 @@ def offer_read_tool(tool: Callable[..., Any], mcp: Any, running: list[plugins.Pl
         return dict(await use_read(mcp, running, name, arguments))
 
 
+def running_claude_sessions() -> list[int]:
+    """The Claude Code processes running now, as the kernel lists them, for the worker cap."""
+    return worker_cap.running(hook_records.claude_check(procs.claude_copies()))
+
+
 def build_server(
     manager: SessionManager,
     oauth: OAuthProvider | None = None,
@@ -841,7 +846,7 @@ def build_server(
     # The socket roles claim issues through. None for a test unless it gives one.
     claims_socket: Path | None = None,
     # The Claude Code sessions the kernel shows, by process, for the worker cap. None: the machine's.
-    claude_sessions: Callable[[], list[int]] | None = None,
+    claude_sessions: Callable[[], list[int]] = running_claude_sessions,
     # What a resume through start_role reads and runs, as cv up does. None: this machine.
     resume_machine: Callable[[], role_up.Machine] | None = None,
 ) -> MCPServer:
@@ -861,11 +866,6 @@ def build_server(
 
         def read_transcript(sid: str, directory: str | None) -> list[Any]:
             return transcripts.read_raw_transcript(sid, directory or "", projects_dir)
-
-    if claude_sessions is None:
-
-        def claude_sessions() -> list[int]:
-            return worker_cap.running(hook_records.claude_check(procs.claude_copies()))
 
     watcher = events.LiveWatcher(manager.store, live_dir, manager.root, clock=manager.clock)
     replies = mailbox.Mailbox(manager.store.db, clock=manager.clock)
@@ -2197,7 +2197,10 @@ def build_server(
         start_told(name, str(folder), role_start.told_line(role, name, issue))
         return {"role": role, "name": name, "claude_session_id": found.get("sessionId"), "status": found.get("status")}
 
-    def this_machine() -> role_up.Machine:
+    def waking() -> role_up.Machine:
+        """The computer a resume wakes a role on: the real one, unless a test gives its own."""
+        if resume_machine is not None:
+            return resume_machine()
         return role_up.Machine(
             home=Path.home(),
             table=role_table(),
@@ -2207,8 +2210,6 @@ def build_server(
             projects=projects_dir,
             model=repos.sessions.model,
         )
-
-    waking = resume_machine or this_machine
 
     async def hand_task(record: role_up.Record, task: str, machine: role_up.Machine) -> str:
         """Send `task` to the woken conversation, found by the record's id alone (#403 a5). A task

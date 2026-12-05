@@ -200,6 +200,18 @@ def _read_rules(path: str) -> list[str]:
     return [f"Read({home})", f"Read({home}/**)"]
 
 
+def _secret_rules(secrets: dict[str, Any]) -> list[str]:
+    """Every secret file refused to every shell reader and to the read tool."""
+    deny = [f"Bash({reader} {path})" for path in secrets["files"] for reader in secrets["readers"]]
+    # RULE: every secret file is refused to the read tool
+    deny += [rule for path in secrets["files"] for rule in _read_rules(path)]
+    # A file only a shell check uses as input, such as the personal-terms word list, is never
+    # read into a session; the shell readers stay free so the check still runs.
+    # RULE: a read tool only entry is refused to the read tool
+    deny += [rule for path in secrets.get("read tool only", []) for rule in _read_rules(path)]
+    return deny
+
+
 def load(table: Path = TABLE, machines: Iterable[str] = ()) -> Rules:
     """The rules, each group flattened; every protected branch refused to every forced push
     and to every other push; every secret file refused to every reader; every device tool
@@ -212,14 +224,7 @@ def load(table: Path = TABLE, machines: Iterable[str] = ()) -> Rules:
     deny += _for_each_branch(protected["branches"], protected["forced pushes"])
     # RULE: any other push to main or master is refused
     deny += _for_each_branch(protected["branches"], protected.get("other pushes", []))
-    secrets = raw["secrets"]
-    deny += [f"Bash({reader} {path})" for path in secrets["files"] for reader in secrets["readers"]]
-    # RULE: every secret file is refused to the read tool
-    deny += [rule for path in secrets["files"] for rule in _read_rules(path)]
-    # A file only a shell check uses as input, such as the personal-terms word list, is never
-    # read into a session; the shell readers stay free so the check still runs.
-    # RULE: a read tool only entry is refused to the read tool
-    deny += [rule for path in secrets.get("read tool only", []) for rule in _read_rules(path)]
+    deny += _secret_rules(raw["secrets"])
     lost = raw.get("what cannot be got back", {"removers": [], "targets": []})
     # RULE: removing what cannot be got back is refused
     deny += [f"Bash({remover} {target})" for remover in lost["removers"] for target in lost["targets"]]
