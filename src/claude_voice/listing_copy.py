@@ -13,11 +13,17 @@ import contextlib
 import json
 import logging
 import os
+import sys
 import tempfile
 from pathlib import Path
 from typing import Any
 
 log = logging.getLogger("claude_voice")
+
+if sys.platform == "win32":
+    NO_LINK = 0  # Windows has no such flag; planting a link there needs admin rights
+else:
+    NO_LINK = os.O_NOFOLLOW
 
 FILE_NAME = "plugin-listings.json"
 MAX_BYTES = 512 * 1024  # a copy larger than this is neither written nor read
@@ -42,7 +48,7 @@ def read(path: Path | None) -> dict[str, Any]:
         return {}
     try:
         # RULE: a link planted at the listing copy is not followed
-        handle = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        handle = os.open(path, os.O_RDONLY | NO_LINK)
         with os.fdopen(handle, "rb") as source:
             # RULE: a copy over its size cap is not read
             if os.fstat(source.fileno()).st_size > MAX_BYTES:
@@ -68,9 +74,9 @@ def save(path: Path, name: str, listing: dict[str, dict[str, Any]]) -> None:
     handle, partial = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".partial")
     try:
         # RULE: the listing copy is written whole and readable by the owner only
-        os.fchmod(handle, 0o600)
         with os.fdopen(handle, "w", encoding="utf-8") as out:
             out.write(text)
+        os.chmod(partial, 0o600)
         os.replace(partial, path)
     except BaseException:
         with contextlib.suppress(OSError):
