@@ -1196,14 +1196,18 @@ def build_server(
         except SessionNotFound:
             pass
         adopted = [s for s in store.list_sessions(limit=1000) if s["claude_session_id"] == session_id]
-        if adopted:
-            open_ = [s for s in adopted if s["status"] != "closed"]
-            return (open_ or adopted)[0]["id"]
-        if renames.find(live_sessions(), session_id) is not None:
+        open_ = [s for s in adopted if s["status"] != "closed"]
+        if open_:
+            return open_[0]["id"]
+        running = renames.find(live_sessions(), session_id) is not None
+        # RULE: a closed bridge record never stands in for a session running now
+        if adopted and not running:
+            return adopted[0]["id"]
+        if running:
             raise ToolError(
                 f"{session_id} is a Claude Code session running on this machine (in a "
-                "terminal or in the background), not one this bridge started or attached. "
-                "Use message_active_session to talk to it, or "
+                "terminal or in the background), not one this bridge has open. "
+                "Use read_session_output to read it, message_active_session to talk to it, or "
                 "attach_conversation to work on a copy of its conversation."
             )
         raise ToolError(f"No session with id {session_id}")
