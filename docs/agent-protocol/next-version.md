@@ -22,6 +22,9 @@ until the owner approves version 2.
   ADR-CVM-009). Version 2 should allow that as a second way to meet the
   machine check, and say what the hub must do: pair from the address it will
   call from, and expect "pair again" after it moves.
+  `agent_info` should say which check the machine makes, `tailscale-whois` or
+  `pinned-address`, so the owner sees it when approving. A pinned address is
+  the weaker check, so the key stays required on every request.
 - **A private thing named `messages`: "reads or sends the owner's text
   messages".** The phone's `sms` and `sms_send` plugins need it. Version 1's
   `uses` is open, so the name already travels, but its examples name only
@@ -55,6 +58,33 @@ until the owner approves version 2.
   Version 1 lets a newer sender add a field, so a phone may send it before
   version 2 and an older hub ignores it. Until then, a read-only tool on the
   phone can give the same answer within version 1.
+- **Refusal codes version 1 has no name for.** Version 1's `code` is open,
+  so an agent may send them today, but a hub reads them only as "a refusal".
+  Version 2 should name them, so a hub can say what to do:
+  - `not_kept`, with `500`, from `POST /pair`: the code was right, but the
+    machine could not save the pairing. The hub says to free space on the
+    machine and pair again. It was never paired, and no key was given.
+  - `bad_request`, with `400`, from `POST /pair`: the body was not a pairing
+    request, since it is not JSON or has no `code` field. It does not count as
+    a wrong code. A body with a `code` field counts as a wrong code, whatever
+    that code's length or letters. So a sender who changes the shape still
+    ends the window after five.
+  - `late`, inside MCP: the call started, but ran past the agent's limit. It
+    may still finish, and its `call_id` stays kept, so sending it again gets
+    `duplicate_call`. The hub says it may have happened, as for a timeout.
+    The same call under a new `call_id` runs again. So version 2 should say
+    that a tool is safe to repeat, or that its own description says it is not.
+  - `not_run`, inside MCP: the agent was too busy to start the call within its
+    limit, so it never reached the plugin. Its `call_id` is freed, so the hub
+    may send the same call again, and it runs.
+- **Five wrong pairing codes are a nuisance, not a breach.** Someone on the
+  tailnet can end the pairing window by sending five wrong codes. The owner
+  then shows a new code. A guess cannot succeed: a code has 31 to the power
+  of 8 values and lasts ten minutes. Version 2 should say so, so no one reads
+  the limit as a guard against guessing.
+- **The owner, not a name.** Version 1's descriptions already say "the owner"
+  where they once named a person, and a test keeps them so. Version 2 keeps
+  that rule for every word it adds, `confirms` in `plugin.json` included.
 - **Not wanted for now: a yes from the phone's own screen.** The owner chose a
   spoken yes only for location triggers on 2026-11-15, so this waits for the
   owner to ask again. Version 1 lets only the voice confirm
