@@ -121,3 +121,9 @@ cv free owner/repo 614 --reason "the role that held it has ended"
 A manager frees any role's claim with `cv free`, for a role that ended or moved
 on. It works only from a role the bridge started whose role the org file codes
 `manager`. The reason is logged with the manager's name.
+
+A role brought back with `cv up` is not yet known to the claims door, so its
+`cv claim` and `cv release` are refused. To let go of its claim, start the
+role fresh with `start_role` first. Or leave the claim to lapse: it lapses
+once the role has shown no movement for two hours, and a manager can free it
+sooner with `cv free`.
