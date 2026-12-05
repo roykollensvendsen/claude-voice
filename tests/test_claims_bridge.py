@@ -149,6 +149,7 @@ async def test_a_claim_lapses_by_how_long_the_bridge_saw_its_holder_s_sessions_w
     assert taken["ok"] and "lapsed from b5" in taken["say"]
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="on Windows asking says the door is unavailable, before any place")
 async def test_a_bridge_given_no_place_for_the_door_opens_none(tmp_path):
     async with Client(bridge(tmp_path, None)):
         said = await asyncio.to_thread(claims_door.ask, tmp_path / "run" / "claims.sock", REQUEST)

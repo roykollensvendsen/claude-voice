@@ -210,6 +210,7 @@ def test_the_door_s_listening_socket_is_never_handed_to_a_child_process(tmp_path
     assert asyncio.run(run()) == [False]
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="on Windows the door is unavailable, as the next test shows")
 def test_asking_with_no_bridge_listening_says_so(tmp_path):
     said = claims_door.ask(tmp_path / "none.sock", {"do": "claim", "repo": REPO, "issue": 7})
     assert said == {"ok": False, "say": claims_door.NO_BRIDGE}

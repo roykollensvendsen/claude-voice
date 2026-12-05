@@ -5,6 +5,7 @@ the owner did not approve exactly so, and a bad copy lists nothing."""
 import asyncio
 import json
 import stat
+import sys
 import threading
 
 import pytest
@@ -86,7 +87,8 @@ def test_the_listing_copy_is_written_whole_and_readable_by_the_owner_only(tmp_pa
     copy = tmp_path / "state" / listing_copy.FILE_NAME
     listing_copy.save(copy, "garage", {"garage_status": STATUS})
     listing_copy.save(copy, "tv", {"tv_status": STATUS})
-    assert stat.S_IMODE(copy.stat().st_mode) == 0o600
+    if sys.platform != "win32":  # Windows keeps no owner-only mode bits; its folder's rights decide
+        assert stat.S_IMODE(copy.stat().st_mode) == 0o600
     assert set(json.loads(copy.read_text(encoding="utf-8"))) == {"garage", "tv"}
     assert [p.name for p in copy.parent.iterdir()] == [listing_copy.FILE_NAME]  # no partial file left
 

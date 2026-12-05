@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sys
 
 import pytest
 from mcp.client import Client
@@ -430,7 +431,7 @@ def test_a_builder_that_leaves_and_comes_back_with_no_record_is_told_again():
 def waking_bridge(tmp_path, folder, claude, live, deliver=None, fresh=None, **more):
     """A bridge whose records are cv up's, and whose resume runs `claude` on `folder`."""
     table = tmp_path / "roles.toml"
-    table.write_text(f'[roles.builder]\nfolder = "{folder}"\n', encoding="utf-8")
+    table.write_text(f"[roles.builder]\nfolder = '{folder}'\n", encoding="utf-8")  # literal: a \ stays a \
     fresh = fresh or Starter(tmp_path)
     m = SessionManager(Store(_state() / "bridge.db"), project_root=tmp_path, client_factory=FakeClaude())
     server = build_server(
@@ -573,6 +574,7 @@ class Gated(Starter):
         await super().__call__(cwd, name, **kw)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="no role lock on Windows")
 async def test_two_start_role_calls_at_once_start_one_builder(tmp_path, world, placed):  # noqa: F811
     ready_clone(world)
     placed(builder=True)
@@ -590,6 +592,7 @@ async def test_two_start_role_calls_at_once_start_one_builder(tmp_path, world, p
     assert "another start of contribute is under way" in lost.content[0].text
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="no role lock on Windows")
 async def test_cv_up_while_start_role_holds_the_role_is_refused(tmp_path, place):  # noqa: F811
     live: list[dict] = []
     claude = Claude(live)
