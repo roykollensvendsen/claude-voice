@@ -19,6 +19,10 @@ from collections.abc import Iterator
 
 #: What ends one shell command, so the next word is a command again.
 PARTS = re.compile(r"&&|\|\||;|\||\n|&|\$\(|[()`]")
+#: The same, kept in the split, so the guard sees what stands between two commands.
+SEPARATED = re.compile(f"({PARTS.pattern})")
+#: What runs the command beside it in a shell of its own, so a cd there moves nothing after.
+APART = frozenset({"|", "&"})
 #: A gh or git command, or a gh repository set in the environment, anywhere on the line.
 TOOLS = re.compile(r"(?:^|[\s;&|(`/])(?:gh|git)(?=\s|$)|\bGH_REPO=")
 #: What the shell fills in after the guard has looked.
@@ -57,22 +61,52 @@ def refusal(command: str, upstream: str, folder: str, cwd: str) -> str | None:
     # RULE: a gh or git line whose repository cannot be read is refused
     if UNREADABLE.search(command) and NAMES_A_REPO.search(command):
         return _why(upstream, "the shell would fill in part of it after the guard has looked")
-    here = cwd
-    for part in PARTS.split(command):
-        try:
-            words = shlex.split(part)
-            moved = _moved(words, here)
-        except Unfollowed as exc:
-            return _why(upstream, str(exc))
-        except ValueError:
-            return _why(upstream, "the guard could not read it word by word")
-        if moved is not None:
-            here = moved
-            continue
-        found = _elsewhere(words, upstream, folder, here)
-        if found:
-            return _why(upstream, found)
+    try:
+        for words, here in _commands(command, cwd):
+            found = _elsewhere(words, upstream, folder, here)
+            if found:
+                return _why(upstream, found)
+    except Unfollowed as exc:
+        return _why(upstream, str(exc))
+    except ValueError:
+        return _why(upstream, "the guard could not read it word by word")
     return None
+
+
+class _Shell:
+    """Where the shell stands as the guard reads a line, separator by separator."""
+
+    def __init__(self, cwd: str) -> None:
+        self.here = cwd
+        self.kept: list[str] = []
+        self.ticking = False
+
+    def passes(self, separator: str) -> None:
+        """A ( or $( or opening backtick keeps where the shell stood; its close goes back there."""
+        if separator in ("(", "$(") or (separator == "`" and not self.ticking):
+            self.kept.append(self.here)
+        # RULE: a cd inside parentheses holds only until they close
+        elif separator in (")", "`") and self.kept:
+            self.here = self.kept.pop()
+        self.ticking ^= separator == "`"
+
+
+def _commands(command: str, cwd: str) -> Iterator[tuple[list[str], str]]:
+    """Each command on the line that is not a change of folder, with the folder it runs in.
+    Raises ValueError when a part cannot be read word by word, Unfollowed for a cd it cannot follow."""
+    pieces = SEPARATED.split(command)
+    shell = _Shell(cwd)
+    for at in range(0, len(pieces), 2):
+        beside = {pieces[at - 1] if at else "", pieces[at + 1] if at + 1 < len(pieces) else ""}
+        words = shlex.split(pieces[at])
+        moved = _moved(words, shell.here)
+        if moved is None:
+            yield words, shell.here
+        # RULE: a cd in a pipe or background part does not move the guard
+        elif not beside & APART:
+            shell.here = moved
+        if at + 1 < len(pieces):
+            shell.passes(pieces[at + 1])
 
 
 class Unfollowed(ValueError):
