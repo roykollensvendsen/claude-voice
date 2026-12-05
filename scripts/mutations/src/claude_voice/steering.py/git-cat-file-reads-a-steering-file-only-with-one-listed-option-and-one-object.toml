@@ -1,0 +1,5 @@
+[[rule]]
+name = "git cat-file reads a steering file only with one listed option and one object"
+file = "src/claude_voice/steering.py"
+find = '^    return len\(args\) == 2 and args\[0\] in CAT_FILE_SHOWS and not args\[1\]\.startswith\("-"\)$'
+replace = '    return True'

@@ -678,6 +678,11 @@ A word it can't resolve counts as locked. Only a plain read passes:
 - with none of the options that write or run: `--output`, `--ext-diff`,
   `--textconv` and `rg --pre`.
 
+`git grep` and `git cat-file` also pass, but only with options from a fixed list.
+git accepts any unique start of a long option, so a list of refused ones can't hold.
+`git grep` may search with plain flags such as `-n`, `-F`, `-e` and `--cached`.
+`git cat-file` may show one object with `-p`, `-t`, `-s` or `-e`.
+
 Anything else that names such a path is refused, or asked for the tracked ones.
 That covers `find .claude -delete` and `sed`.
 

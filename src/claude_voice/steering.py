@@ -12,7 +12,8 @@ word that names a path is resolved, `..` and links followed, and judged.
 - Under a tracked one, which a pull request reviews later (skills, `CLAUDE.md`,
   `.claude/CLAUDE.md`, `AGENTS.md`): asked.
 - A plain read passes: one reader alone, with no chain, redirection, substitution or
-  wrapper, and none of the reader's options that write or run.
+  wrapper, and none of the reader's options that write or run. git grep and git cat-file
+  take any unique start of a long option, so for them only the options on a list pass.
 
 A skill linked into `~/.claude` from another project is refused at its real place too,
 though that project tracks it. The next session at home loads it at once, before any review
@@ -63,6 +64,27 @@ READERS = frozenset({"cat", "head", "tail", "wc", "grep", "rg", "ls", "stat"})
 GIT_READS = frozenset({"diff", "log", "show", "status", "blame"})
 #: A reader's options that write a file or run a program.
 WRITES_OR_RUNS = ("--output", "--ext-diff", "--textconv", "--pre")
+#: git grep's options that only choose what is read and shown. git takes any unique start of
+#: a long option (`--open=x` runs x), so grep is judged against this list, never a refused one.
+GREP_SHORT = frozenset("niwvlLchHFEGPIz")
+GREP_LONG = frozenset(
+    {
+        "--fixed-strings",
+        "--ignore-case",
+        "--line-number",
+        "--count",
+        "--files-with-matches",
+        "--word-regexp",
+        "--invert-match",
+        "--no-index",
+        "--untracked",
+        "--cached",
+    }
+)
+GREP_DEPTH = re.compile(r"--max-depth=\d+")
+GREP_TAKES_A_WORD = frozenset({"-e", "-f"})
+#: What git cat-file may show: the object, its type, its size, or whether it exists.
+CAT_FILE_SHOWS = frozenset({"-p", "-t", "-s", "-e"})
 #: Anything that chains, pipes, redirects or substitutes: never a plain read.
 NOT_PLAIN = re.compile(r"[;&|<>`\n\r]|\$\(")
 #: Programs that run a command given as one word.
@@ -240,11 +262,45 @@ def _plain_read(command: str) -> bool:
 
 
 def _git_read(args: list[str]) -> bool:
-    """git diff, log, show, status or blame, with only -C before it, and no option that writes or runs."""
+    """git diff, log, show, status or blame, with only -C before it, and no option that writes
+    or runs; or git grep or cat-file with only the options on their lists."""
     i = 0
     while i < len(args) and args[i] == "-C":
         i += 2
+    if i < len(args) and args[i] in LISTED:
+        return LISTED[args[i]](args[i + 1 :])
     if i >= len(args) or args[i] not in GIT_READS:
         return False
     # RULE: a reader's option that writes or runs is refused
     return not any(w.startswith(WRITES_OR_RUNS) or w == "-o" for w in args[i + 1 :])
+
+
+def _grep_read(args: list[str]) -> bool:
+    """git grep with only listed options before `--`; -e and -f each take the next word."""
+    words = iter(args)
+    for word in words:
+        if word == "--":
+            return True
+        if word in GREP_TAKES_A_WORD:
+            next(words, None)
+        # RULE: git grep reads a steering file only with the options on its list
+        elif word.startswith("-") and not _grep_option(word):
+            return False
+    return True
+
+
+def _grep_option(word: str) -> bool:
+    """A listed long option, a depth, or a bundle of listed short flags such as -nF."""
+    if word in GREP_LONG or GREP_DEPTH.fullmatch(word):
+        return True
+    return not word.startswith("--") and len(word) > 1 and set(word[1:]) <= GREP_SHORT
+
+
+def _cat_file_read(args: list[str]) -> bool:
+    """git cat-file with exactly one of -p, -t, -s or -e, then one object."""
+    # RULE: git cat-file reads a steering file only with one listed option and one object
+    return len(args) == 2 and args[0] in CAT_FILE_SHOWS and not args[1].startswith("-")
+
+
+#: The git readers judged against a list of their options, not by the options they refuse.
+LISTED = {"grep": _grep_read, "cat-file": _cat_file_read}

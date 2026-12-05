@@ -1,0 +1,5 @@
+[[rule]]
+name = "git grep reads a steering file only with the options on its list"
+file = "src/claude_voice/steering.py"
+find = '^        elif word\.startswith\("-"\) and not _grep_option\(word\):$'
+replace = '        elif False:'
