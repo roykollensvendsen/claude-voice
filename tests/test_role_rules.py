@@ -89,7 +89,8 @@ def test_no_role_may_write_the_packs_or_their_records(tmp_path, manager, path):
     rules = found.get("permissions", {}).get("deny", [])
     full = path.replace("~", str(HOME))
     folder = path.split("/orgs/")[0] + "/orgs/**"
-    assert f"Edit({folder})" in rules and f"Write({folder})" in rules
+    # Claude Code checks the Write tool against Edit rules, so the Edit deny holds both.
+    assert f"Edit({folder})" in rules and f"Write({folder})" not in rules
     for command in (f"tee {path}", f"tee {full}", f"cp x {full}", f"mv x {path}", f"sed -i s/a/b/ {full}"):
         assert decision(denied(found), command) == "refused", command
     assert decision(denied(found), f"cat {full}") != "refused"
