@@ -570,7 +570,10 @@ def test_the_hook_installs_from_a_main_checkout(tmp_path, monkeypatch):
     monkeypatch.setattr(phone_hook, "__file__", str(hook))
     monkeypatch.setattr("sys.argv", ["phone_hook", "--install", str(settings)])
     assert phone_hook.main() == 0
-    assert str(hook) in settings.read_text(encoding="utf-8")
+    # Read the command out of the JSON: on Windows the file escapes the path's backslashes.
+    installed = json.loads(settings.read_text(encoding="utf-8"))
+    commands = [h["command"] for entry in installed["hooks"]["PreToolUse"] for h in entry["hooks"]]
+    assert any(str(hook) in command for command in commands)
 
 
 # -- prompts nobody waits on any more ----------------------------------------------------
