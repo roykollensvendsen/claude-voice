@@ -92,6 +92,20 @@ def test_a_name_removed_inside_an_open_folder_is_read_against_that_folder(tmp_pa
     assert not (tmp_path / "tree").exists()
 
 
+def test_a_name_like_an_unknown_users_home_is_judged_as_written(tmp_path):
+    """No system call expands ~, so ~name inside a folder is an ordinary name there."""
+    import shutil
+
+    odd = tmp_path / "tree" / "~no-such-user-here"
+    odd.mkdir(parents=True)
+    try:
+        shutil.rmtree(tmp_path / "tree")  # removes by name inside the open folder
+    finally:
+        if odd.exists():  # left behind, it would break pytest's own cleanup on every later run
+            odd.rename(odd.with_name("plain"))
+    assert not (tmp_path / "tree").exists()
+
+
 def test_a_link_pointing_into_the_owners_home_may_be_made_elsewhere(tmp_path):
     os.symlink(PROBE, tmp_path / "link")  # only the link is written, not what it points at
     assert (tmp_path / "link").is_symlink()

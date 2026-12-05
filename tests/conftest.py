@@ -54,7 +54,11 @@ def _owners(target: object, folder: object = None) -> Path | None:
     if not isinstance(target, (str, bytes, os.PathLike)):
         return None  # a file descriptor: its path was checked when it was opened
     try:
-        path = Path(os.fsdecode(target)).expanduser()
+        path = Path(os.fsdecode(target))
+        try:
+            path = path.expanduser()
+        except RuntimeError:
+            pass  # ~name of no known user: no system call expands ~, so it is the name as written
         if isinstance(folder, int) and folder >= 0 and not path.is_absolute():
             path = Path(os.readlink(f"/proc/self/fd/{folder}")) / path
         path = path.absolute()
