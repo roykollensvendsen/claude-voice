@@ -427,11 +427,11 @@ def test_a_builder_that_leaves_and_comes_back_with_no_record_is_told_again():
 # -- a resume goes through cv up's checks ------------------------------------------------------
 
 
-def waking_bridge(tmp_path, folder, claude, live, deliver=None):
+def waking_bridge(tmp_path, folder, claude, live, deliver=None, fresh=None, **more):
     """A bridge whose records are cv up's, and whose resume runs `claude` on `folder`."""
     table = tmp_path / "roles.toml"
-    table.write_text(f'[builder]\nfolder = "{folder}"\n', encoding="utf-8")
-    fresh = Starter(tmp_path)
+    table.write_text(f'[roles.builder]\nfolder = "{folder}"\n', encoding="utf-8")
+    fresh = fresh or Starter(tmp_path)
     m = SessionManager(Store(_state() / "bridge.db"), project_root=tmp_path, client_factory=FakeClaude())
     server = build_server(
         m,
@@ -445,6 +445,7 @@ def waking_bridge(tmp_path, folder, claude, live, deliver=None):
         doctor_host=ReadyHost(),
         resume_machine=lambda: machine(folder, claude=claude, live=live),
         **({"deliver": deliver} if deliver else {}),
+        **more,
     )
     return server, fresh
 
@@ -508,6 +509,58 @@ async def test_a_resume_for_an_issue_its_role_holds_wakes_it(tmp_path, place):  
     claims.Claims(Store(_state() / "bridge.db"), lambda r: None).take(REPO, 7, "builder", [])
     out, claude, _ = await resumed(tmp_path, place, issue=7, repo=REPO)
     assert not out.is_error and len(claude.starts) == 1
+
+
+# -- two starts at once: exactly one wins ------------------------------------------------------
+
+
+class Gated(Starter):
+    """A starter whose first start waits at a gate, so another start can come while it holds the lock."""
+
+    def __init__(self, live):
+        super().__init__(live)
+        self.inside, self.gate = asyncio.Event(), asyncio.Event()
+
+    async def __call__(self, cwd, name, **kw):
+        first = not self.calls
+        self.calls.append({"cwd": cwd, "name": name})
+        if first:
+            self.inside.set()
+            await self.gate.wait()
+        self.calls.pop()
+        await super().__call__(cwd, name, **kw)
+
+
+async def test_two_start_role_calls_at_once_start_one_builder(tmp_path, world, placed):  # noqa: F811
+    ready_clone(world)
+    placed(builder=True)
+    starter = Gated(world[2])
+    async with Client(bridge(tmp_path, world, starter)) as c:
+        first = asyncio.ensure_future(c.call_tool("start_role", {"role": "contribute"}))
+        await asyncio.wait_for(starter.inside.wait(), 10)
+        second = asyncio.ensure_future(c.call_tool("start_role", {"role": "contribute"}))
+        await asyncio.wait({second}, timeout=5)
+        starter.gate.set()
+        outs = [await first, await second]
+    won = [o for o in outs if not o.is_error]
+    assert len(won) == 1 and len(starter.calls) == 1
+    lost = next(o for o in outs if o.is_error)
+    assert "another start of contribute is under way" in lost.content[0].text
+
+
+async def test_cv_up_while_start_role_holds_the_role_is_refused(tmp_path, place):  # noqa: F811
+    live: list[dict] = []
+    claude = Claude(live)
+    fresh = Gated(tmp_path)
+    server, _ = waking_bridge(tmp_path, place, claude, live, fresh=fresh)
+    async with Client(server) as c:
+        started = asyncio.ensure_future(c.call_tool("start_role", {"role": "builder"}))
+        await asyncio.wait_for(fresh.inside.wait(), 10)
+        with pytest.raises(role_up.Refused, match="another start of builder is under way"):
+            await asyncio.to_thread(role_up.up, "builder", machine(place, claude=claude, live=live))
+        fresh.gate.set()
+        out = await started
+    assert not out.is_error and len(fresh.calls) == 1 and claude.starts == []
 
 
 class Courier:
