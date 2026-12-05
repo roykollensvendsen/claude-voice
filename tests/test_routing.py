@@ -761,7 +761,7 @@ def test_the_hook_sends_the_sessions_folder_with_an_approval():
 def charted(place):
     """The session's repo as a git checkout the org chart knows."""
     subprocess.run(["git", "init", "-q", str(place.repo)], check=True)
-    (place.repo / ".claude" / "org.toml").write_text('[programme]\ncode = "acme"\nname = "Acme"\n')
+    (place.repo / ".claude" / "org.toml").write_text('[programme]\ncode = "acme"\nname = "Acme"\n', encoding="utf-8")
     return place
 
 
@@ -1092,7 +1092,7 @@ def _git(*args):
 def known_repo(tmp_path):
     repo = tmp_path / "known"
     (repo / "src").mkdir(parents=True)
-    (repo / "src" / "a.py").write_text("x = 1\n")
+    (repo / "src" / "a.py").write_text("x = 1\n", encoding="utf-8")
     _git("init", "-q", str(repo))
     _git("-C", str(repo), "add", ".")
     _git("-C", str(repo), "commit", "-q", "-m", "first")
@@ -1115,11 +1115,11 @@ def test_a_forged_git_file_gets_no_place(tmp_path, known_repo):
     _git("init", "-q", str(other))
     forged = tmp_path / "forged"
     forged.mkdir()
-    (forged / ".git").write_text(f"gitdir: {known_repo}/.git\n")  # claims the known repo's history
+    (forged / ".git").write_text(f"gitdir: {known_repo}/.git\n", encoding="utf-8")  # claims the known repo's history
     assert routing.place_for(str(forged), [known_repo], tmp_path / "home", "o") is None
     pointing = tmp_path / "pointing"
     pointing.mkdir()
-    (pointing / ".git").write_text(f"gitdir: {other}/.git\n")  # a repo the chart doesn't know
+    (pointing / ".git").write_text(f"gitdir: {other}/.git\n", encoding="utf-8")  # a repo the chart doesn't know
     assert routing.place_for(str(pointing), [known_repo], tmp_path / "home", "o") is None
 
 
