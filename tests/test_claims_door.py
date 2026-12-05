@@ -51,6 +51,17 @@ def test_a_call_from_a_process_bound_to_no_launched_role_is_refused(monkeypatch,
     assert book.live() == []
 
 
+def test_a_role_woken_with_cv_up_is_refused_its_release_and_told_the_next_step(monkeypatch, tmp_path):
+    book = record(tmp_path)
+    claims_door.answer(book, "b5", line(do="claim", repo=REPO, issue=7))
+    tree(monkeypatch, (800, "8000", False))  # b5 woken: a new claude, while its record names the old one
+    woken = claims_door.identify(12345, lambda _pid: True, lambda: ROLES)
+    said = claims_door.answer(book, woken, line(do="release", repo=REPO, issue=7))
+    assert said["ok"] is False
+    assert "cv up" in said["say"] and "start_role" in said["say"] and "two hours" in said["say"]
+    assert [r["holder"] for r in book.live()] == ["b5"]
+
+
 def test_a_claim_or_release_in_another_role_s_name_is_impossible(tmp_path):
     book = record(tmp_path)
     said = claims_door.answer(book, "b5", line(do="claim", repo=REPO, issue=7, holder="b6"))

@@ -29,7 +29,11 @@ from . import claims, denials, lineage, org
 MAX_LINE = 4096
 ASK_SECONDS = 5.0
 
-NOT_BOUND = "Refused: this process is not a role the bridge started, so it can hold no claim."
+NOT_BOUND = (
+    "Refused: this process is not a role the bridge started, so it can hold no claim."
+    " A role brought back with cv up is not known here yet: start it fresh with start_role,"
+    " or its claim lapses after two hours without movement."
+)
 NO_BRIDGE = "No bridge is listening for claims here; is it running on this machine?"
 MALFORMED = "Refused: a request is one line of JSON with do, repo, issue and an optional files list."
 NOT_MANAGER = "Refused: only a role the org file marks as manager frees another role's claim."
