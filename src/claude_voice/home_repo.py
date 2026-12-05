@@ -61,15 +61,33 @@ def refusal(command: str, upstream: str, folder: str, cwd: str) -> str | None:
     for part in PARTS.split(command):
         try:
             words = shlex.split(part)
+            moved = _moved(words, here)
+        except Unfollowed as exc:
+            return _why(upstream, str(exc))
         except ValueError:
             return _why(upstream, "the guard could not read it word by word")
-        if len(words) == 2 and words[0] == "cd":
-            here = os.path.join(here, os.path.expanduser(words[1]))
+        if moved is not None:
+            here = moved
             continue
         found = _elsewhere(words, upstream, folder, here)
         if found:
             return _why(upstream, found)
     return None
+
+
+class Unfollowed(ValueError):
+    """A change of folder the guard cannot follow, so it cannot tell where the next command runs."""
+
+
+def _moved(words: list[str], here: str) -> str | None:
+    """The folder one plain `cd <folder>` leads to, or None when the words change no folder.
+    Raises Unfollowed for any other change of folder: a bare cd, cd -, an option, pushd or popd."""
+    if words[:1] not in (["cd"], ["pushd"], ["popd"]):
+        return None
+    # RULE: a change of folder the guard cannot follow is refused
+    if words[0] != "cd" or len(words) != 2 or words[1].startswith("-"):
+        raise Unfollowed("it changes folder in a way the guard cannot follow; use one plain cd <folder>")
+    return os.path.join(here, os.path.expanduser(words[1]))
 
 
 def _why(upstream: str, what: str) -> str:

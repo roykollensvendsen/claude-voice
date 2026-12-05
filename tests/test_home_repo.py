@@ -119,8 +119,18 @@ def test_a_variable_beside_a_plain_git_commit_is_left_alone(home):
 
 def test_a_builders_gh_run_outside_its_own_folder_is_refused(home, tmp_path):
     assert said("gh pr list", home, cwd=tmp_path)
-    assert said(f"cd {tmp_path} && gh pr list", home)
+    assert said(f"cd {shlex.quote(str(tmp_path))} && gh pr list", home)  # quoted, as a shell needs a \ to be
     assert said("cd .. && gh pr list", home)
+
+
+@pytest.mark.parametrize("move", ["cd", "cd -", "cd -P {away}", "cd {away} more", "pushd {away}", "popd"])
+def test_a_change_of_folder_the_guard_cannot_follow_is_refused(home, tmp_path, move):
+    line = move.format(away=shlex.quote(str(tmp_path))) + " && gh pr list"
+    assert "cannot follow" in (said(line, home) or "")
+
+
+def test_one_plain_cd_inside_the_folder_still_passes(home):
+    assert said("cd .worktrees/task && gh pr list", home) is None
 
 
 @posix_only
