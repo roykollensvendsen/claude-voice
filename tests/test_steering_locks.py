@@ -263,6 +263,17 @@ def test_a_plain_read_of_braces_in_a_plain_folder_passes(repo, home):
     assert judge("ls {a,b}.txt", repo, home) is None
 
 
+@pytest.mark.parametrize(
+    "pattern",
+    ['"x: [^.]*(CLAUDE.md|skills)"', "'[(]CLAUDE.md|.claude/hooks'", '"a;b&c>CLAUDE.md*<d"'],
+)
+def test_a_pipe_or_redirect_inside_quotes_leaves_a_plain_read(repo, home, pattern):
+    # a search pattern that names a steering file; a bar or arrow inside quotes is part of the pattern
+    assert judge(f"grep -oE {pattern} x/notes.json", repo, home) is None
+    # a redirect outside the quotes still makes it a write
+    assert judge(f"grep -oE {pattern} x/notes.json > CLAUDE.md", repo, home) is not None
+
+
 @pytest.mark.parametrize("word", ["{1..100000}", "x{a..z}{a..z}", "{0..9}{0..9}{0..9}"])
 def test_a_brace_the_hook_cannot_expand_counts_as_locked(repo, home, word):
     assert judge(f"cp y {word}", repo, home) == "deny"

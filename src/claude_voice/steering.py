@@ -85,8 +85,10 @@ GREP_DEPTH = re.compile(r"--max-depth=\d+")
 GREP_TAKES_A_WORD = frozenset({"-e", "-f"})
 #: What git cat-file may show: the object, its type, its size, or whether it exists.
 CAT_FILE_SHOWS = frozenset({"-p", "-t", "-s", "-e"})
-#: Anything that chains, pipes, redirects or substitutes: never a plain read.
-NOT_PLAIN = re.compile(r"[;&|<>`\n\r]|\$\(")
+#: What substitutes even inside double quotes, or splits a line: never a plain read, wherever it stands.
+NOT_PLAIN = re.compile(r"[`\n\r]|\$\(")
+#: The shell's own operators: chain, pipe, redirect or group. Inside quotes they are only text.
+OPERATOR = frozenset(";&|<>()")
 #: Programs that run a command given as one word.
 SHELLS = frozenset({"sh", "bash", "zsh", "dash", "ksh", "fish", "eval", "su", "sudo", "ssh"})
 
@@ -251,14 +253,24 @@ def _plain_read(command: str) -> bool:
     """One reader on its own, with no option that writes or runs."""
     if NOT_PLAIN.search(command):
         return False
-    words = shlex.split(command)
-    if not words:
+    words = _words(command)
+    # RULE: a pipe or redirect inside quotes leaves a plain read
+    if not words or any(set(word) <= OPERATOR for word in words):
         return False
     program = os.path.basename(words[0])
     if program == "git":
         return _git_read(words[1:])
     # RULE: a plain read of a locked path passes
     return program in READERS and not any(w.startswith(WRITES_OR_RUNS) for w in words)
+
+
+def _words(command: str) -> list[str]:
+    """The command's words as bash splits them, each operator standing alone.
+    An operator inside quotes stays part of its word."""
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|<>()")
+    lexer.whitespace_split = True
+    lexer.commenters = ""
+    return list(lexer)
 
 
 def _git_read(args: list[str]) -> bool:
