@@ -1,0 +1,5 @@
+[[rule]]
+name = "a cd behind a wrapper is followed"
+file = "src/claude_voice/home_repo.py"
+find = '^    _, words = _environment\(words\)$'
+replace = "    words = list(words)"

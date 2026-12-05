@@ -129,6 +129,23 @@ def test_a_change_of_folder_the_guard_cannot_follow_is_refused(home, tmp_path, m
     assert "cannot follow" in (said(line, home) or "")
 
 
+def test_a_cd_to_a_folder_that_is_not_there_is_refused(home, tmp_path):
+    # the cd fails, so the shell stays outside while the guard would think it inside
+    line = f"cd {shlex.quote(str(home / 'missing'))}; gh pr list"
+    assert "not there" in (said(line, home, cwd=tmp_path) or "")
+
+
+@pytest.mark.parametrize("wrapper", ["command", "builtin"])
+def test_a_cd_behind_a_wrapper_is_followed(home, tmp_path, wrapper):
+    assert said(f"{wrapper} cd {shlex.quote(str(tmp_path))} && gh pr list", home)
+
+
+@pytest.mark.parametrize("sets", ["CDPATH={away} cd .worktrees", "export CDPATH={away}; cd .worktrees"])
+def test_a_line_that_sets_where_cd_looks_is_refused(home, tmp_path, sets):
+    line = sets.format(away=shlex.quote(str(tmp_path))) + " && gh pr list"
+    assert "CDPATH" in (said(line, home) or "")
+
+
 def test_one_plain_cd_inside_the_folder_still_passes(home):
     assert said("cd .worktrees/task && gh pr list", home) is None
 

@@ -36,7 +36,7 @@ REPO_COMMANDS = frozenset({"clone", "view", "fork"})
 FETCHING = frozenset({"clone", "fetch", "ls-remote", "pull"})
 #: git options before the subcommand that take a value as the next word.
 GIT_VALUES = frozenset({"-c", "--config-env", "--git-dir", "--work-tree", "--namespace"})
-WRAPPERS = frozenset({"env", "command", "exec"})
+WRAPPERS = frozenset({"env", "command", "exec", "builtin"})
 #: Where a builder's task folders live, inside its own clone and kept out of git.
 WORKTREES = ".worktrees"
 #: `git worktree add` options that take a value as the next word.
@@ -81,13 +81,23 @@ class Unfollowed(ValueError):
 
 def _moved(words: list[str], here: str) -> str | None:
     """The folder one plain `cd <folder>` leads to, or None when the words change no folder.
-    Raises Unfollowed for any other change of folder: a bare cd, cd -, an option, pushd or popd."""
+    Raises Unfollowed for any other change of folder: a bare cd, cd -, an option, pushd or popd,
+    a cd to a folder that is not there, or a line that sets where cd looks."""
+    # RULE: a line that sets where cd looks is refused
+    if any(word.startswith("CDPATH=") for word in words):
+        raise Unfollowed("it sets CDPATH, so the guard cannot tell where a cd leads")
+    # RULE: a cd behind a wrapper is followed
+    _, words = _environment(words)
     if words[:1] not in (["cd"], ["pushd"], ["popd"]):
         return None
     # RULE: a change of folder the guard cannot follow is refused
     if words[0] != "cd" or len(words) != 2 or words[1].startswith("-"):
         raise Unfollowed("it changes folder in a way the guard cannot follow; use one plain cd <folder>")
-    return os.path.join(here, os.path.expanduser(words[1]))
+    target = os.path.join(here, os.path.expanduser(words[1]))
+    # RULE: a cd to a folder that is not there is refused
+    if not os.path.isdir(target):
+        raise Unfollowed("it changes to a folder that is not there, so the shell would stay where it was")
+    return target
 
 
 def _why(upstream: str, what: str) -> str:
