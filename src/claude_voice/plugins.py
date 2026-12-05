@@ -28,7 +28,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import gitstatus, invocation
+from . import invocation
 from .config import PluginSpec
 
 log = logging.getLogger("claude_voice")
@@ -37,6 +37,7 @@ START_SECONDS = 15.0  # how long a plugin may take to start
 # How long a plugin's first answer may take: after new code, uv may install packages first and
 # heavy libraries load (the vacuum's imports alone take 5 to 10 s), so 15 s was too short.
 LIST_SECONDS = 60.0
+SAID = 5  # unsaved files a refusal names aloud; git status keeps no more names than this either
 HOPS = 6  # the most calls one chain of `next` makes, whatever the plugin says (standard rule 4a)
 HOP = "_hop"  # the bridge's count of calls in a chain, stamped into `next` and never forwarded
 # The cap trusts the voice to pass HOP back; a voice that drops it starts again at 0. So the
@@ -263,7 +264,7 @@ def _named(paths: list[str], count: int) -> str:
     # RULE: a refusal for unsaved changes names the files at most five
     if not paths:
         return ""
-    shown = paths[: gitstatus.NAMED]
+    shown = paths[:SAID]
     more = f", and {count - len(shown)} more" if count > len(shown) else ""
     return ": " + ", ".join(shown) + more
 

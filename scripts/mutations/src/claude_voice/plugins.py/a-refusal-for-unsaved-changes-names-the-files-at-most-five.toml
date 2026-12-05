@@ -1,5 +1,5 @@
 [[rule]]
 name = "a refusal for unsaved changes names the files at most five"
 file = "src/claude_voice/plugins.py"
-find = 'shown = paths\[: gitstatus\.NAMED\]'
+find = '^    shown = paths\[:SAID\]$'
 replace = '    shown = paths'
