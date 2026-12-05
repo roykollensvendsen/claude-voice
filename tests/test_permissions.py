@@ -1232,7 +1232,7 @@ def test_a_session_can_never_answer_or_confirm_for_the_owner_through_the_connect
     assert missing == []
 
 
-DEAD =["Bash(git push* :*)", "Bash(git push --force-with-lease* :*)", "Bash(a*b:*)"]
+DEAD = ["Bash(git push* :*)", "Bash(git push --force-with-lease* :*)", "Bash(a*b:*)"]
 WORKING = ["Bash(git push --delete:*)", "Bash(ls:*)"]
 
 

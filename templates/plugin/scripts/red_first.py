@@ -455,7 +455,7 @@ def stop_cleanly() -> None:
 
 def main(argv: list[str] | None = None) -> int:
     stop_cleanly()
-    parser =argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--base", default="origin/main", help="the branch merged into; its merge base is used")
     parser.add_argument("--head", default="HEAD", help="the pull request's last commit")
     parser.add_argument("--body-file", type=pathlib.Path, help="a file holding the pull request body")
