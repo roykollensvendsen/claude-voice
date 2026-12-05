@@ -570,3 +570,18 @@ def test_a_red_suite_never_writes_new_levels(monkeypatch, tmp_path):
     out = tmp_path / "new-levels.json"
     red_check(monkeypatch, tmp_path, "--out", str(out))
     assert not out.exists()
+
+
+def test_the_copy_of_the_base_carries_its_history(monkeypatch, tmp_path):
+    """Main's own tests prove some things from git history, and fail in a shallow copy (#632)."""
+    here = tmp_path / "clone"
+    here.mkdir()
+    _git(here, "init", "-q", "-b", "main")
+    who = ("-c", "user.name=t", "-c", "user.email=t@example.com")
+    for message in ("first", "base"):
+        _git(here, *who, "commit", "-q", "--allow-empty", "-m", message)
+    monkeypatch.setattr(ratchet, "ROOT", here)
+    copy = tmp_path / "copy"
+    ratchet.copy_of("main", copy)
+    assert _git(copy, "rev-parse", "--is-shallow-repository") == "false"
+    assert _git(copy, "rev-parse", "HEAD~1") == _git(here, "rev-parse", "main~1")
