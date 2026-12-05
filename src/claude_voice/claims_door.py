@@ -66,7 +66,9 @@ def _free(book: claims.Claims, role: str, request: dict[str, Any], manages: Call
     if not manages(role):
         return {"ok": False, "say": NOT_MANAGER}
     repo, issue, reason = request["repo"], request["issue"], request["reason"]
-    gone = book.release_by_owner(repo, issue, str(reason), by=role)
+    if not isinstance(reason, str):
+        raise TypeError("a reason is words")
+    gone = book.release_by_owner(repo, issue, reason, by=role)
     return {"ok": gone, "say": f"{repo}#{issue} is free again." if gone else f"Nobody holds {repo}#{issue}."}
 
 

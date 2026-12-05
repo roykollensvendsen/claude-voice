@@ -125,6 +125,15 @@ def test_only_a_launched_manager_role_frees_another_role_s_claim(tmp_path):
     assert [r["holder"] for r in book.live()] == ["b5"]
 
 
+@pytest.mark.parametrize("reason", [None, 7, ["b5 ended"], {"why": "b5 ended"}, False])
+def test_a_manager_s_free_needs_its_reason_as_words(tmp_path, reason):
+    book = record(tmp_path)
+    claims_door.answer(book, "b5", line(do="claim", repo=REPO, issue=7))
+    said = claims_door.answer(book, "lead", line(do="free", repo=REPO, issue=7, reason=reason), manager)
+    assert said == {"ok": False, "say": claims_door.MALFORMED}
+    assert [r["holder"] for r in book.live()] == ["b5"]
+
+
 def test_a_launched_role_manages_claims_only_where_the_org_file_codes_its_role_as_manager():
     chart = org.Chart(
         [
