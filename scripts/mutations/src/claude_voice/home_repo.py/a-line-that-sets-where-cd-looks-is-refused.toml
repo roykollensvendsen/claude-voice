@@ -1,0 +1,5 @@
+[[rule]]
+name = "a line that sets where cd looks is refused"
+file = "src/claude_voice/home_repo.py"
+find = '^    if any\(word\.startswith\("CDPATH="\) for word in words\):$'
+replace = "    if False:"
