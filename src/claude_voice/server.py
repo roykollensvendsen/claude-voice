@@ -13,12 +13,13 @@ import os
 import re
 import secrets
 import socket
+import sqlite3
 import subprocess
 import sys
 import threading
 import time
 import weakref
-from collections.abc import Awaitable, Callable, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Coroutine, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -42,8 +43,11 @@ from . import (
     answers,
     api,
     backlog,
+    binding_gap,
     boxes,
     calllog,
+    claims,
+    claims_door,
     config,
     decisions,
     denials,
@@ -60,6 +64,7 @@ from . import (
     launch,
     lineage,
     listen_log,
+    listing_copy,
     machines,
     mailbox,
     metrics,
@@ -76,8 +81,10 @@ from . import (
     redact,
     renames,
     restarts,
+    role_lock,
     role_stall,
     role_start,
+    role_up,
     roles,
     roster,
     routing,
@@ -91,8 +98,10 @@ from . import (
     updater,
     usage,
     work,
+    worker_cap,
 )
 from .approvals import ApprovalBroker, ApprovalNotFound
+from .grants import Grants
 from .metrics import METRICS
 from .oauth import ACCESS_TTL, MIN_ACCESS_TTL, SCOPE, OAuthProvider, PublicClientMetadata
 from .presence import Presence
@@ -445,6 +454,21 @@ def _trace_of(params: dict[str, Any]) -> str | None:
     return str(meta.get("trace_id") or "") or None
 
 
+PLAIN_TOOL = re.compile(r"[A-Za-z0-9_-]{1,64}")  # a name the voice gives that may become a timing key
+
+
+def tool_named(params: dict[str, Any]) -> str:
+    """The tool a call is timed and logged under: a call through use_read_tool also names the
+    tool it reaches, so a slow plugin tool shows by itself."""
+    tool = str(params.get("name", ""))
+    arguments = params.get("arguments")
+    inner = arguments.get("name") if isinstance(arguments, dict) else None
+    # RULE: a call through use_read_tool is timed under the tool it reaches
+    if tool == "use_read_tool" and isinstance(inner, str) and PLAIN_TOOL.fullmatch(inner):
+        return f"{tool}:{inner}"
+    return tool
+
+
 def _error_text(result: Any) -> str:
     """The first text of a failed tool result, which says what went wrong."""
     content = getattr(result, "content", None) or (result.get("content") if isinstance(result, dict) else None)
@@ -497,7 +521,7 @@ async def log_requests(ctx, call_next):
     kept for the courier too, so one search follows a turn through every part.
     """
     params = ctx.params if isinstance(ctx.params, dict) else {}
-    tool = str(params.get("name", ""))
+    tool = tool_named(params)
     what = f"{ctx.method} {tool}".rstrip()
     trace = _trace_of(params)
     with contextlib.suppress(TypeError):
@@ -719,6 +743,38 @@ def log_failure(what: str) -> Callable[[asyncio.Task[Any]], None]:
     return done
 
 
+async def use_read(mcp: Any, running: list[plugins.Plugin], name: str, arguments: dict[str, Any] | None) -> Any:
+    """Reach a plugin's ready read-only tool by name: its description without arguments, else its answer."""
+    found = plugins.read_tool(mcp, running, name)
+    if found is None:
+        raise ToolError(f"{name} is not a read-only plugin tool this bridge offers now")
+    if arguments is None:
+        return plugins.described(found)
+    log.info("use_read_tool -> %s", name)
+    answer = await found.run(arguments, None)
+    return answer if isinstance(answer, dict) else {"result": answer}
+
+
+def offer_read_tool(tool: Callable[..., Any], mcp: Any, running: list[plugins.Plugin], on: bool) -> None:
+    """Offer use_read_tool, unless the owner turned it off with [voice] dispatcher = false."""
+    # RULE: the owner can turn use_read_tool off
+    if not on:
+        return
+
+    @tool(annotations=READ_ONLY)
+    async def use_read_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Use a plugin's read-only tool that this call was not given.
+        Such as one from a plugin that started after the call began. Give `name` alone to get
+        its description and input schema, then call again with `arguments`. Tools that change
+        anything come in your next call, by name; this one never reaches them."""
+        return dict(await use_read(mcp, running, name, arguments))
+
+
+def running_claude_sessions() -> list[int]:
+    """The Claude Code processes running now, as the kernel lists them, for the worker cap."""
+    return worker_cap.running(hook_records.claude_check(procs.claude_copies()))
+
+
 def build_server(
     manager: SessionManager,
     oauth: OAuthProvider | None = None,
@@ -736,6 +792,7 @@ def build_server(
     plugin_approvals: Path | None = None,
     plugin_client: Callable[[Any], Any] | None = None,
     plugins_behind: bool = False,
+    listing_copy_file: Path | None = None,  # the copy of each plugin's ready listing (listing_copy)
     machine_folder: Path = machines.FOLDER,
     machine_http: machines.Http = machines.http_client,
     machine_whois: machines.Whois = tailnet.whois,
@@ -786,6 +843,12 @@ def build_server(
     # hooks' records come in by. None for a test unless it gives them, so no test opens the owner's.
     refusals_state: Path | None = None,
     record_socket: Path | None = None,
+    # The socket roles claim issues through. None for a test unless it gives one.
+    claims_socket: Path | None = None,
+    # The Claude Code sessions the kernel shows, by process, for the worker cap. None: the machine's.
+    claude_sessions: Callable[[], list[int]] = running_claude_sessions,
+    # What a resume through start_role reads and runs, as cv up does. None: this machine.
+    resume_machine: Callable[[], role_up.Machine] | None = None,
 ) -> MCPServer:
     auth = None
     if oauth is not None:
@@ -919,13 +982,23 @@ def build_server(
         finally:
             looking.release()
 
-    def check_temp_disk() -> None:
-        """Measure the shared temporary disk, read-only, and tell whats_new when it passes a level."""
+    def check_temp_disk() -> list[tuple[str, str]]:
+        """Measure the shared temporary disk, read-only, and tell whats_new when it passes a level.
+        Returns what each programme's running manager is to hear then, as (address, text)."""
         said = temp_watch.look()
         # RULE: a temporary disk past a level is news for the voice
         if said:
             with looking:  # a look writes the same database; wait for it rather than share it
                 watcher.record("claude-voice", "temp_disk", said)
+        return temp_disk.to_managers(temp_watch, reachable(), org_now().placer(), address) if said else []
+
+    async def tell_temp_disk() -> None:
+        """Measure the disk, and send each manager its own folders on a task of its own. A level
+        is said once, so a message that fails is only logged."""
+        for name, text in await asyncio.to_thread(check_temp_disk):
+            sent = asyncio.ensure_future(tell_one(name, text, what="the temporary disk"))
+            in_flight.add(sent)
+            sent.add_done_callback(in_flight.discard)
 
     def launched_roles() -> dict[str, tuple[str, denials.Proc]]:
         """The roles the bridge started, by session: each one's name and claude process."""
@@ -940,16 +1013,32 @@ def build_server(
     watching_stuck = _stuck_watch(stuck_watch, stuck_settings, manager.clock)
 
     def count_refusal(refusal: denials.Refusal) -> None:
-        watching_stuck.refused(refusal.session, stuck.call_key(refusal.tool, refusal.input))
+        watching_stuck.refusal_seen(refusal.session, stuck.call_key(refusal.tool, refusal.input))
 
-    refusals = _refusals(projects_dir, refusals_state, launched_roles, count_refusal)
+    in_flight: set[asyncio.Future[Any]] = set()  # the bridge's own deliveries still under way
+    # the session a yes is for hears it; reachable is defined further down, and read at each yes
+    told = _session_teller(lambda: reachable(), deliver, manager_delivery_seconds, in_flight)
+    refusals = _refusals(
+        projects_dir, refusals_state, launched_roles, manager.store, count_refusal, told, repos.refused_yes
+    )
 
-    def queue_refusals() -> None:
-        """Read new refusals from the transcripts; each new row is news the voice reads."""
+    def queue_refusals() -> list[tuple[str, str]]:
+        """Read new refusals from the transcripts; each new row is news the voice reads. Returns
+        what each refused session, still running, is to hear: (address, text)."""
+        queued = refusals.scan() if refusals else []
         # RULE: a refused call that matches its record is news for the voice
-        for row in refusals.scan() if refusals else []:
+        for row in queued:
             with looking:  # a look writes the same database; wait for it rather than share it
                 watcher.record(row.session, "refused", hook_records.said(row))
+        return hook_records.messages(queued, reachable(), address) if queued else []
+
+    async def tell_refusals() -> None:
+        """Queue new refusals, and tell each refused session on a task of its own that its call
+        waits for the owner. A line that fails is only logged: the row still waits."""
+        for name, text in await asyncio.to_thread(queue_refusals):
+            sent = asyncio.ensure_future(tell_one(name, text, what="a queued refusal"))
+            in_flight.add(sent)
+            sent.add_done_callback(in_flight.discard)
 
     @contextlib.asynccontextmanager
     async def lifespan(_server):
@@ -985,10 +1074,12 @@ def build_server(
                         await tell_stuck()
                     with background_step("role stall", failures):
                         await tell_role_stall()
+                    with background_step("builders with no record", failures):
+                        await tell_unbound()
                     with background_step("temporary disk", failures):
-                        await asyncio.to_thread(check_temp_disk)  # at most every ten minutes
+                        await tell_temp_disk()  # at most every ten minutes
                     with background_step("refusal queue", failures):
-                        await asyncio.to_thread(queue_refusals)
+                        await tell_refusals()
                     with background_step("update ended", failures):
                         await asyncio.to_thread(tell_update_ended)
                     with background_step("work board", failures):
@@ -1008,9 +1099,13 @@ def build_server(
                 records = await hook_records.serve(refusals, record_socket)
             except OSError:
                 log.exception("the record socket could not open; refused calls are not queued")
+        # RULE: the bridge opens the claims door and refuses a caller it did not start
+        door = await _open_claims(manager.store, claims_socket, launched_roles, org_now, *holder_hooks)
         starting = None
         if plugins_behind and not plugins_started:
             plugins_started.append(True)
+            # RULE: while the plugins start the voice is offered their tools from the copy
+            plugins.offer_stored(mcp, repos.plugins, listing_copy_file, plugin_approvals)
             starting = asyncio.create_task(start_plugins())
             starting.add_done_callback(start_ended)
         try:
@@ -1033,8 +1128,8 @@ def build_server(
                 _activity_flush(activity_view)
             if stop_software:
                 stop_software()
-            if records:
-                records.close()
+            for opened in filter(None, (records, door)):
+                opened.close()
 
     across = fleet.Fleet()  # the other machines, filled in once they are started below
     across.numbers = manager.store
@@ -1237,7 +1332,6 @@ def build_server(
         return now
 
     sending: dict[str, list[dict[str, Any]]] = {}  # messages still being delivered, by session id
-    in_flight: set[asyncio.Future[Any]] = set()
 
     def commit_of(folder: str) -> str | None:
         return ((gitstatus.read(folder) or {}).get("commit") or {}).get("hash")
@@ -1282,14 +1376,25 @@ def build_server(
     )
     watching_idle = _idle_watch(idle_watch, manager.clock)
     watching_quiet = quiet.Watch(watching_idle.state, clock=watching_idle.clock, hour=watching_idle.hour)
+    watching_one_idle = idle.RoleWatch(watching_idle.state, clock=watching_idle.clock, hour=watching_idle.hour)
 
-    def idle_now() -> tuple[list[tuple[idle.Flag, list[str]]], list[idle.Flag]]:
+    def live_claims() -> list[dict[str, Any]] | None:
+        """The live claims; None when the record cannot be read just now."""
+        try:
+            return claims.Claims(manager.store, lambda _role: None).live()
+        except sqlite3.Error:
+            return None
+
+    def idle_now() -> tuple[list[tuple[idle.Flag | idle.RoleFlag, list[str]]], list[idle.Flag]]:
         """Each flag for a manager with the names its sessions answer to, and each for the voice,
         recorded as news here."""
         chart = org_now()
         rows = reachable()
         place = chart.placer()
-        to_managers, to_voice = watching_idle.look(chart, rows, place)
+        whole, to_voice = watching_idle.look(chart, rows, place)
+        one_idle = watching_one_idle.look(chart, rows, place, live_claims())
+        # RULE: one idle builder holding nothing is told to its manager beside the whole programme flag
+        to_managers: list[idle.Flag | idle.RoleFlag] = [*whole, *one_idle]
         silent = watching_quiet.look(chart, rows, place)
         with looking:  # a look writes the same database; wait for it rather than share it
             for flag in to_voice:
@@ -1297,7 +1402,7 @@ def build_server(
             for quiet_flag in silent:
                 watcher.record(quiet_flag.programme.code, "silent_manager", quiet_flag.to_voice())
 
-        def managers(flag: idle.Flag) -> list[str]:
+        def managers(flag: idle.Flag | idle.RoleFlag) -> list[str]:
             def leads(d: dict[str, Any]) -> bool:
                 at = place(d)
                 return at.programme is flag.programme and at.role is not None and at.role.code == "manager"
@@ -1312,12 +1417,12 @@ def build_server(
         to_managers, _ = await asyncio.to_thread(idle_now)
         for flag, names in to_managers:
             if not names:
-                log.info("all builders in %s idle; no manager is running to tell", flag.programme.code)
+                log.info("idle builders in %s; no manager is running to tell", flag.programme.code)
             for name in names:
                 # RULE: a delivery to a manager never holds up the watch
                 tell_manager(flag, name)
 
-    def tell_manager(flag: idle.Flag, name: str) -> None:
+    def tell_manager(flag: idle.Flag | idle.RoleFlag, name: str) -> None:
         """Send one manager the flag on a task of its own, so a courier that hangs holds up
         nothing else; a message the courier never tried is tried again next minute."""
 
@@ -1338,7 +1443,7 @@ def build_server(
             log.info("idle builders in %s told to %s: %s", flag.programme.code, name, said)
             # RULE: a message the courier never tried is sent again next minute
             if not out.get("delivered") and out.get("attempted") is False:
-                watching_idle.again(flag.programme.code)
+                (watching_idle if isinstance(flag, idle.Flag) else watching_one_idle).again(flag.key)
 
         sent.add_done_callback(done)
 
@@ -1455,16 +1560,28 @@ def build_server(
             in_flight.add(sent)
             sent.add_done_callback(in_flight.discard)
 
-    async def tell_one(name: str, line: str) -> None:
-        """Send one manager one line, giving up after a while: it may still arrive, so it is
+    async def tell_one(name: str, line: str, what: str = "a waiting question") -> None:
+        """Send one session one line, giving up after a while: it may still arrive, so it is
         never sent again."""
         try:
             # RULE: a delivery about a waiting question gives up after its time
             out = await asyncio.wait_for(deliver(name, line), manager_delivery_seconds)
         except TimeoutError:
-            log.info("a waiting question told to %s: no answer in time; it may have arrived", name)
+            log.info("%s told to %s: no answer in time; it may have arrived", what, name)
             return
-        log.info("a waiting question told to %s: %s", name, out.get("delivered"))
+        log.info("%s told to %s: %s", what, name, out.get("delivered"))
+
+    def holder_still_for(role: str) -> float | None:
+        """From the claims door's thread: how long `role`'s sessions have shown no movement."""
+        return _role_still_for(role, launched_roles(), reachable(), projects_dir, manager.clock())
+
+    async def tell_old_holder(old: str, line: str) -> None:
+        """Tell the old holder of a lapsed claim, and nobody else, that it was taken over."""
+        rows = await asyncio.to_thread(reachable)
+        for d in _sessions_of(old, launched_roles(), rows):
+            await tell_one(address(d), line)
+
+    holder_hooks = (tell_old_holder, holder_still_for)
 
     def never_asks(entry: dict[str, Any]) -> bool:
         """Whether a roles entry starts its session in the mode that never asks."""
@@ -1528,13 +1645,17 @@ def build_server(
         return role_stall.Session(sid, str(d.get("status")), size, open_tool)
 
     def taken_codes(p: org.Programme) -> set[str]:
-        """The codes on the taken lines of `p`'s work list; none when it has none or it can't be read."""
+        """The roles holding a live claim, and the codes on the taken lines of `p`'s work list.
+        Only a code that is one of `p`'s roles is used after this; a holder is never text a
+        session wrote, only the role the claims door proved."""
+        # RULE: a live claim with no movement for 30 min tells the manager once
+        held = {str(c["holder"]) for c in claims.Claims(manager.store, lambda _role: None).live()}
         if not p.backlog:
-            return set()
+            return held
         try:
-            return backlog.taken(backlog.text(watching_idle.state, p.backlog))
+            return held | backlog.taken(backlog.text(watching_idle.state, p.backlog))
         except (backlog.Outside, OSError):
-            return set()
+            return held
 
     def taken_roles(chart: org.Chart, rows: list[dict[str, Any]], place: Any) -> list[role_stall.Taken]:
         """Each role a taken item names, with its running sessions."""
@@ -1563,6 +1684,27 @@ def build_server(
             role_told = asyncio.ensure_future(tell_one(name, line))
             in_flight.add(role_told)
             role_told.add_done_callback(in_flight.discard)
+
+    unbound_told = binding_gap.Gap()
+
+    def unbound_now() -> list[tuple[str, str]]:
+        """(manager, line) for each builder newly seen running with no record from the bridge."""
+        chart, rows = org_now(), reachable()
+        place, bound = chart.placer(), launched_roles()
+        found: dict[str, org.Programme | None] = {}
+        for d in rows:
+            at = place(d)
+            if at.role is not None and at.role.builds() and str(d.get("sessionId")) not in bound:
+                found[str(d.get("name") or d.get("sessionId"))] = at.programme
+        fresh = unbound_told.new(found)
+        return [(lead, binding_gap.line(name)) for name in fresh for lead in managers_of(found[name], rows, place)]
+
+    async def tell_unbound() -> None:
+        """Tell a programme's manager once of each builder that runs with no record (#403)."""
+        for name, line in await asyncio.to_thread(unbound_now):
+            sent = asyncio.ensure_future(tell_one(name, line, what="a builder with no record"))
+            in_flight.add(sent)
+            sent.add_done_callback(in_flight.discard)
 
     def keep_roster() -> None:
         """Write each running session's row to the sessions file, when the bridge keeps one."""
@@ -1643,6 +1785,8 @@ def build_server(
         plugin, listing, _ = found
         if plugin is not None:
             plugins.present(mcp, plugin, listing, await asyncio.to_thread(commit_of, spec.cwd))
+            # RULE: a plugin offered keeps its ready listing in the copy
+            listing_copy.keep(listing_copy_file, spec.name, listing)
             active_plugins.append(plugin)
             tell_waiting(plugin)
 
@@ -1680,6 +1824,7 @@ def build_server(
                     # RULE: a plugin that cannot be offered never stops the others
                     could_not_offer(spec, exc)
         finally:
+            plugins.drop_stored(mcp)
             await tools_changed()
 
     def start_ended(task: asyncio.Task[None]) -> None:
@@ -1700,6 +1845,7 @@ def build_server(
         questions=devmode.Questions(),
         announce=tools_changed,
         offered=tell_waiting,
+        copy=listing_copy_file,
     )
     mcp.plugin_desk = desk  # type: ignore[attr-defined]  # for tests
     across.machines = machines.start_approved(
@@ -1914,6 +2060,47 @@ def build_server(
             **({"note": " ".join(notes)} if notes else {}),
         }
 
+    def start_name(start: role_start.Start) -> str:
+        """The name a role starts under. A builder keeps its own name, so a taken one refuses,
+        and it starts only below the worker cap; any other role gets a suffix, as before."""
+        if not builds(str(start.folder), start.name):
+            return unused_name(start.name)
+        # RULE: a builder whose name is taken is refused, never given a suffix
+        if start.name in renames.taken(live_sessions()):
+            raise ToolError(f"{start.name} is running already. Stop it before starting it again")
+        why = over_cap()
+        if why:
+            raise ToolError(why)
+        return start.name
+
+    def builds(folder: str | None, name: str) -> bool:
+        role = org_now().place(folder, [name]).role
+        return role is not None and role.builds()
+
+    def over_cap() -> str | None:
+        """Why a builder may not start: the machine runs as many Claude Code sessions as the cap."""
+        cap = repos.sessions.max_workers
+        if cap is None:
+            return None
+        # RULE: the worker cap leaves out the coordinating roles the bridge launched
+        counted = [pid for pid in claude_sessions() if pid not in coordinating()]
+        return worker_cap.refusal(cap, counted, worker_cap.names(live_sessions()))
+
+    def wake_cap(record: role_up.Record) -> str | None:
+        """The cap on a resume: a woken builder takes memory like a started one."""
+        return over_cap() if builds(record.folder, record.name) else None
+
+    def coordinating() -> set[int]:
+        """The processes of the roles the bridge launched that the org chart does not make builders."""
+        out = set()
+        for role in role_table():
+            held = store.get_setting(f"role:{role}")
+            if not isinstance(held, dict) or not held.get("pid") or builds(held.get("folder"), str(held.get("name"))):
+                continue
+            if lineage.start_ticks(int(held["pid"])) == held.get("started"):  # still the process it started as
+                out.add(int(held["pid"]))
+        return out
+
     def unused_name(wanted: str) -> str:
         taken = renames.taken(live_sessions())
         while wanted in taken:
@@ -1935,13 +2122,49 @@ def build_server(
             await asyncio.sleep(0.2)
         raise ToolError(f"{name} was started but did not appear among the running sessions")
 
-    async def launch_role(role: str, task: str | None) -> dict[str, Any]:
+    async def launch_role(
+        role: str, task: str | None, issue: int | None = None, repo: str | None = None
+    ) -> dict[str, Any]:
         try:
             start = role_start.checked(role, role_table(), host, model=repos.sessions.model)
         except role_start.Refused as exc:
             raise ToolError(str(exc)) from None
+        try:
+            # RULE: start_role holds the role's start lock from the name check through the record write
+            with role_lock.held(Path.home(), role):
+                if issue is None:
+                    return await launch_held(role, start, task)
+                return await launch_claimed(role, start, task, repo or repos.repos.claude_voice, issue)
+        except role_lock.Busy as exc:
+            raise ToolError(str(exc)) from None
+
+    async def launch_claimed(
+        role: str, start: role_start.Start, task: str | None, repo: str, issue: int
+    ) -> dict[str, Any]:
+        """Claim the issue for the role, then start it. A start that fails frees only the claim it took."""
+        record = claims.Claims(store, lambda _role: None)
+        try:
+            # RULE: a start for an issue claims it before anything is launched
+            took = record.take(repo, issue, role, [])
+        except ValueError as exc:
+            raise ToolError(str(exc)) from None
+        if not took.won:
+            raise ToolError(f"{took.say} Nothing was started.")
+        try:
+            named = roles.issue_task(f"{repo}#{issue}", task)
+            return await launch_held(role, start, named, f"{repo}#{issue}")
+        except BaseException:
+            if took.taken_at is not None:  # a claim the role held already stays
+                record.release_own(repo, issue, role, took.taken_at)
+            raise
+
+    async def launch_held(
+        role: str, start: role_start.Start, task: str | None, issue: str | None = None
+    ) -> dict[str, Any]:
+        """Start the role, with its start lock held by the caller, record what started, and tell
+        the role's manager. `issue` is the owner/name#number the start is for, if any."""
         folder = start.folder
-        name = unused_name(start.name)
+        name = start_name(start)
         mode = start.mode  # checked with the rest of the start: only dontAsk, or none
         how, _, _ = how_to_start(str(folder), name, None, None)
         try:
@@ -1971,15 +2194,87 @@ def build_server(
         # RULE: a launched role record keeps the permission mode it started in
         pinned["permission_mode"] = mode
         store.set_setting(f"role:{role}", {**held, **pinned})
+        start_told(name, str(folder), role_start.told_line(role, name, issue))
         return {"role": role, "name": name, "claude_session_id": found.get("sessionId"), "status": found.get("status")}
 
-    @tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False))
-    async def start_role(role: str, task: str | None = None) -> dict[str, Any]:
-        """Start a background session for a role, such as "contribute".
-        A contribute session changes claude-voice and opens a pull request; `task` is what the owner
-        wants. Reach it with ask_active_session."""
+    def waking() -> role_up.Machine:
+        """The computer a resume wakes a role on: the real one, unless a test gives its own."""
+        if resume_machine is not None:
+            return resume_machine()
+        return role_up.Machine(
+            home=Path.home(),
+            table=role_table(),
+            host=host,
+            cli=procs.claude_or_fail(),
+            live=live_sessions,
+            projects=projects_dir,
+            model=repos.sessions.model,
+        )
+
+    async def hand_task(record: role_up.Record, task: str, machine: role_up.Machine) -> str:
+        """Send `task` to the woken conversation, found by the record's id alone (#403 a5). A task
+        that could not be sent is said so; the role keeps any claim it holds."""
+        target = next((d for d in machine.live() if d.get("sessionId") == record.id), None)
+        # RULE: a resumed task goes only to the recorded conversation, never to a name match
+        if target is None:
+            return f"not delivered: conversation {record.id} is not seen running yet. Any claim stays."
+        sent = await deliver(address(target), task)
+        # RULE: a resumed task that was not delivered is said so
+        if not sent.get("delivered"):
+            return f"not delivered: {sent.get('detail') or 'unknown reason'}. Any claim stays."
+        return "delivered"
+
+    async def resume_role(role: str, task: str | None, issue: int | None, repo: str | None) -> dict[str, Any]:
+        """Wake the role's recorded conversation through cv up's own checks (#403). The conversation
+        comes only from the bridge's record of the role; a refusal starts nothing."""
+        if issue is not None:
+            where = repo or repos.repos.claude_voice
+            held = {(c["repo"], c["issue"]): c["holder"] for c in claims.Claims(store, lambda _r: None).live()}
+            # RULE: a resume claims nothing new, so its role must already hold the issue
+            if held.get((where, issue)) != role:
+                raise ToolError(
+                    f"{role} does not hold {where}#{issue}, and a resume claims nothing. Nothing was woken."
+                )
+        # RULE: a resume at the worker cap is refused
+        machine = replace(waking(), cap=wake_cap)
         try:
-            return await launch_role(role, task)
+            # RULE: a resume through start_role passes every check cv up makes, and never starts fresh
+            said, record = await asyncio.to_thread(role_up.wake, role, machine, store)
+        except role_up.Refused as exc:
+            fresh = await asyncio.to_thread(role_up.fresh_start, role, machine)
+            # RULE: a refused resume says whether a fresh start would pass
+            raise ToolError(f"{exc}. Nothing was started. {fresh}") from None
+        out: dict[str, Any] = {"role": role, "resumed": True, "said": said}
+        if task:
+            out["task"] = await hand_task(record, task, machine)
+        return out
+
+    def start_told(name: str, folder: str, line: str) -> None:
+        """Tell the managers of the started role's programme, each on a task of its own."""
+        chart = org_now()
+        # RULE: every role start is told to its programme's manager, with the route it came by
+        for lead in managers_of(chart.place(folder, [name]).programme, reachable(), chart.placer()):
+            sent = asyncio.ensure_future(tell_one(lead, line, what="a role start"))
+            in_flight.add(sent)
+            sent.add_done_callback(in_flight.discard)
+
+    @tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False))
+    async def start_role(
+        role: str,
+        task: str | None = None,
+        issue: int | None = None,
+        repo: str | None = None,
+        resume: bool = False,
+    ) -> dict[str, Any]:
+        """Start a background session for a role, such as "contribute", on `task`.
+        With `issue`, the role first claims that issue (in `repo`, owner/name, by default
+        claude-voice's), and nothing starts while another role holds it. With `resume`, the role's
+        own last conversation is woken under every check cv up makes, and a refused resume starts
+        nothing; reach it with ask_active_session."""
+        try:
+            if resume:
+                return await resume_role(role, task, issue, repo)
+            return await launch_role(role, task, issue, repo)
         except LookupError as exc:
             raise ToolError(str(exc)) from None
 
@@ -2018,7 +2313,7 @@ def build_server(
     def update_state() -> dict[str, Any]:
         """The latest update's log; open streams hear of each new step."""
         try:
-            body = json.loads(update_log.expanduser().read_text())
+            body = json.loads(update_log.expanduser().read_text(encoding="utf-8"))
         except (OSError, ValueError):
             body = {"running": False, "steps": [], "result": None}
         steps = body.get("steps") or []
@@ -2030,7 +2325,14 @@ def build_server(
         return {**body, "running": bool(body.get("running")) and updater.running(update_log)}
 
     def update_status_now() -> dict[str, Any]:
-        return updater.status(updater.read(update_log), running=updater.running(update_log))
+        out = updater.status(updater.read(update_log), running=updater.running(update_log))
+        unknown = refusals.unknown_versions() if refusals else []
+        # RULE: update status says to restart for a copy the bridge does not know
+        if not unknown:
+            return out
+        named = ", ".join(unknown)
+        said = f"Restart the bridge to know Claude Code {named}; until then its refused calls are not queued."
+        return out | {"unknown_claude_versions": unknown, "say": f"{out['say']} {said}"}
 
     def tell_update_ended() -> None:
         """Tell whats_new how the latest update ended, once: the store keeps which one was told,
@@ -2175,7 +2477,14 @@ def build_server(
             host, table.get("contribute"), port=bridge_port, roles=table, model=repos.sessions.model
         )
         report["checks"] += [*config.check_paths(repos), launch.check(repos.sessions, find_program, desktop)]
+        report["checks"].append(doctor.unrecorded_builders(running_builders(), set(launched_roles())))
         return report
+
+    def running_builders() -> list[tuple[str, str]]:
+        """Each running session the org chart places as a builder role, with that role's name."""
+        place = org_now().placer()
+        # RULE: the doctor checks only the running sessions the org chart places as builder roles
+        return [(str(d.get("sessionId")), r.name) for d in reachable() if (r := place(d).role) and r.builds()]
 
     @tool(annotations=READ_ONLY)
     def check_dependencies() -> dict[str, Any]:
@@ -2642,7 +2951,16 @@ def build_server(
     # An ask still working, by session and words: asked the same again, nothing is sent twice.
     asks_open: dict[tuple[str, str], dict[str, Any]] = {}
 
-    async def delivered_in_budget(target: dict[str, Any], message: str, call_started: float) -> dict[str, Any] | None:
+    def forget_if_undelivered(key: tuple[str, str], sent: dict[str, Any], task: asyncio.Future[Any]) -> None:
+        """Drop the note of an ask whose delivery, still going when the call answered, failed."""
+        delivered = not task.cancelled() and task.exception() is None and bool(task.result().get("delivered"))
+        # RULE: an ask whose delivery fails after answering sending is sent again when asked again
+        if not delivered and asks_open.get(key) is sent:
+            del asks_open[key]
+
+    async def delivered_in_budget(
+        target: dict[str, Any], message: str, call_started: float, key: tuple[str, str], sent: dict[str, Any]
+    ) -> dict[str, Any] | None:
         """None once the message is delivered within the caller's budget, counted from the start
         of the call; otherwise the answer to give, while the delivery goes on behind it."""
         left = deadline_after(call_started, 300) - asyncio.get_running_loop().time()
@@ -2650,6 +2968,7 @@ def build_server(
         try:
             out = await asyncio.wait_for(asyncio.shield(delivery), max(left, 0))
         except TimeoutError:
+            delivery.add_done_callback(lambda task: forget_if_undelivered(key, sent, task))
             # RULE: an ask whose delivery outlasts the callers budget is answered as sending
             return sending_on(str(target["sessionId"]), str(target["name"]), message, delivery)
         if not out.get("delivered"):
@@ -2687,12 +3006,22 @@ def build_server(
             # A message would only queue behind what it waits for; send nothing.
             return _not_sent(target, blocked)
         call_started = asyncio.get_running_loop().time()
+        # RULE: an ask clears the record of asks older than the repeat window
+        for old in [k for k, v in asks_open.items() if call_started - v["at"] > ASK_REPEAT_SECONDS]:
+            del asks_open[old]
         key = (str(target["sessionId"]), message.strip())
         sent = asks_open.get(key)
         # RULE: an ask repeated while the first still works sends nothing
-        if sent is None or call_started - sent["at"] > ASK_REPEAT_SECONDS:
+        if sent is None:
             sent = {"at": call_started, "before": len(numbered_turns(target)), "busy": target.get("status") in BUSY}
-            sending = await delivered_in_budget(target, message, call_started)
+            # RULE: an ask repeated while the first is still sending is not sent again
+            asks_open[key] = sent
+            try:
+                sending = await delivered_in_budget(target, message, call_started, key, sent)
+            except ToolError:
+                # RULE: an ask that could not be delivered is sent again when asked again
+                asks_open.pop(key, None)
+                raise
             if sending is not None:
                 return sending
         before, was_busy = sent["before"], sent["busy"]
@@ -2849,6 +3178,14 @@ def build_server(
         warnings = org.idle_warnings(chart, watching_idle.state)
         return {"lines": lines or ["No programme has an org chart file."], "warnings": warnings}
 
+    @tool(annotations=READ_ONLY)
+    def claims_list() -> dict[str, Any]:
+        """Which role holds which issue, with the files each expects to touch.
+        `overlaps` names pairs of claims that expect to touch the same file: advice only, it refuses nothing.
+        Roles claim with `cv claim`; this tool only reads."""
+        # RULE: the claims list tool shows the claims the bridge holds
+        return claims.Claims(manager.store, lambda _role: None).board()
+
     def feed_news(cursor: str | None) -> dict[str, Any]:
         """The feed after a cursor, replies included, for the phone page's stream. It only reads:
         the mailbox's offered and read marks belong to the voice's whats_new alone."""
@@ -2953,6 +3290,8 @@ def build_server(
         `failed` the reason, and `too_slow` those that did not answer in time."""
         # RULE: the plugin check asks the plugins that are running
         return await plugin_status.check(list(active_plugins))
+
+    offer_read_tool(tool, mcp, active_plugins, repos.voice.dispatcher)
 
     def caller() -> str:
         return transcripts.current_client.get()
@@ -3219,7 +3558,7 @@ def build_server(
         if across.split(session_id):
             return NOT_LOCAL
         desk: Terminals = mcp.terminals  # type: ignore[attr-defined]
-        return desk.open(session_id, live_sessions(), tmux.pane)
+        return desk.open(session_id, live_sessions(), tmux.pane)  # no encoding: a terminal, not a file
 
     if oauth is not None:
 
@@ -3272,6 +3611,9 @@ def build_server(
             calls=lambda: CALLS[0] if CALLS else None,
             offered=lambda: sorted(mcp._tool_manager._tools),
             local_port=local_port,
+            # the page's yes for one refused call; the voice carries a bearer and is refused there
+            refused=getattr(refusals, "decide", None),
+            offers=getattr(refusals, "offers", None),
         ).routes(mcp)
 
     mcp.prompt_book = prompt_book  # type: ignore[attr-defined]  # for tests
@@ -3284,12 +3626,16 @@ def build_server(
     mcp.org_check = tell_programmes  # type: ignore[attr-defined]  # for tests
     mcp.idle_check = tell_idle  # type: ignore[attr-defined]  # for tests
     mcp.deliveries_in_flight = in_flight  # type: ignore[attr-defined]  # for tests
+    mcp.asks_open = asks_open  # type: ignore[attr-defined]  # for tests
     mcp.stalled_check = tell_stalled  # type: ignore[attr-defined]  # for tests
     mcp.stuck_check = tell_stuck  # type: ignore[attr-defined]  # for tests
     mcp.role_stall_check = tell_role_stall  # type: ignore[attr-defined]  # for tests
+    mcp.unbound_check = tell_unbound  # type: ignore[attr-defined]  # for tests
     mcp.temp_disk_check = check_temp_disk  # type: ignore[attr-defined]  # for tests
+    mcp.temp_disk_tell = tell_temp_disk  # type: ignore[attr-defined]  # for tests
     mcp.queue_refusals = queue_refusals  # type: ignore[attr-defined]  # for tests
     mcp.update_news_check = tell_update_ended  # type: ignore[attr-defined]  # for tests
+    mcp.refusals_tell = tell_refusals  # type: ignore[attr-defined]  # for tests
     mcp.refusals = refusals  # type: ignore[attr-defined]  # for tests
     mcp.deliveries_in_flight = in_flight  # type: ignore[attr-defined]  # for tests
     mcp.hints_check = lambda: tell_hints(fleet_recap())  # type: ignore[attr-defined]  # for tests
@@ -3367,15 +3713,132 @@ def _refusals(
     projects_dir: Path,
     state: Path | None,
     launched: Callable[[], dict[str, tuple[str, denials.Proc]]],
+    store: Store,
     matched: Callable[[denials.Refusal], None],
+    tell: Callable[[str, str], None],
+    yes_on: bool,
 ) -> hook_records.Refusals | None:
     """The owner's queue of refused calls, or None where the bridge was given no place for it.
-    The copies of Claude Code a session may run are found once, as the bridge starts. Each
-    matched refusal is also counted toward a stuck session."""
+    The copies of Claude Code a session may run are found once, as the bridge starts; the
+    owner's yeses are kept in the bridge's own database, and every one ends with a restart.
+    Each matched refusal is also counted toward a stuck session."""
     if state is None:
         return None
     is_claude = hook_records.claude_check(procs.claude_copies())
-    return hook_records.Refusals(projects_dir, state, phone_hook.call_hash, launched, is_claude, matched=matched)
+    return hook_records.Refusals(
+        projects_dir,
+        state,
+        phone_hook.call_hash,
+        launched,
+        is_claude,
+        matched=matched,
+        grants=Grants(store.db),
+        owner_only=permissions.owner_only_asks(),
+        tell=tell,
+        yes_on=yes_on,
+    )
+
+
+def _session_teller(
+    sessions: Callable[[], list[dict[str, Any]]],
+    deliver: Callable[[str, str], Awaitable[dict[str, Any]]],
+    seconds: float,
+    in_flight: set[asyncio.Future[Any]],
+) -> Callable[[str, str], None]:
+    """Tell a running session, by its id, one line from the bridge. The line goes on a task of its
+    own, so the page's answer never waits on the courier; a session not running is not told."""
+
+    async def bounded(name: str, line: str) -> None:
+        try:
+            out = await asyncio.wait_for(deliver(name, line), seconds)
+        except TimeoutError:  # it may still arrive, so it is not sent again
+            log.info("the owner's yes told to %s: no answer in time", name)
+            return
+        log.info("the owner's yes told to %s: %s", name, out.get("delivered"))
+
+    def tell(session: str, line: str) -> None:
+        found = next((d for d in sessions() if d.get("sessionId") == session), None)
+        if found is None:
+            log.info("the owner's yes for session %s not told: it is not running", session[:8])
+            return
+        sent = asyncio.ensure_future(bounded(str(found.get("deliver_to") or found["name"]), line))
+        in_flight.add(sent)
+        sent.add_done_callback(in_flight.discard)
+
+    return tell
+
+
+def _sessions_of(
+    role: str, launched: dict[str, tuple[str, denials.Proc]], rows: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """The running sessions the bridge launched as `role`."""
+    sids = {sid for sid, (name, _proc) in launched.items() if name == role}
+    # RULE: the takeover line reaches only the sessions the bridge launched as the old holder
+    return [d for d in rows if str(d.get("sessionId")) in sids]
+
+
+def _still_for(d: dict[str, Any], projects_dir: Path, now: float) -> float:
+    """How many seconds session `d` has shown no movement: since its transcript last grew or
+    its status last changed. A session in a tool call, or with nothing to go by, is moving."""
+    path = transcript_path(projects_dir, d["cwd"], str(d.get("sessionId")))
+    _size, open_tool = stuck.transcript_state(path)
+    if open_tool:
+        return 0.0
+    try:
+        grew = path.stat().st_mtime
+    except OSError:
+        grew = 0.0
+    changed = d.get("statusUpdatedAt")
+    status_at = changed / 1000 if isinstance(changed, int | float) and not isinstance(changed, bool) else 0.0
+    last = max(grew, status_at)
+    # RULE: a claim's holder is still only from its sessions' last growth or status change
+    return max(0.0, now - last) if last else 0.0
+
+
+def _role_still_for(
+    role: str, launched: dict[str, tuple[str, denials.Proc]], rows: list[dict[str, Any]], projects_dir: Path, now: float
+) -> float | None:
+    """How long every session the bridge launched as `role` has shown no movement; None when
+    none of them runs, so the claim never lapses on a guess."""
+    mine = _sessions_of(role, launched, rows)
+    return min(_still_for(d, projects_dir, now) for d in mine) if mine else None
+
+
+async def _open_claims(
+    store: Store,
+    path: Path | None,
+    launched: Callable[[], dict[str, tuple[str, denials.Proc]]],
+    chart: Callable[[], org.Chart],
+    tell: Callable[[str, str], Coroutine[Any, Any, None]] | None = None,
+    still_for: Callable[[str], float | None] = lambda _role: None,
+) -> asyncio.AbstractServer | None:
+    """The door roles claim issues through, or None where the bridge has no place for it or it
+    cannot open. `tell(old, line)` gives a lapsed claim's old holder its line; `still_for(role)`
+    is how long the role has shown no movement, which lets its claim lapse."""
+    if path is None:
+        return None
+    is_claude = hook_records.claude_check(procs.claude_copies())
+    loop = asyncio.get_running_loop()
+
+    def told(old: str, line: str) -> None:  # on the door's thread
+        if tell is not None:
+            asyncio.run_coroutine_threadsafe(tell(old, line), loop)
+
+    def who(pid: int | None) -> str | None:
+        return claims_door.identify(pid, is_claude, lambda: launched().values())
+
+    def manages(role: str) -> bool:
+        held = store.get_setting(f"role:{role}")
+        # RULE: the bridge lets a launched role free claims by the name its record gives
+        names = [role, str(held["name"])] if isinstance(held, dict) and held.get("name") else [role]
+        return claims_door.is_manager(chart(), names)
+
+    try:
+        # RULE: a claim lapses by how long the bridge saw its holder's sessions without movement
+        return await claims_door.serve(claims.Claims(store, still_for), path, who, manages, told)
+    except OSError:
+        log.exception("the claims socket could not open; no role can claim an issue")
+        return None
 
 
 def _refusal_queue(proof: bool) -> dict[str, Any]:
@@ -3385,6 +3848,7 @@ def _refusal_queue(proof: bool) -> dict[str, Any]:
     return {
         "refusals_state": config.STATE_DIR.expanduser() / "denials.json",
         "record_socket": phone_hook.record_socket(),
+        "claims_socket": phone_hook.claims_socket(),
     }
 
 
@@ -3418,6 +3882,8 @@ def serve_forever(cfg: Config) -> None:
         sessions_file=roster.FILE.expanduser(),
         activity_file=config.STATE_DIR.expanduser() / activity.FILE,
         plugins_behind=True,
+        # A proof bridge never lists from, nor writes, the owner's copy.
+        listing_copy_file=None if cfg.proof else config.STATE_DIR.expanduser() / listing_copy.FILE_NAME,
         proof=cfg.proof,
         **box_log,
         **_refusal_queue(cfg.proof),

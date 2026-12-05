@@ -1,0 +1,5 @@
+[[rule]]
+name = "a refused claim says why and exits with an error"
+file = "src/claude_voice/cv.py"
+find = '^    return 0 if said\["ok"\] else 1$'
+replace = '    return 0'

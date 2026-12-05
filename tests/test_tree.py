@@ -54,7 +54,8 @@ class World:
         self.next_pid += 1_000_000  # only the first is a live pid; the others are faked alive below
         sid = f"sid-{name}"
         (self.live / f"{name}.json").write_text(
-            json.dumps({"pid": pid, "sessionId": sid, "cwd": str(cwd), "name": name, "kind": kind, "status": status})
+            json.dumps({"pid": pid, "sessionId": sid, "cwd": str(cwd), "name": name, "kind": kind, "status": status}),
+            encoding="utf-8",
         )
         return sid, cwd
 
@@ -120,7 +121,8 @@ def test_running_sessions_become_nodes_and_couriers_do_not(world):
 
 def test_sessions_outside_the_root_are_left_out(world, tmp_path):
     (world.live / "x.json").write_text(
-        json.dumps({"pid": PID, "sessionId": "sid-x", "cwd": str(tmp_path), "name": "x", "kind": "interactive"})
+        json.dumps({"pid": PID, "sessionId": "sid-x", "cwd": str(tmp_path), "name": "x", "kind": "interactive"}),
+        encoding="utf-8",
     )
     assert "sid-x" not in by_id(world.tree().build())
 
@@ -186,7 +188,7 @@ def test_new_lines_in_a_transcript_are_picked_up(world):
 def subagent_file(world, sid, cwd, agent, minutes_ago):
     path = world.projects / project_key_for_directory(cwd) / sid / "subagents" / f"agent-{agent}.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("{}\n")
+    path.write_text("{}\n", encoding="utf-8")
     when = NOW.timestamp() - minutes_ago * 60
     os.utime(path, (when, when))
 
@@ -269,12 +271,41 @@ def test_a_courier_with_a_friendly_name_is_still_the_bridge(world, tmp_path):
     courier_dir = tmp_path / "claude-voice-msg-abc"
     courier_dir.mkdir()
     (world.live / "courier.json").write_text(
-        json.dumps({"pid": 4242, "sessionId": "sid-c", "cwd": str(courier_dir), "name": "Owner via stemmen"})
+        json.dumps({"pid": 4242, "sessionId": "sid-c", "cwd": str(courier_dir), "name": "Owner via stemmen"}),
+        encoding="utf-8",
     )
     b, b_cwd = world.session("beta")
     world.transcript(b, b_cwd, [peer_message("Owner via stemmen", "uds:/run/user/1000/cc-socks/4242.sock")])
     nodes = by_id(world.tree().build())
     assert nodes[BRIDGE_NODE]["talks_to"] == [b]
+
+
+def test_the_tree_and_the_feed_read_the_session_registry_by_one_reader(world, monkeypatch):
+    """#286 item 4: one reader of Claude Code's registry of sessions, for the tree and the feed."""
+    from claude_voice import events
+
+    sid, _ = world.session("app-1")
+    seen = []
+    real = events.read_registry
+    monkeypatch.setattr(events, "read_registry", lambda live_dir: seen.append(live_dir) or real(live_dir))
+    assert sid in by_id(world.tree().build())
+    assert [d["sessionId"] for d in events.read_live(world.live, alive=lambda pid: True)] == [sid]
+    assert seen == [world.live, world.live]
+
+
+def test_a_courier_counts_as_the_bridge_even_after_its_process_ended(world, tmp_path):
+    """A courier lives for one message; its messages stay the bridge's once it has gone."""
+    courier_dir = tmp_path / "claude-voice-msg-abc"
+    courier_dir.mkdir()
+    (world.live / "courier.json").write_text(
+        json.dumps({"pid": 4242, "sessionId": "sid-c", "cwd": str(courier_dir), "name": "Owner via stemmen"}),
+        encoding="utf-8",
+    )
+    b, b_cwd = world.session("beta")
+    world.transcript(b, b_cwd, [peer_message("Owner via stemmen", "uds:/run/user/1000/cc-socks/4242.sock")])
+    tree = world.tree()
+    tree.alive = lambda pid: pid != 4242
+    assert by_id(tree.build())[BRIDGE_NODE]["talks_to"] == [b]
 
 
 def test_a_session_whose_helpers_cannot_be_listed_still_shows(world):
@@ -371,7 +402,7 @@ class RecordedReads:
         self.sizes = []
 
     def open(self, mode):
-        real = self.path.open(mode)
+        real = self.path.open(mode)  # no encoding: the reader opens it in binary mode
         sizes = self.sizes
 
         class File:
@@ -394,7 +425,7 @@ class RecordedReads:
 def test_a_large_transcript_is_read_a_bounded_chunk_at_a_time(tmp_path, monkeypatch):
     monkeypatch.setattr(tree_module, "CHUNK", 256)
     path = tmp_path / "t.jsonl"
-    path.write_text("".join(json.dumps(send(f"peer-{i}")) + "\n" for i in range(20)))
+    path.write_text("".join(json.dumps(send(f"peer-{i}")) + "\n" for i in range(20)), encoding="utf-8")
     recorded = RecordedReads(path)
     transcript = _Transcript(recorded)
     transcript.update()

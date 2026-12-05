@@ -1,0 +1,5 @@
+[[rule]]
+name = "an issue comment gives exactly one body file"
+file = "src/claude_voice/session_hook.py"
+find = '^\s*if verb == "comment" and "body_file" not in found:$'
+replace = 'if False:'

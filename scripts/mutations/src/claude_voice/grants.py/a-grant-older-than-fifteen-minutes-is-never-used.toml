@@ -1,0 +1,5 @@
+[[rule]]
+name = "a grant older than fifteen minutes is never used"
+file = "src/claude_voice/grants.py"
+find = '^\s*gone = self\.db\.execute\(EXPIRE, \(self\.clock\(\),\)\)\.fetchall\(\)$'
+replace = '        gone = self.db.execute(EXPIRE, (0,)).fetchall()'

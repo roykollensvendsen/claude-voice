@@ -1,0 +1,5 @@
+[[rule]]
+name = "a builder that works ends the episode and a later idle starts a new one"
+file = "src/claude_voice/idle.py"
+find = '^        self\.flagged -= .*$'
+replace = '        pass'

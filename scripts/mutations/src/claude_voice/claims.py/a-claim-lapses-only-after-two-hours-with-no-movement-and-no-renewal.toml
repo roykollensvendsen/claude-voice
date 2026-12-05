@@ -1,0 +1,5 @@
+[[rule]]
+name = "a claim lapses only after two hours with no movement and no renewal"
+file = "src/claude_voice/claims.py"
+find = '^\s*return idle is not None and idle >= LAPSE_SECONDS and '
+replace = '        return idle is not None and idle >= LAPSE_SECONDS'

@@ -454,6 +454,30 @@ the session through that wait and no other way. It closes, with `how` saying why
 The bridge looks every five seconds. It closes a prompt once no hook has waited on it
 for thirty seconds, so a killed hook's prompt is gone within about a minute and a half.
 
+## A refused call, run once
+
+A session that runs without prompts gets some calls refused. The owner can let one
+such call run once, from here, and nowhere else
+([ADR-CV-025](../decisions/ADR-CV-025-a-tap-on-the-phone-lets-one-refused-call-run-once.md)).
+
+| Call | Answer |
+| --- | --- |
+| `GET /api/v1/refused` | the calls offered for a yes: `{"rows": [{"row", "session", "role", "tool", "fields": [{"name", "text"}], "minutes"}]}`. `fields` holds every part of the call its fingerprint covers, whole and unmasked. The page shows them all before a yes. Never cached |
+| `POST /api/v1/refused/{row}` | `{"yes": true}` or `{"yes": false}`, as JSON. `200` with `{"row", "said": "yes", "minutes"}` or `{"row", "said": "no"}`; `404` with `{"error": "gone"}`; `409` with `{"error"}` saying why a yes cannot be given |
+
+Both take the signed-in cookie alone: a bearer token gets `401`, so the voice can
+neither read nor answer these. A `POST` needs the bridge's own `Origin`, and a body
+that is not JSON gets `415`.
+
+A yes is taken only when the settings file's `[refused] yes_from_phone` is `true`. It is
+off by default: turn it on only once the phone app shows every field before a yes. Until
+then each yes gets `409`, and a no still works.
+
+A yes lets the very same call, from the same session's own Claude process, run once
+within `minutes`. The session hears of it in fixed words from the bridge. A call too
+long to show whole, or one the owner's own rules keep for the terminal, is never
+offered, and a yes for it gets `409`.
+
 ## A question left waiting
 
 A session that waits on a question or a permission prompt while nobody is at the
@@ -551,13 +575,20 @@ ever deleted. A session that made something removes it itself.
   shared temporary disk is 82 % full; the largest folders are …", with up to five
   folders and their sizes.
 - At 90 %, the item adds that sessions stop when it fills.
+- At each level, the running manager of each programme is sent its own sessions'
+  largest folders, up to five, and asked to have them tidied. A folder belongs
+  to a programme when a running session of that programme works in it. The
+  folder's name is that session's working folder, with every character other
+  than a letter or digit made a `-`. A folder no running session works in goes
+  to no manager. A message that doesn't arrive is logged, not sent again.
 
 Each level is said once. When the disk falls back below it, it is said again the
 next time the disk passes it.
 
 A folder's name is the path of the project its session works in. It can name
 other programmes and the owner's own folders. So the reading stays with the
-owner's voice and `health`, and is never written to a public page or GitHub.
+owner's voice, `health` and each manager's own folders. It is never written to
+a public page or GitHub, and `health` shows only the five largest.
 
 ## Roles
 

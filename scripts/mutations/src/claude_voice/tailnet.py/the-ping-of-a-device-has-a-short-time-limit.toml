@@ -1,0 +1,5 @@
+[[rule]]
+name = "the ping of a device has a short time limit"
+file = "src/claude_voice/tailnet.py"
+find = '^\s*return subprocess\.run\(command, capture_output=True, timeout=PING_SECONDS \+ 2, check=False\)\.returncode == 0$'
+replace = '        return subprocess.run(command, capture_output=True, check=False).returncode == 0'

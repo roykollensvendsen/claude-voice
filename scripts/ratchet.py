@@ -75,6 +75,7 @@ LAYERS = {
             "procs",
             "lineage",
             "listen_log",
+            "listing_copy",
             "held_folder",
             "config",
             "store",
@@ -92,6 +93,9 @@ LAYERS = {
             "never_touch",
             "cpu_watch",
             "uvlock",
+            "role_lock",
+            "worker_cap",
+            "binding_gap",
             "session_hook",
             "literal_gh",
             "org_rules",
@@ -100,6 +104,8 @@ LAYERS = {
             "transcript_files",
             "known_plugins",
             "denials",
+            # a builder's own repository, which the push guard holds it to
+            "home_repo",
         ),
         0,
     ),
@@ -143,6 +149,8 @@ LAYERS = {
             "plugin_tip",
             "stuck",
             "role_stall",
+            "grants",
+            "claims",
         ),
         1,
     ),  # parts, each about one thing
@@ -151,7 +159,6 @@ LAYERS = {
         (
             "events",
             "mailbox",
-            "tree",
             "approvals",
             "machines",
             "plugin_desk",
@@ -168,9 +175,11 @@ LAYERS = {
         2,
     ),
     **dict.fromkeys(("api", "phone_hook", "agent", "fleet", "hook_records"), 3),  # the doors in from outside
+    "claims_door": 3,  # the door a role claims an issue through
     "plugin_tools": 3,  # writes the settings file through settings_edit, for the command line
     "role_up": 3,  # brings an ended role back through role_start's checks, for the command line
     "quiet": 3,  # the silent-manager look, built on idle's episode memory
+    "tree": 3,  # the session tree, which reads the running sessions through events
     "server": 4,  # where it is all put together
     **dict.fromkeys(("cli", "cv"), 5),  # the command lines
 }
@@ -409,7 +418,7 @@ def measure(
         )
         if suite.returncode:
             raise SystemExit(f"{SUITE_RED}\n" + suite.stdout[-2000:])
-        coverage = round(json.loads(report.read_text())["totals"]["percent_covered"], 2)
+        coverage = round(json.loads(report.read_text(encoding="utf-8"))["totals"]["percent_covered"], 2)
     passed = re.search(r"(\d+) passed", suite.stdout)
     lint = _run("uv", "run", "ruff", "check", ".", "--output-format", "json")
     types = _run("uv", "run", "mypy", "src")
@@ -559,7 +568,7 @@ def write_levels(path: Path, now: dict[str, Any]) -> None:
 def base_levels(kept: Path | None, measure_base: Callable[[], dict[str, Any]]) -> dict[str, Any]:
     """Main's kept levels for the base, or, when they are missing, the base measured."""
     try:
-        levels = json.loads(kept.read_text()) if kept else None
+        levels = json.loads(kept.read_text(encoding="utf-8")) if kept else None
     except (OSError, ValueError):
         levels = None
     if isinstance(levels, dict) and "coverage" in levels:
@@ -644,7 +653,7 @@ def measure_at(ref: str, skip_mutation: bool = False) -> dict[str, Any]:
             raise BaseUnmeasured(ref, measured.stdout + measured.stderr)
         if measured.returncode:
             raise SystemExit(f"Measuring {ref} failed:\n{measured.stdout[-2000:]}{measured.stderr[-2000:]}")
-        return dict(json.loads(out.read_text()))
+        return dict(json.loads(out.read_text(encoding="utf-8")))
     finally:
         held.remove()
 

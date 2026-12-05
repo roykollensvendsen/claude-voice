@@ -1,0 +1,5 @@
+[[rule]]
+name = "a claim lapses by how long the bridge saw its holder's sessions without movement"
+file = "src/claude_voice/server.py"
+find = '^        return await claims_door\.serve\(claims\.Claims\(store, still_for\), path, who, manages, told\)$'
+replace = '        return await claims_door.serve(claims.Claims(store, lambda _role: None), path, who, manages, told)'

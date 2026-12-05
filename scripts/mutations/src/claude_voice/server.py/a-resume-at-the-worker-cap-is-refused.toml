@@ -1,0 +1,5 @@
+[[rule]]
+name = "a resume at the worker cap is refused"
+file = "src/claude_voice/server.py"
+find = '^        machine = replace\(waking\(\), cap=wake_cap\)$'
+replace = '        machine = waking()'

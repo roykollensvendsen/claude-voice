@@ -1,0 +1,5 @@
+[[rule]]
+name = "a courier counts as the bridge even after its process ended"
+file = "src/claude_voice/tree.py"
+find = '^\s*if is_courier\(d\):$'
+replace = '            if is_courier(d) and self.alive(pid):'

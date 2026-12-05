@@ -1,0 +1,5 @@
+[[rule]]
+name = "a free item names its issue only on its own line"
+file = "src/claude_voice/backlog.py"
+find = '^    named = \[ISSUE\.search\(line\) for line, marks in items if not marks\]$'
+replace = '    named = [ISSUE.search(line) for line, marks in items]'

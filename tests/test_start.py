@@ -28,7 +28,8 @@ class Starter:
             (self.live / f"{name}.json").write_text(
                 json.dumps(
                     {"pid": PID, "sessionId": f"sid-{name}", "cwd": cwd, "name": name, "kind": "bg", "status": "idle"}
-                )
+                ),
+                encoding="utf-8",
             )
 
 
@@ -144,7 +145,8 @@ async def test_only_a_session_the_bridge_started_itself_is_ever_stopped(tmp_path
                 "name": "my-terminal",
                 "kind": "interactive",
             }
-        )
+        ),
+        encoding="utf-8",
     )
     stopper, windows = Stopper(live), Windows(live)
     async with Client(bridge_with_stop(tmp_path, world, Starter(live), stopper, windows)) as c:
@@ -244,7 +246,8 @@ async def test_a_window_the_bridge_opened_can_be_stopped_by_the_bridge(tmp_path,
 
     async def in_a_window(cwd, name, **how):
         (live / f"{name}.json").write_text(
-            json.dumps({"pid": PID, "sessionId": f"sid-{name}", "cwd": cwd, "name": name, "kind": "interactive"})
+            json.dumps({"pid": PID, "sessionId": f"sid-{name}", "cwd": cwd, "name": name, "kind": "interactive"}),
+            encoding="utf-8",
         )
 
     windows, stopper = Windows(live), Stopper(live)
@@ -288,21 +291,23 @@ async def test_a_new_folder_must_be_a_simple_name_under_the_root(tmp_path, world
 
 async def test_an_existing_folder_is_used_as_it_is_and_nothing_is_made(tmp_path, world):
     root, live = world
-    (root / "billing" / "keep.txt").write_text("mine")
+    (root / "billing" / "keep.txt").write_text("mine", encoding="utf-8")
     async with Client(bridge(tmp_path, world, Starter(live))) as c:
         out = (
             await c.call_tool("start_active_session", {"project": "billing", "name": "b", "create_folder": True})
         ).structured_content
-    assert out["folder_created"] is False and (root / "billing" / "keep.txt").read_text() == "mine"
+    assert out["folder_created"] is False and (root / "billing" / "keep.txt").read_text(encoding="utf-8") == "mine"
 
 
 def test_trusting_a_folder_marks_only_that_folder_and_keeps_every_other_setting(tmp_path):
     from claude_voice import transcripts
 
     config = tmp_path / ".claude.json"
-    config.write_text(json.dumps({"theme": "dark", "projects": {"/old": {"hasTrustDialogAccepted": False, "x": 1}}}))
+    config.write_text(
+        json.dumps({"theme": "dark", "projects": {"/old": {"hasTrustDialogAccepted": False, "x": 1}}}), encoding="utf-8"
+    )
     transcripts.trust_folder(tmp_path / "new", config)
-    after = json.loads(config.read_text())
+    after = json.loads(config.read_text(encoding="utf-8"))
     assert after["theme"] == "dark" and after["projects"]["/old"] == {"hasTrustDialogAccepted": False, "x": 1}
     assert after["projects"][str(tmp_path / "new")]["hasTrustDialogAccepted"] is True
 
@@ -332,7 +337,8 @@ async def test_a_name_already_taken_elsewhere_gets_a_suffix_rather_than_a_clash(
     (live / "busy.json").write_text(
         json.dumps(
             {"pid": PID, "sessionId": "sid-old", "cwd": str(root / "other"), "name": "invoices", "status": "idle"}
-        )
+        ),
+        encoding="utf-8",
     )
     starter = Starter(live)
     async with Client(bridge(tmp_path, world, starter)) as c:

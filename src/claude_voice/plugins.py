@@ -115,7 +115,7 @@ def mark_fingerprint(spec: PluginSpec, listing: dict[str, dict[str, Any]]) -> st
 
 def _approvals(path: Path) -> dict[str, Any]:
     try:
-        return dict(json.loads(path.expanduser().read_text()))
+        return dict(json.loads(path.expanduser().read_text(encoding="utf-8")))
     except (OSError, ValueError):
         return {}
 
@@ -364,7 +364,7 @@ def _write(name: str, entry: dict[str, Any], path: Path | None) -> None:
 def _save(target: Path, body: dict[str, Any]) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     spare = target.with_name(target.name + ".tmp")
-    spare.write_text(json.dumps(body, indent=2) + "\n")
+    spare.write_text(json.dumps(body, indent=2) + "\n", encoding="utf-8")
     os.chmod(spare, 0o600)
     os.replace(spare, target)
 
@@ -435,7 +435,7 @@ class Plugin:
         self.unlisted = self.refused = None
 
         async def read() -> None:
-            async with self.open() as client:
+            async with self.open() as client:  # no encoding: the plugin's client, not a file
                 rules = getattr(client, "instructions", None) or None
                 for tool in (await client.list_tools()).tools:
                     if tool.name in self.spec.tools:
@@ -474,7 +474,7 @@ class Plugin:
         """Hold the connection open in a task of its own: the client must be closed in the
         task that opened it."""
         try:
-            async with self.open() as client:
+            async with self.open() as client:  # no encoding: the plugin's client, not a file
                 self._client, self.state = client, "running"
                 self._ready.set()
                 log.info("plugin %s started%s", self.spec.name, " again" if self._down else "")
@@ -668,25 +668,134 @@ def offer(server: Any, plugin: Plugin, listing: dict[str, dict[str, Any]]) -> li
             result = follow_up(plugin.shown(result), plugin, listing, hop)
             return self.fn_metadata.convert_result(result) if convert_result else result
 
-    async def placeholder() -> dict[str, Any]:  # never called: PluginTool.run answers instead
-        return {}
-
     rules = instructions(listing)
     offered = []
     for tool in plugin.spec.tools:
         name = exposed_name(plugin.spec.name, tool)
-        known = listing.get(tool, {})
-        description = known.get("description") or f"{tool}, from the {plugin.spec.name} plugin"
-        if rules:  # the plugin's own rules travel with every tool, whatever the client reads
-            description = f"{description}\n\n{plugin.spec.name} rules: {rules}"
-        base = Tool.from_function(placeholder, name=name, description=description, structured_output=True)
-        fields = {k: getattr(base, k) for k in type(base).model_fields}
-        made = PluginTool(**{**fields, "meta": {"plugin": plugin.spec.name, "plugin_tool": tool}})
-        made.parameters = _with_hop(known)
-        server._tool_manager._tools[name] = made
+        meta = {"plugin": plugin.spec.name, "plugin_tool": tool}
+        server._tool_manager._tools[name] = _shaped(
+            PluginTool, name, listing.get(tool, {}), plugin.spec.name, rules, meta
+        )
         offered.append(name)
     _instruct(server._lowlevel_server, plugin.spec.name, rules)
     return offered
+
+
+def _shaped(kind: Any, name: str, known: dict[str, Any], plugin: str, rules: str | None, meta: dict[str, Any]) -> Any:
+    """One plugin tool as the voice is offered it, of the tool class `kind`: its words with the
+    plugin's rules, and its input schema."""
+    from mcp.server.mcpserver.tools.base import Tool
+
+    async def placeholder() -> dict[str, Any]:  # never called: the class's own run answers
+        return {}
+
+    tool = meta.get("plugin_tool") or meta.get("stored_tool")
+    description = known.get("description") or f"{tool}, from the {plugin} plugin"
+    if rules:  # the plugin's own rules travel with every tool, whatever the client reads
+        description = f"{description}\n\n{plugin} rules: {rules}"
+    base = Tool.from_function(placeholder, name=name, description=description, structured_output=True)
+    fields = {k: getattr(base, k) for k in type(base).model_fields}
+    made = kind(**{**fields, "meta": meta})
+    made.parameters = _with_hop(known)
+    return made
+
+
+STORED_WAIT = 5.0  # seconds a call to a tool listed from the copy waits for its plugin
+
+
+def stored_listing(spec: PluginSpec, copy: Path | None, approvals: Path | None = None) -> dict[str, dict[str, Any]]:
+    """The plugin's tools as the bridge's copy holds them, only those the owner approved exactly
+    so: the plugin runs as approved, the tool is still configured, and its stored words, schema,
+    mark and rules give the fingerprint the approval holds for it."""
+    from . import listing_copy
+
+    found = listing_copy.read(copy).get(spec.name)
+    # RULE: a plugin not approved as it is now lists nothing from the copy
+    if not isinstance(found, dict) or not approved(spec, approvals):
+        return {}
+    listing = {tool: shown for tool in spec.tools if (shown := listing_copy.entry(found.get(tool))) is not None}
+    ready, _ = ready_and_waiting(spec, listing, approvals)
+    # RULE: only a stored tool whose fingerprint the owner approved is listed
+    return {tool: listing[tool] for tool in ready if tool in listing}
+
+
+def offer_stored(server: Any, specs: Any, copy: Path | None, approvals: Path | None = None) -> list[str]:
+    """While the plugins start, list each approved plugin's tools from the copy. A call to one
+    waits a few seconds for the plugin's own tool to take its place, and answers through that.
+    Nothing here ever stops the bridge from starting: what fails lists nothing."""
+    try:
+        return _offer_stored(server, list(specs), copy, approvals)
+    except Exception:
+        log.exception("the plugin tools could not be listed from the copy")
+        return []
+
+
+def _offer_stored(server: Any, specs: list[PluginSpec], copy: Path | None, approvals: Path | None) -> list[str]:
+    """offer_stored, for a plugin list that could be read."""
+    from mcp.server.mcpserver.exceptions import ToolError
+    from mcp.server.mcpserver.tools.base import Tool
+
+    class StoredTool(Tool):
+        async def run(self, arguments: dict[str, Any], context: Any, convert_result: bool = False) -> Any:
+            deadline = asyncio.get_running_loop().time() + STORED_WAIT
+            # RULE: a call to a tool listed from the copy is answered only by the plugin itself
+            while (live := server._tool_manager._tools.get(self.name)) is self:
+                if asyncio.get_running_loop().time() >= deadline:
+                    raise ToolError(f"The {self.meta['stored_from']} plugin is starting; ask again in a moment.")  # type: ignore[index]
+                await asyncio.sleep(0.1)
+            if live is None:
+                raise ToolError(f"{self.name} is not offered: its plugin did not start as approved.")
+            return await live.run(arguments, context, convert_result)
+
+    listed = []
+    for spec in specs:
+        listing = stored_listing(spec, copy, approvals)
+        rules = instructions(listing)
+        for tool, known in listing.items():
+            name = exposed_name(spec.name, tool)
+            meta = {"stored_from": spec.name, "stored_tool": tool}
+            server._tool_manager._tools.setdefault(name, _shaped(StoredTool, name, known, spec.name, rules, meta))
+            listed.append(name)
+    return listed
+
+
+def drop_stored(server: Any) -> list[str]:
+    """Take back every tool still listed from the copy, once the plugins have started."""
+    tools = server._tool_manager._tools
+    gone = [name for name, tool in tools.items() if (getattr(tool, "meta", None) or {}).get("stored_from")]
+    # RULE: tools listed from the copy are taken back once the plugins have started
+    for name in gone:
+        tools.pop(name, None)
+    return gone
+
+
+DESCRIBE_CHARS = 1000  # the most of a tool's description use_read_tool gives back
+SCHEMA_CHARS = 4000  # the longest input schema, as JSON, it gives back
+
+
+def read_tool(server: Any, running: list[Plugin], name: Any) -> Any:
+    """The offered tool `name` when it is a running plugin's ready tool that only reads, else None.
+    Ready means its approval covers its words, schema and mark; `looks` is the live mark."""
+    found = server._tool_manager._tools.get(name) if isinstance(name, str) else None
+    meta = getattr(found, "meta", None) or {}
+    plugin = next((p for p in running if p.spec.name == meta.get("plugin") and name in p.offered), None)
+    # RULE: use_read_tool reaches only a plugin tool approved and listed as read-only
+    if plugin is None or meta.get("plugin_tool") not in plugin.looks:
+        return None
+    return found
+
+
+def described(tool: Any) -> dict[str, Any]:
+    """A tool as the voice needs it to call it: its name, description and input schema, capped."""
+    schema = tool.parameters
+    # RULE: what use_read_tool describes is capped
+    fits = len(json.dumps(schema)) <= SCHEMA_CHARS
+    return {
+        "tool": tool.name,
+        "description": (tool.description or "")[:DESCRIBE_CHARS],
+        "input_schema": schema if fits else None,
+        **({} if fits else {"schema_note": f"the input schema is too long to show here; call {tool.name} by name"}),
+    }
 
 
 def instructions(listing: dict[str, dict[str, Any]]) -> str | None:

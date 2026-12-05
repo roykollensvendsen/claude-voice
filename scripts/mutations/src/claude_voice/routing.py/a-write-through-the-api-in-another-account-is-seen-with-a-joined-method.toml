@@ -1,5 +1,5 @@
 [[rule]]
 name = "a write through the api in another account is seen with a joined method"
 file = "src/claude_voice/routing.py"
-find = '^\s*return _api_method\(part\) != "GET", path\.lstrip\("/"\)$'
-replace = '    return (_values(part, "-X", "--method") or ["GET"])[-1].upper() != "GET", path.lstrip("/")'
+find = '^    given = _values\(part, "-X", "--method"\) \+ \[w\[2:\] for w in part if w\.startswith\("-X"\) and len\(w\) > 2\]$'
+replace = '    given = _values(part, "-X", "--method")'

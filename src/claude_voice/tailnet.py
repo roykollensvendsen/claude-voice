@@ -7,6 +7,8 @@ import json
 import subprocess
 
 TAILNET = ipaddress.ip_network("100.64.0.0/10")
+#: How long a ping waits for its answer, so a device that is offline barely slows a reply.
+PING_SECONDS = 2
 
 
 def on_tailnet(address: str) -> bool:
@@ -29,3 +31,16 @@ def whois(address: str) -> tuple[str, str] | None:
         return str(node["StableID"]), str(node.get("ComputedName") or node["Name"].split(".")[0])
     except (OSError, ValueError, KeyError, subprocess.SubprocessError):
         return None
+
+
+def ping(address: str) -> bool:
+    """Whether the device at tailnet `address` answers on the network, whatever runs on it.
+    One ping, given PING_SECONDS; no answer, no Tailscale, or an address off the tailnet is False."""
+    if not on_tailnet(address):
+        return False
+    command = ["tailscale", "ping", "--c", "1", "--timeout", f"{PING_SECONDS}s", address]
+    try:
+        # RULE: the ping of a device has a short time limit
+        return subprocess.run(command, capture_output=True, timeout=PING_SECONDS + 2, check=False).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False

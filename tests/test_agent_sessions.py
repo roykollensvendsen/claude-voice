@@ -32,7 +32,9 @@ def laptop_bridge(tmp_path):
     (root / "minecraft-mod").mkdir(parents=True)
     live.mkdir()
     record = {"pid": os.getpid(), "sessionId": "mod-id", "cwd": str(root / "minecraft-mod"), "name": "mod"}
-    (live / f"{os.getpid()}.json").write_text(json.dumps({**record, "status": "idle", "kind": "interactive"}))
+    (live / f"{os.getpid()}.json").write_text(
+        json.dumps({**record, "status": "idle", "kind": "interactive"}), encoding="utf-8"
+    )
     deliver = Recorder()
     server = build_server(
         SessionManager(Store(tmp_path / "b.db"), project_root=root),
@@ -83,8 +85,8 @@ async def test_the_hub_lists_and_messages_a_session_on_the_other_machine(tmp_pat
 def test_the_agent_settings_say_whether_sessions_are_offered(tmp_path):
     f = tmp_path / "config.toml"
     assert load(f, env={"HOME": str(tmp_path)}).agent_sessions is False
-    f.write_text("[agent]\nsessions = true\n")
+    f.write_text("[agent]\nsessions = true\n", encoding="utf-8")
     assert load(f, env={"HOME": str(tmp_path)}).agent_sessions is True
-    f.write_text('[agent]\nsessions = "yes"\n')
+    f.write_text('[agent]\nsessions = "yes"\n', encoding="utf-8")
     with pytest.raises(ConfigError, match="true or false"):
         load(f, env={"HOME": str(tmp_path)})

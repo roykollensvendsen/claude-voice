@@ -1,0 +1,5 @@
+[[rule]]
+name = "a call is kept with the folder its session was in"
+file = "src/claude_voice/denials.py"
+find = '^\s*return \[str\(block\.get\("name"\)\), block\.get\("input"\) or \{\}, str\(line\.get\("cwd"\) or ""\)\]$'
+replace = '    return [str(block.get("name")), block.get("input") or {}, ""]'

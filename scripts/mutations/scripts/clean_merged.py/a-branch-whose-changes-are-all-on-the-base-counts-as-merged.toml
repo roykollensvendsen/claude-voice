@@ -1,0 +1,5 @@
+[[rule]]
+name = "a branch whose changes are all on the base counts as merged"
+file = "scripts/clean_merged.py"
+find = '^    return merged\.returncode == 0 and tree == _git\(repo, "rev-parse", f"\{base\}\^\{\{tree\}\}"\)\.strip\(\)$'
+replace = '    return False'

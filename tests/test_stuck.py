@@ -55,22 +55,22 @@ def test_the_same_call_refused_three_times_in_ten_minutes_is_stuck(world):
     clock, watch = world
     later(clock, watch, 0, seen(size=1))
     for size in (2, 3):
-        watch.refused("s1", "h1")
+        watch.refusal_seen("s1", "h1")
         assert later(clock, watch, 60, seen(size=size)) == []
-    watch.refused("s1", "h2")  # another call does not add up with it
+    watch.refusal_seen("s1", "h2")  # another call does not add up with it
     assert later(clock, watch, 60, seen(size=4)) == []
-    watch.refused("s1", "h1")
+    watch.refusal_seen("s1", "h1")
     assert later(clock, watch, 60, seen(size=5)) == [("s1", "refused")]
 
 
 def test_refusals_further_apart_than_the_window_do_not_add_up(world):
     clock, watch = world
     later(clock, watch, 0, seen(size=1))
-    watch.refused("s1", "h1")
+    watch.refusal_seen("s1", "h1")
     clock.now += 6 * 60
-    watch.refused("s1", "h1")
+    watch.refusal_seen("s1", "h1")
     clock.now += 6 * 60
-    watch.refused("s1", "h1")
+    watch.refusal_seen("s1", "h1")
     assert later(clock, watch, 0, seen(size=2)) == []
 
 
@@ -146,7 +146,10 @@ def test_the_stuck_settings_change_each_threshold(tmp_path):
     default = config.load(tmp_path / "none.toml", env={"HOME": str(tmp_path)}).stuck
     assert default == config.Stuck(True, 90, 3, 10, 10)
     f = tmp_path / "c.toml"
-    f.write_text("[stuck]\nenabled = false\nwait_s = 30\nrefusals = 5\nrefusal_window_min = 2\nquiet_min = 45\n")
+    f.write_text(
+        "[stuck]\nenabled = false\nwait_s = 30\nrefusals = 5\nrefusal_window_min = 2\nquiet_min = 45\n",
+        encoding="utf-8",
+    )
     chosen = config.load(f, env={"HOME": str(tmp_path)}).stuck
     assert chosen == config.Stuck(False, 30, 5, 2, 45)
     assert chosen.limits() == stuck.Limits(30, 5, 2, 45)
@@ -170,7 +173,7 @@ def test_a_stuck_setting_that_is_not_a_positive_number_is_refused(tmp_path, body
     from claude_voice import config
 
     f = tmp_path / "c.toml"
-    f.write_text(f"[stuck]\n{body}\n")
+    f.write_text(f"[stuck]\n{body}\n", encoding="utf-8")
     with pytest.raises(config.ConfigError, match=r"\[stuck\]"):
         config.load(f, env={"HOME": str(tmp_path)})
 
@@ -178,7 +181,7 @@ def test_a_stuck_setting_that_is_not_a_positive_number_is_refused(tmp_path, body
 def _lines(path, *entries):
     import json
 
-    path.write_text("".join(json.dumps(e) + "\n" for e in entries))
+    path.write_text("".join(json.dumps(e) + "\n" for e in entries), encoding="utf-8")
     return path
 
 
@@ -209,7 +212,7 @@ def test_entries_that_are_not_turns_do_not_hide_an_open_tool_call(tmp_path):
 def test_a_missing_or_broken_transcript_is_empty_and_closed(tmp_path):
     assert stuck.transcript_state(tmp_path / "none.jsonl") == (0, False)
     broken = tmp_path / "x.jsonl"
-    broken.write_text('{"type": "assistant", "mess\n')
+    broken.write_text('{"type": "assistant", "mess\n', encoding="utf-8")
     assert stuck.transcript_state(broken)[1] is False
 
 
@@ -256,8 +259,8 @@ def test_a_session_that_stops_is_forgotten(world):
 
 def test_refusals_of_a_session_the_watch_does_not_see_are_forgotten(world):
     clock, watch = world
-    watch.refused("other", "h1")  # a session the bridge did not launch from a role that never asks
-    watch.refused("s1", "h1")
+    watch.refusal_seen("other", "h1")  # a session the bridge did not launch from a role that never asks
+    watch.refusal_seen("s1", "h1")
     later(clock, watch, 0, seen())
     assert set(watch.refusals) == {("s1", "h1")}
 
@@ -265,6 +268,6 @@ def test_refusals_of_a_session_the_watch_does_not_see_are_forgotten(world):
 def test_a_refused_call_with_no_refusal_left_in_the_window_is_dropped(world):
     clock, watch = world
     later(clock, watch, 0, seen(size=1))
-    watch.refused("s1", "h1")
+    watch.refusal_seen("s1", "h1")
     later(clock, watch, 11 * 60, seen(size=2))
     assert watch.refusals == {}

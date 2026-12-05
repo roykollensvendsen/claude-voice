@@ -1,0 +1,5 @@
+[[rule]]
+name = "a builders gh api call to another repositorys path is refused"
+file = "src/claude_voice/home_repo.py"
+find = '^\s*named \+= list\(_api_repos\(args\)\)$'
+replace = 'named += []'

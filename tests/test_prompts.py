@@ -384,11 +384,11 @@ def test_the_session_the_voice_talks_to_is_read_from_its_target_file(tmp_path, m
     assert phone_hook.spoken_to() == ""
     (tmp_path / "voice-bridge").mkdir()
     target = tmp_path / "voice-bridge" / "target.json"
-    target.write_text("not json")
+    target.write_text("not json", encoding="utf-8")
     assert phone_hook.spoken_to() == ""
-    target.write_text(json.dumps({"kind": "project", "claude_session_id": "s1"}))
+    target.write_text(json.dumps({"kind": "project", "claude_session_id": "s1"}), encoding="utf-8")
     assert phone_hook.spoken_to() == ""
-    target.write_text(json.dumps({"kind": "session", "claude_session_id": "s1"}))
+    target.write_text(json.dumps({"kind": "session", "claude_session_id": "s1"}), encoding="utf-8")
     assert phone_hook.spoken_to() == "s1"
 
 
@@ -485,11 +485,12 @@ def test_installing_the_hook_keeps_every_other_setting_and_hook_and_can_run_twic
     settings = tmp_path / "settings.json"
     other = {"type": "command", "command": "$HOME/.claude/hooks/no_choice_box_while_spoken_to.py"}
     settings.write_text(
-        json.dumps({"model": "opus", "hooks": {"PreToolUse": [{"matcher": "AskUserQuestion", "hooks": [other]}]}})
+        json.dumps({"model": "opus", "hooks": {"PreToolUse": [{"matcher": "AskUserQuestion", "hooks": [other]}]}}),
+        encoding="utf-8",
     )
     phone_hook.install(settings, "/opt/cv/bin/python")
     phone_hook.install(settings, "/opt/cv/bin/python")
-    after = json.loads(settings.read_text())
+    after = json.loads(settings.read_text(encoding="utf-8"))
     assert after["model"] == "opus"
     pre = after["hooks"]["PreToolUse"]
     commands = [h["command"] for m in pre for h in m["hooks"]]
@@ -513,10 +514,11 @@ def test_installing_the_hook_again_replaces_an_older_phone_hook_line(tmp_path):
                     "PermissionRequest": [{"matcher": "*", "hooks": [dict(moved)]}],
                 }
             }
-        )
+        ),
+        encoding="utf-8",
     )
     phone_hook.install(settings, "/opt/cv/bin/python")
-    hooks = json.loads(settings.read_text())["hooks"]
+    hooks = json.loads(settings.read_text(encoding="utf-8"))["hooks"]
     commands = {event: [h["command"] for m in hooks[event] for h in m["hooks"]] for event in hooks}
     new = shlex.join(["/opt/cv/bin/python", "-I", "-S", SCRIPT])
     assert commands["PreToolUse"] == [other["command"], new]  # every call
@@ -527,10 +529,11 @@ def test_installing_the_hook_again_drops_the_retired_approver_entry(tmp_path):
     settings = tmp_path / "settings.json"
     hook = {"type": "command", "command": "python3 -I -S /old/claude-voice/src/claude_voice/phone_hook.py"}
     settings.write_text(
-        json.dumps({"hooks": {"PreToolUse": [{"matcher": r"mcp__.+__approver_[a-z_]+", "hooks": [hook]}]}})
+        json.dumps({"hooks": {"PreToolUse": [{"matcher": r"mcp__.+__approver_[a-z_]+", "hooks": [hook]}]}}),
+        encoding="utf-8",
     )
     phone_hook.install(settings, "/opt/cv/bin/python")
-    pre = json.loads(settings.read_text())["hooks"]["PreToolUse"]
+    pre = json.loads(settings.read_text(encoding="utf-8"))["hooks"]["PreToolUse"]
     assert [m["matcher"] for m in pre] == ["*"]
 
 
@@ -604,3 +607,24 @@ async def test_the_phone_no_longer_lists_a_prompt_whose_hook_went_away(tmp_path)
         server.sweep_prompts()
         listed = (await c.get("/api/v1/prompts", headers=BEARER)).json()["prompts"]
     assert listed == []
+
+
+def _opened(caplog):
+    return [r.getMessage() for r in caplog.records if r.name == "claude_voice" and " opened for " in r.getMessage()]
+
+
+async def test_an_opened_question_is_logged_with_its_id_session_and_kind_never_its_text(app, caplog):
+    async with client(app) as c:
+        with caplog.at_level(logging.DEBUG):
+            made = (await c.post("/api/v1/prompts", json=QUESTION, headers=BEARER)).json()
+    assert _opened(caplog) == [f"prompt {made['id']} opened for s1: question"]
+    assert not any(word in caplog.text for word in ("Which colour", "Colour", "red", "blue", "warm", "cool"))
+
+
+async def test_a_logged_question_names_its_session_on_one_line(app, caplog):
+    """The session id comes from the hook's input, so a line break in it can't forge a second log line."""
+    body = {**QUESTION, "session_id": "s1\nprompt x opened for s2: approval"}
+    async with client(app) as c:
+        with caplog.at_level(logging.INFO, logger="claude_voice"):
+            made = (await c.post("/api/v1/prompts", json=body, headers=BEARER)).json()
+    assert _opened(caplog) == [f"prompt {made['id']} opened for s1 prompt x opened for s2: approval: question"]

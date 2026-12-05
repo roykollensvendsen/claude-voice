@@ -1,0 +1,5 @@
+[[rule]]
+name = "an issue comment or close names one bare issue number"
+file = "src/claude_voice/session_hook.py"
+find = '^\s*if not rest or not ISSUE_NUMBER\.fullmatch\(rest\[0\]\):$'
+replace = 'if False:'

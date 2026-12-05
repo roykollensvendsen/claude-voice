@@ -1,0 +1,5 @@
+[[rule]]
+name = "the door answers allow only by using up a live grant"
+file = "src/claude_voice/hook_records.py"
+find = '^\s*if self\.refusals\.allowed\(\*self\.claimed\):$'
+replace = '        if True:'

@@ -104,7 +104,7 @@ class Pairing:
 
     def _read(self, name: str) -> dict[str, Any]:
         try:
-            return dict(json.loads((self.folder / name).read_text()))
+            return dict(json.loads((self.folder / name).read_text(encoding="utf-8")))
         except (OSError, ValueError):
             return {}
 
@@ -117,7 +117,7 @@ class Pairing:
         os.chmod(self.folder, 0o700)
         spare = target.with_name(name + ".tmp")
         fd = os.open(spare, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w") as f:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(json.dumps(body) + "\n")
         os.replace(spare, target)
 
@@ -321,7 +321,7 @@ def _turn_sessions_on(settings: Path, say: Callable[[str], None]) -> None:
         return
     settings.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(settings, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
-    with os.fdopen(fd, "a") as f:
+    with os.fdopen(fd, "a", encoding="utf-8") as f:
         f.write(SESSIONS_ON)
     say(f"Sessions turned on in {settings}; they start in the background, never in a window.")
 
@@ -350,7 +350,7 @@ def install(
         _turn_sessions_on(home / ".config/claude-voice/config.toml", say)
     unit = home / ".config/systemd/user" / UNIT
     unit.parent.mkdir(parents=True, exist_ok=True)
-    unit.write_text(unit_text(command))
+    unit.write_text(unit_text(command), encoding="utf-8")
     run(["systemctl", "--user", "daemon-reload"])
     run(["systemctl", "--user", "enable", "--now", UNIT])
     say(

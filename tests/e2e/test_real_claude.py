@@ -57,4 +57,4 @@ async def test_a_file_write_waits_for_approval(tmp_path):
 
     broker.approve(req["id"])
     await asyncio.wait_for(m.wait(s["id"]), 180)
-    assert (tmp_path / "proj" / "hello.txt").read_text().strip() == "hi"
+    assert (tmp_path / "proj" / "hello.txt").read_text(encoding="utf-8").strip() == "hi"

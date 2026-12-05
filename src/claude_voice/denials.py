@@ -44,13 +44,14 @@ class Refusal:
     tool: str
     input: dict[str, Any]
     uuid: str  # the transcript line that holds the refusal
+    cwd: str = ""  # the folder the session was in when it made the call
 
 
 @dataclass
 class _State:
     offsets: dict[str, int] = field(default_factory=dict)
     seen: list[str] = field(default_factory=list)
-    calls: dict[str, list[Any]] = field(default_factory=dict)  # tool_use_id -> [tool, input]
+    calls: dict[str, list[Any]] = field(default_factory=dict)  # tool_use_id -> [tool, input, cwd]
 
 
 def session_of(path: Path) -> str:
@@ -136,14 +137,14 @@ class Reader:
             if line.get("sessionId") != session:
                 continue
             for block in _blocks(line):
-                found += self._take(block, session, str(line.get("uuid") or ""))
+                found += self._take(block, session, line)
         self._save()
         return found
 
-    def _take(self, block: dict[str, Any], session: str, uuid: str) -> list[Refusal]:
+    def _take(self, block: dict[str, Any], session: str, line: dict[str, Any]) -> list[Refusal]:
         calls = self.state.calls
         if block.get("type") == "tool_use":
-            calls[str(block.get("id"))] = [str(block.get("name")), block.get("input") or {}]
+            calls[str(block.get("id"))] = _kept(block, line)
             return []
         if block.get("type") != "tool_result" or not block.get("is_error"):
             return []
@@ -153,8 +154,20 @@ class Reader:
         if not refused or tool_use_id in self.state.seen or tool_use_id not in calls:
             return []
         self.state.seen.append(tool_use_id)
-        tool, given = calls.pop(tool_use_id)
-        return [Refusal(session, tool_use_id, tool, given, uuid)]
+        return [_refusal(session, tool_use_id, calls.pop(tool_use_id), line)]
+
+
+def _kept(block: dict[str, Any], line: dict[str, Any]) -> list[Any]:
+    """A call as the reader keeps it until its result: its tool, its input and its folder."""
+    # RULE: a call is kept with the folder its session was in
+    return [str(block.get("name")), block.get("input") or {}, str(line.get("cwd") or "")]
+
+
+def _refusal(session: str, tool_use_id: str, kept: list[Any], line: dict[str, Any]) -> Refusal:
+    """The refusal of a kept call. A call an older bridge kept has no folder: its hash will not
+    match, so it gives no row."""
+    tool, given, *where = kept
+    return Refusal(session, tool_use_id, tool, given, str(line.get("uuid") or ""), str(where[0]) if where else "")
 
 
 # -- the hook's own record of a call, and the match that makes a row (v1.3) -----------------
@@ -228,7 +241,7 @@ class Matcher:
     """Rows for the owner: a refusal in a transcript that matches the hook's own record of the
     call on session, tool_use_id, tool and hash. Each record makes at most one row."""
 
-    def __init__(self, binder: Binder, hash_of: Callable[[str, dict[str, Any]], str]) -> None:
+    def __init__(self, binder: Binder, hash_of: Callable[[str, dict[str, Any], str], str]) -> None:
         self.binder = binder
         self.hash_of = hash_of  # the hook's own hash of a call, so both sides work it out alike
         # by session and call id, so another session's record can never push out the genuine one
@@ -240,6 +253,14 @@ class Matcher:
         """Bind a role the bridge launched, from the bridge's own record of it."""
         with self.lock:
             self.binder.pin(session, proc)
+
+    def speaker(self, session: str) -> Proc | None:
+        """The live claude process that speaks for `session` now, if exactly one does."""
+        with self.lock:
+            self.binder._forget_the_gone()
+            if session in self.binder.conflict:
+                return None
+            return self.binder.bound.get(session)
 
     def record(self, record: Record, proc: Proc | None, nested: bool) -> bool:
         """Keep a record, when its process speaks for its session; whether it was kept."""
@@ -257,7 +278,8 @@ class Matcher:
         """The refusal as a row, when the hook recorded that very call; else None. A record
         that comes in after its refusal was read finds nothing: that refusal is never queued."""
         key = (refusal.session, refusal.tool_use_id)
-        want = Record(refusal.session, refusal.tool_use_id, refusal.tool, self.hash_of(refusal.tool, refusal.input))
+        call = self.hash_of(refusal.tool, refusal.input, refusal.cwd)
+        want = Record(refusal.session, refusal.tool_use_id, refusal.tool, call)
         with self.lock:
             # RULE: a refusal with no matching record gives no row
             if self.records.get(key) != want:
@@ -276,6 +298,47 @@ def what(tool: str, given: dict[str, Any]) -> str:
     if tool in ("Edit", "Write", "Read", "NotebookEdit"):
         return str(given.get("file_path") or given.get("notebook_path") or "")
     return json.dumps(given, sort_keys=True, ensure_ascii=False)
+
+
+FILE_TOOLS = ("Edit", "Write", "Read", "NotebookEdit")
+
+
+#: For each tool the hash knows field by field: each field the owner sees, by its input key.
+#: "@cwd" is the folder the call runs in; a key ending in "?" is shown as yes or no.
+SHOWN: dict[str, list[tuple[str, str]]] = {
+    "Bash": [("command", "command"), ("sandbox off", "dangerouslyDisableSandbox?"), ("folder", "@cwd")],
+    "Edit": [
+        ("file", "file_path"),
+        ("replaces", "old_string"),
+        ("with", "new_string"),
+        ("every match", "replace_all?"),
+    ],
+    "Write": [("file", "file_path"), ("content", "content")],
+}
+
+
+def _field(given: dict[str, Any], cwd: str, key: str) -> str:
+    if key == "@cwd":
+        return cwd
+    if key.endswith("?"):
+        return "yes" if given.get(key[:-1]) else "no"
+    return str(given.get(key) or "")
+
+
+def hashed(tool: str, given: dict[str, Any], cwd: str) -> list[tuple[str, str]]:
+    """Every field of a call that its hash covers, named, for the owner to see whole before a
+    yes: what is in the hash is on the screen (phone_hook.call_hash). A tool with no entry in
+    SHOWN, such as Read or NotebookEdit, is shown as its whole input, as JSON, under one name."""
+    if tool not in SHOWN:
+        return [("input", json.dumps(given, sort_keys=True, ensure_ascii=False, indent=1))]
+    return [(name, _field(given, cwd, key)) for name, key in SHOWN[tool]]
+
+
+def absolute(tool: str, given: dict[str, Any]) -> bool:
+    """Whether a file tool names its file by a whole path; any other tool passes."""
+    if tool not in FILE_TOOLS:
+        return True
+    return str(given.get("file_path") or given.get("notebook_path") or "").startswith("/")
 
 
 def too_hidden(masked: str, mark: str) -> bool:
@@ -298,6 +361,9 @@ class Row:
     hash: str
     shown: str  # the call as data: masked, on one line, cut short
     too_hidden: bool
+    # the call itself, in the bridge's memory only, for the owner's screen and the owner-only check
+    given: dict[str, Any] = field(default_factory=dict, compare=False)
+    cwd: str = ""
 
 
 class Queue:
@@ -308,13 +374,23 @@ class Queue:
         self.rows: dict[str, Row] = {}
         self.made = 0
 
-    def add(self, session: str, role: str, tool: str, call: str, shown: str, hidden: bool) -> Row | None:
+    def add(
+        self,
+        session: str,
+        role: str,
+        tool: str,
+        call: str,
+        shown: str,
+        hidden: bool,
+        given: dict[str, Any] | None = None,
+        cwd: str = "",
+    ) -> Row | None:
         """A new row, or None when the same call of that session already waits."""
         # RULE: a call already waiting makes no second row
         if any((r.session, r.tool, r.hash) == (session, tool, call) for r in self.rows.values()):
             return None
         self.made += 1
-        row = Row(row_id(self.made), session, role, tool, call, shown, hidden)
+        row = Row(row_id(self.made), session, role, tool, call, shown, hidden, given or {}, cwd)
         self.rows[row.id] = row
         # RULE: the owner queue keeps at most KEPT rows
         while len(self.rows) > KEPT:

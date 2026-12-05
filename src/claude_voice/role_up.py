@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import doctor, permissions, role_start, transcript_files, transcripts, uvlock
+from . import doctor, permissions, role_lock, role_start, transcript_files, transcripts
 
 #: A conversation id as Claude Code writes it.
 CONVERSATION = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
@@ -43,6 +43,23 @@ Run = Callable[[list[str], str, float], tuple[int, str, str]]
 
 class Refused(Exception):
     """cv up did not start the role; the text says why and what to do."""
+
+
+@dataclass(frozen=True)
+class Record:
+    """What the bridge recorded when it started the role."""
+
+    name: str
+    id: str
+    folder: str
+
+
+#: Why waking the role would pass the worker cap, or None when it may wake.
+Cap = Callable[[Record], str | None]
+
+
+def _no_cap_given(record: Record) -> str:
+    return f"cv up was given no way to count the running sessions, so {record.name} is not woken"
 
 
 def _run(argv: list[str], cwd: str, timeout: float) -> tuple[int, str, str]:
@@ -72,15 +89,7 @@ class Machine:
     clock: Callable[[], float] = time.monotonic
     projects: Path = field(default=transcript_files.PROJECTS_DIR)
     model: str | None = None  # today's [sessions] model from the bridge settings
-
-
-@dataclass(frozen=True)
-class Record:
-    """What the bridge recorded when it started the role."""
-
-    name: str
-    id: str
-    folder: str
+    cap: Cap = _no_cap_given  # a machine that cannot count its sessions wakes nothing
 
 
 class _Settings:
@@ -297,9 +306,26 @@ def wait(role: str, record: Record, machine: Machine) -> list[str]:
     return [f"{role} was started, but is not yet seen running. Look with: cv peek {role}"]
 
 
-def up(role: str, machine: Machine) -> list[str]:
-    """Bring `role` back, or refuse saying why. Returns the lines to print."""
-    store = _Settings(machine.home / STATE / "bridge.db")
+def fresh_start(role: str, machine: Machine) -> str:
+    """Whether a fresh start of `role` would pass start_role's checks. It only reads, and starts
+    nothing; a refused resume tells the caller this, and never falls back to it."""
+    try:
+        role_start.checked(role, machine.table, machine.host, model=machine.model)
+    except (LookupError, role_start.Refused) as exc:
+        return f"A fresh start would not pass either: {str(exc).rstrip('.')}."
+    return f"A fresh start would pass its checks: call start_role for {role} without resume."
+
+
+def up(role: str, machine: Machine, store: Any = None) -> list[str]:
+    """Bring `role` back, or refuse saying why. Returns the lines to print. `store` is where the
+    bridge keeps its records; by default the bridge's database is read, and never written."""
+    return wake(role, machine, store)[0]
+
+
+def wake(role: str, machine: Machine, store: Any = None) -> tuple[list[str], Record]:
+    """As `up`, and also the record of the conversation that was woken, so a task can be sent to
+    that conversation's id alone."""
+    store = store if store is not None else _Settings(machine.home / STATE / "bridge.db")
     try:
         start = role_start.checked(role, machine.table, machine.host, model=machine.model)
     except (LookupError, role_start.Refused) as exc:
@@ -308,12 +334,17 @@ def up(role: str, machine: Machine) -> list[str]:
     guarded(start, record, machine.home)
     conversation_is_there(record, machine.projects)
     try:
-        with uvlock.held(machine.home / STATE / "locks" / f"start-{role}.lock", 0):
+        # RULE: cv up and start_role share the role's one start lock
+        with role_lock.held(machine.home, role):
             not_running(record, machine)
             kept(record, machine)
+            why = machine.cap(record)
+            # RULE: a resume at the worker cap is refused and wakes nothing
+            if why:
+                raise Refused(why)
             code, out, err = machine.run(command(machine.cli, record), record.folder, START_SECONDS)
             if code:
                 raise Refused(f"Claude Code did not start {role}: {(err or out).strip()[-300:]}")
-            return wait(role, record, machine)
-    except uvlock.Busy:
-        raise Refused(f"another cv up is bringing {role} back already") from None
+            return wait(role, record, machine), record
+    except role_lock.Busy as exc:
+        raise Refused(str(exc)) from None

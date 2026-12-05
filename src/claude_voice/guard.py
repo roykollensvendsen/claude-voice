@@ -30,7 +30,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from claude_voice import safe_git
+from claude_voice import home_repo, safe_git
 from claude_voice.shell_text import unquoted as _unquoted
 
 #: Where one command ends and the next begins: the shell's joiners, a new line, a lone `&`, and
@@ -795,12 +795,18 @@ def answer(
     only_deletes: bool = False,
     merges: bool = False,
     merges_only: bool = False,
+    stay_in: str | None = None,
 ) -> dict[str, Any]:
-    """Claude Code's hook answer: a refusal, a question, or nothing so the command runs."""
+    """Claude Code's hook answer: a refusal, a question, or nothing so the command runs.
+    `stay_in` is a builder's own folder: its gh and git stay with the upstream there."""
     if hook_input.get("tool_name") != "Bash":
         return {}
     command = str((hook_input.get("tool_input") or {}).get("command", ""))
     cwd = str(hook_input.get("cwd") or ".")
+    # RULE: only a role that keeps to its own folder is held to its own repository
+    elsewhere = home_repo.refusal(command, upstream, stay_in, cwd) if stay_in else None
+    if elsewhere:
+        return _said(("deny", elsewhere))
 
     def in_folder(folder: str) -> Reader | None:
         path = os.path.join(cwd, os.path.expanduser(folder))
@@ -828,6 +834,10 @@ def answer(
         merges=merges,
         merges_only=merges_only,
     )
+    return _said(verdict)
+
+
+def _said(verdict: tuple[str, str] | None) -> dict[str, Any]:
     if verdict is None:
         return {}
     return {
@@ -844,6 +854,7 @@ def main() -> int:
     parser.add_argument("--upstream", required=True)
     parser.add_argument("--push-mode", default="fork-only")
     parser.add_argument("--merges", action="store_true")
+    parser.add_argument("--stay-in", default=None)
     options = parser.parse_args()
     try:
         hook_input = json.load(sys.stdin)
@@ -857,6 +868,7 @@ def main() -> int:
         only_deletes=mode == NO_DELETES,
         merges=options.merges,
         merges_only=mode == MERGES_ONLY,
+        stay_in=options.stay_in,
     )
     if out:
         sys.stdout.write(json.dumps(out))

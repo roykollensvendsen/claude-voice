@@ -191,7 +191,7 @@ def test_developer_mode_is_kept_across_a_restart_of_the_bridge(tmp_path):
     devmode.DeveloperMode(tmp_path / "dev.json", clock=clock).switch_on()
     again = devmode.DeveloperMode(tmp_path / "dev.json", clock=clock)
     assert again.state()["on"]
-    assert json.loads((tmp_path / "dev.json").read_text())["until"] == clock.now + 8 * 3600
+    assert json.loads((tmp_path / "dev.json").read_text(encoding="utf-8"))["until"] == clock.now + 8 * 3600
 
 
 def test_a_question_token_works_once_and_only_for_two_minutes():
@@ -316,8 +316,10 @@ async def test_a_new_command_or_folder_is_never_approved_by_voice(tmp_path):
 def old_format(approvals):
     """Cut every approval in `approvals` back to what the bridge wrote before developer mode:
     the plugin's start and its tools' inputs, nothing else."""
-    body = json.loads(approvals.read_text())
-    approvals.write_text(json.dumps({n: {"runs": a["runs"], "inputs": a["inputs"]} for n, a in body.items()}))
+    body = json.loads(approvals.read_text(encoding="utf-8"))
+    approvals.write_text(
+        json.dumps({n: {"runs": a["runs"], "inputs": a["inputs"]} for n, a in body.items()}), encoding="utf-8"
+    )
 
 
 async def test_an_approval_from_before_this_version_is_approved_once_more_and_by_voice(tmp_path):
@@ -329,7 +331,10 @@ async def test_an_approval_from_before_this_version_is_approved_once_more_and_by
     old_format(approvals)
     out = await made.restart("garage")
     assert not out["ok"] and "tools changed" in out["say"]
-    assert set(json.loads(approvals.read_text())["garage"]) == {"runs", "inputs"}  # nothing written for it
+    assert set(json.loads(approvals.read_text(encoding="utf-8"))["garage"]) == {
+        "runs",
+        "inputs",
+    }  # nothing written for it
     asked = await made.approve_request("claude_app", "garage")
     assert asked["ok"] and "garage_status" in asked["say"]
     out = await made.approve_confirm("claude_app", asked["token"])

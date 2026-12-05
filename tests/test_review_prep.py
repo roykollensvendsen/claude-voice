@@ -32,7 +32,7 @@ def git(repo, *args):
 def write(repo, path, text):
     target = repo / path
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(text)
+    target.write_text(text, encoding="utf-8")
 
 
 def commit(repo, message):
@@ -89,7 +89,7 @@ def fake_gh(repo, body="Red-first: existing behaviour - test_x\nother line"):
 @pytest.fixture
 def terms(tmp_path):
     path = tmp_path / "terms"
-    path.write_text("plommeby\n")
+    path.write_text("plommeby\n", encoding="utf-8")
     return path
 
 
@@ -99,14 +99,14 @@ def prep(repo, tmp_path, terms, gh=None, reviews=None):
     written = review_prep.prepare(
         "someone/shop", 7, repo["path"], terms=terms, out=out, reviews=reviews or tmp_path / "reviews", gh=gh
     )
-    return json.loads(written.read_text()), written
+    return json.loads(written.read_text(encoding="utf-8")), written
 
 
 def test_the_file_is_named_by_the_head_and_the_patch_sits_beside_it(repo, tmp_path, terms):
     facts, written = prep(repo, tmp_path, terms)
     head = repo["commits"][-1]
     assert written.name == f"shop-7-{head[:12]}.json"
-    assert written.with_suffix(".patch").read_text().count("Subject: [PATCH") == 2
+    assert written.with_suffix(".patch").read_text(encoding="utf-8").count("Subject: [PATCH") == 2
     assert (facts["repo"], facts["pr"], facts["head"], facts["base"]) == ("someone/shop", 7, head, repo["base"])
     assert facts["merge_base"] == repo["base"]
     assert facts["at"][19] in "+-"  # a full time, with its offset
@@ -114,11 +114,11 @@ def test_the_file_is_named_by_the_head_and_the_patch_sits_beside_it(repo, tmp_pa
 
 def test_a_prepared_head_is_never_written_again(repo, tmp_path, terms):
     _, written = prep(repo, tmp_path, terms)
-    written.write_text("kept")
+    written.write_text("kept", encoding="utf-8")
     review_prep.prepare(
         "someone/shop", 7, repo["path"], terms=terms, out=written.parent, reviews=tmp_path, gh=fake_gh(repo)
     )
-    assert written.read_text() == "kept"
+    assert written.read_text(encoding="utf-8") == "kept"
 
 
 def test_the_one_gh_call_is_a_literal_pr_view(repo, tmp_path, terms):
@@ -139,7 +139,7 @@ def test_terms_are_counted_never_shown(repo, tmp_path, terms):
     facts, written = prep(repo, tmp_path, terms)
     first, second = facts["commits"]
     assert (first["terms"], second["terms"]) == (1, 0)
-    text = written.read_text().lower()
+    text = written.read_text(encoding="utf-8").lower()
     assert "plommeby" not in text
 
 
@@ -165,7 +165,9 @@ def test_the_patch_id_and_a_restamp_against_the_last_verdict(repo, tmp_path, ter
     first, _ = prep(repo, tmp_path, terms)
     reviews = tmp_path / "verdicts"
     reviews.mkdir()
-    (reviews / "shop-7.quality.json").write_text(json.dumps({"patch_id": first["patch_id_stable"], "head": "a" * 40}))
+    (reviews / "shop-7.quality.json").write_text(
+        json.dumps({"patch_id": first["patch_id_stable"], "head": "a" * 40}), encoding="utf-8"
+    )
     facts, _ = prep(repo, tmp_path / "again", terms, reviews=reviews)
     assert facts["prev_patch_id"] == first["patch_id_stable"] and facts["prev_head"] == "a" * 40
     assert facts["restamp_candidate"] is True and len(facts["patch_id_stable"]) == 40
@@ -197,3 +199,56 @@ def test_new_tests_red_first_lines_and_checks(repo, tmp_path, terms):
 def test_each_changed_workflow_says_whether_it_cancels_only_stale_pull_request_runs(repo, tmp_path, terms):
     facts, _ = prep(repo, tmp_path, terms)
     assert facts["concurrency"] == {".github/workflows/checks.yml": True, ".github/workflows/other.yml": False}
+
+
+def _without_clone(repo, tmp_path, terms, scratch):
+    """Prepare from the repository as a remote, as GitHub would be, with no checkout given."""
+    git(repo["path"], "update-ref", "refs/pull/7/head", repo["commits"][-1])
+    written = review_prep.prepare(
+        "someone/shop",
+        7,
+        None,
+        remote=str(repo["path"]),
+        scratch=scratch,
+        terms=terms,
+        out=tmp_path / "prep-bare",
+        reviews=tmp_path / "reviews",
+        gh=fake_gh(repo),
+    )
+    return json.loads(written.read_text(encoding="utf-8")), written
+
+
+def test_without_a_checkout_the_prep_file_is_the_same_as_with_one(repo, tmp_path, terms):
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    bare, bare_written = _without_clone(repo, tmp_path, terms, scratch)
+    checked, checked_written = prep(repo, tmp_path, terms)
+    bare.pop("at"), checked.pop("at")
+    assert bare == checked
+    bare_patch = bare_written.with_suffix(".patch").read_text(encoding="utf-8")
+    assert bare_patch == checked_written.with_suffix(".patch").read_text(encoding="utf-8")
+
+
+def test_without_a_checkout_no_folder_is_left_behind(repo, tmp_path, terms):
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    _without_clone(repo, tmp_path, terms, scratch)
+    assert list(scratch.iterdir()) == []
+
+
+def test_without_a_checkout_the_temporary_bare_clone_is_removed_even_when_it_fails(repo, tmp_path, terms):
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    with pytest.raises(SystemExit):
+        review_prep.prepare(
+            "someone/shop",
+            7,
+            None,
+            remote=str(tmp_path / "no-such-repository"),
+            scratch=scratch,
+            terms=terms,
+            out=tmp_path / "prep-bare",
+            reviews=tmp_path / "reviews",
+            gh=fake_gh(repo),
+        )
+    assert list(scratch.iterdir()) == []

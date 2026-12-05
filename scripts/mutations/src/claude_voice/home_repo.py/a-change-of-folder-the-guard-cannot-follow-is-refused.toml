@@ -1,0 +1,5 @@
+[[rule]]
+name = "a change of folder the guard cannot follow is refused"
+file = "src/claude_voice/home_repo.py"
+find = '^    if words\[0\] != "cd" or len\(words\) != 2 or words\[1\]\.startswith\("-"\):$'
+replace = '    if False:'

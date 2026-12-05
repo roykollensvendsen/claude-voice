@@ -69,7 +69,7 @@ def test_the_file_is_read_back_as_it_was_written(tmp_path):
     rows = roster.seen([], [live("shop", "id-1"), live("store", "id-2", tmux=None)], solo, NOW)
     assert roster.write(path, rows) is True
     assert roster.read(path) == rows
-    assert tomllib.loads(path.read_text())["session"][0]["role"] == "shop"
+    assert tomllib.loads(path.read_text(encoding="utf-8"))["session"][0]["role"] == "shop"
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")
@@ -96,13 +96,13 @@ def test_a_missing_file_has_no_rows(tmp_path):
 def test_a_row_missing_a_field_is_skipped(tmp_path):
     path = tmp_path / "sessions.toml"
     whole = roster.dump(roster.seen([], [live("store", "id-2")], solo, NOW))
-    path.write_text('[[session]]\nrole = "shop"\n\n' + whole)
+    path.write_text('[[session]]\nrole = "shop"\n\n' + whole, encoding="utf-8")
     assert [r.role for r in roster.read(path)] == ["store"]
 
 
 def test_a_file_that_is_not_toml_says_what_to_do(tmp_path):
     path = tmp_path / "sessions.toml"
-    path.write_text("not = [toml")
+    path.write_text("not = [toml", encoding="utf-8")
     try:
         roster.read(path)
     except roster.Unreadable as exc:

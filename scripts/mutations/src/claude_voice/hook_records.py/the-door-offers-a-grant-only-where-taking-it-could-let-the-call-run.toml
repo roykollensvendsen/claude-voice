@@ -1,0 +1,5 @@
+[[rule]]
+name = "the door offers a grant only where taking it could let the call run"
+file = "src/claude_voice/hook_records.py"
+find = '^\s*return row_id if row is not None and not self\.kept_for_owner\(row\) else None$'
+replace = '        return row_id if row is not None else None'

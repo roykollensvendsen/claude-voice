@@ -39,6 +39,18 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   A run killed while one of its own lines was off puts it back at the next start.
 - The settings file takes `[voice] dispatcher`, true by default, and refuses any
   other value at start-up. It will turn off the voice's read-only tool reach (#405).
+- `use_read_tool` lets a call already running use a plugin's read-only tool that it
+  was not given, such as one from a plugin that started later. It reaches only a
+  ready plugin tool that the approval and the live listing both mark read-only. It
+  never reaches a bridge tool or a tool that presses. `[voice] dispatcher = false`
+  leaves it out (#405).
+- Health's timings, the log and the call log name a call through `use_read_tool` by
+  the tool it reaches too, as `use_read_tool:weather_now`, so a slow one shows.
+- A call that starts while the plugins still start is given their tools at once. They
+  are listed from the bridge's own copy of each plugin's last checked listing, and
+  only what the owner approved exactly so is listed. A call to one waits a few
+  seconds for the plugin, then says it is starting. A missing or broken copy lists
+  nothing (#405).
 
 ### Changed
 
@@ -50,11 +62,19 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   an old copy after a plugin starts. Until now this held only by the SDK's default (#405).
 - The prompt sorting no longer sends a merge to the owner just because it is night.
   Night work is a standing rule, so line 15 of the fixed list is retired.
-- The agent protocol's version 1 descriptions speak of the owner by role, as they.
+- The agent protocol's version 1 descriptions speak of the owner by role, and as they.
   Only description words changed, by a re-pin that the tests prove from git (#606).
 - The prompt sorting sends a merge made through GitHub's API to the owner, as it does for `gh pr merge`.
 - The plugin template's guide gives the sentence that ends a yes-or-no question, so the voice
   waits for the owner's answer in a new plugin too (#423).
+- The owner's ask waivers may now name `Bash(gh issue comment*)` too, so a builder's
+  folder can comment on issues without a box each time. Every other comment form still asks.
+- The session hook now judges `gh issue comment` and `gh issue close` too. It asks about any
+  but the plain form, and never lets one through itself; the folder's own rules decide.
+- A role with the guard is kept to its own repository and folder. Its gh or git command
+  that names another repository, or runs outside the folder, is refused with where to ask.
+- A new worktree is allowed under the clone's own `.worktrees/`, no longer in a shared folder
+  outside it. A builder's guard refuses one anywhere else, even through a linked folder.
 
 ### Fixed
 

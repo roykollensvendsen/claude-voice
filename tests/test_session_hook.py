@@ -384,7 +384,7 @@ def test_the_session_hook_is_written_once_beside_the_rules_and_every_other_hook_
     assert "session hook" in out.line()
     second = permissions.hook_command(["acme/garage", "acme/tv"], tmp_path / "terms")
     permissions.apply(repo, rules, backup_root=tmp_path / "b", hook=second)
-    written = json.loads((repo / permissions.SETTINGS).read_text())["hooks"]["PreToolUse"]
+    written = json.loads((repo / permissions.SETTINGS).read_text(encoding="utf-8"))["hooks"]["PreToolUse"]
     commands = [h["command"] for entry in written for h in entry["hooks"]]
     assert commands == ["my-own-hook", second]
     again = permissions.apply(repo, rules, backup_root=tmp_path / "b", hook=second)
@@ -538,6 +538,147 @@ def test_an_issue_that_holds_a_secret_shape_is_asked_about(tmp_root, terms, tmp_
 def test_a_commit_named_in_an_issue_is_not_taken_for_a_secret(tmp_root, terms):
     sha = "0123456789abcdef0123456789abcdef01234567"
     assert decide(f'gh issue create -R acme/garage -t "Door" -b "Since {sha}."', tmp_root, terms) == "allow"
+
+
+# -- comments on and closes of issues ------------------------------------------------------
+#
+# The hook never allows these: the folder's own narrow allow lines decide a clean one. The
+# hook only asks about one that is not clean, or stays silent.
+
+
+def note(root: Path, text: str = "Built; the change is on its branch.\n") -> str:
+    return f"gh issue comment 5 --body-file {body(root, text)} --repo acme/garage"
+
+
+@posix_only  # a clean body needs grep, which Windows lacks; there it asks
+def test_the_hook_never_allows_a_comment_or_close_on_an_issue(tmp_root, terms):
+    assert decide(note(tmp_root), tmp_root, terms) is None
+    assert decide(f"gh issue comment 5 -F {body(tmp_root, 'Done.')} -R acme/bridge", tmp_root, terms) is None
+    assert decide("gh issue close 5 --repo acme/garage", tmp_root, terms) is None
+    assert decide("gh issue close 5 --reason completed -R acme/garage", tmp_root, terms) is None
+
+
+def test_an_issue_comment_or_close_outside_the_programmes_own_repositories_is_asked_about(tmp_root, terms):
+    assert decide(note(tmp_root).replace("acme/garage", "someone/else"), tmp_root, terms) == "ask"
+    assert decide("gh issue close 5 --repo someone/else", tmp_root, terms) == "ask"
+    assert decide(f"gh issue comment 5 --body-file {body(tmp_root, 'x')}", tmp_root, terms) == "ask"
+
+
+@pytest.mark.parametrize("number", ["0", "05", "12345678", "5a", "five", "-5"])
+def test_an_issue_comment_or_close_names_one_bare_issue_number(tmp_root, terms, number):
+    assert decide(note(tmp_root).replace(" 5 ", f" {number} "), tmp_root, terms) == "ask"
+    assert decide(f"gh issue close {number} --repo acme/garage", tmp_root, terms) == "ask"
+
+
+def test_two_issue_numbers_are_asked_about(tmp_root, terms):
+    assert decide("gh issue close 5 6 --repo acme/garage", tmp_root, terms) == "ask"
+
+
+@pytest.mark.parametrize(
+    "middle",
+    [
+        "--body=x y",
+        "-bx y",
+        "--body x",
+        "-b x",
+        "--editor x",
+        "--web x",
+        "--edit-last x",
+        "--delete-last x",
+        "--repo=acme/garage x",
+        "-Racme/garage x",
+        "-R someone/else",
+        "--repo acme/garage",
+    ],
+)
+def test_an_issue_comment_or_close_knows_only_its_own_flags_each_apart_from_its_value(tmp_root, terms, middle):
+    file = body(tmp_root, "Done.\n")
+    assert decide(f"gh issue comment 5 {middle} -F {file} -R acme/garage", tmp_root, terms) == "ask"
+    assert decide(f"gh issue close 5 {middle} -R acme/garage", tmp_root, terms) == "ask"
+
+
+@pytest.mark.parametrize("middle", ["-c done", "--comment done", "--comment=done x", "-cdone x"])
+def test_an_issue_close_carries_no_text_of_its_own(tmp_root, terms, middle):
+    assert decide(f"gh issue close 5 {middle} -R acme/garage", tmp_root, terms) == "ask"
+
+
+def test_a_second_body_file_is_asked_about(tmp_root, terms):
+    file = body(tmp_root, "Done.\n")
+    assert decide(f"gh issue comment 5 -F {file} --body-file {file} -R acme/garage", tmp_root, terms) == "ask"
+
+
+def test_an_issue_close_gives_only_a_reason_gh_knows(tmp_root, terms):
+    assert decide("gh issue close 5 --reason because -R acme/garage", tmp_root, terms) == "ask"
+
+
+def test_an_issue_comment_or_close_gives_its_repository_once_and_last(tmp_root, terms):
+    file = body(tmp_root, "Done.\n")
+    assert decide(f"gh issue comment 5 -R acme/garage -F {file}", tmp_root, terms) == "ask"
+    assert decide("gh issue close 5 -R acme/garage --reason completed", tmp_root, terms) == "ask"
+    assert decide(f"gh issue comment 5 -R someone/else -F {file} -R acme/garage", tmp_root, terms) == "ask"
+
+
+def test_an_issue_comment_gives_exactly_one_body_file(tmp_root, terms):
+    assert decide("gh issue comment 5 --repo acme/garage", tmp_root, terms) == "ask"
+
+
+@pytest.mark.parametrize(
+    "where",
+    ["--repo https://github.com/acme/garage", "--repo github.com/acme/garage", "--repo acme/garage#1"],
+)
+def test_an_issue_comment_or_close_that_names_a_link_or_a_hash_is_asked_about(tmp_root, terms, where):
+    assert decide(note(tmp_root).replace("--repo acme/garage", where), tmp_root, terms) == "ask"
+    assert decide(f"gh issue close 5 {where}", tmp_root, terms) == "ask"
+
+
+def test_an_issue_comment_or_close_that_names_a_variable_or_a_home_folder_is_asked_about(tmp_root, terms):
+    assert decide("gh issue comment 5 --body-file ~/.config/gh/hosts.yml --repo acme/garage", tmp_root, terms) == "ask"
+    assert decide("gh issue comment $N --body-file x.md --repo acme/garage", tmp_root, terms) == "ask"
+    assert decide(note(tmp_root) + " && gh pr merge 1", tmp_root, terms) == "ask"
+
+
+@pytest.mark.parametrize("given", ["-", "/dev/stdin"])
+def test_a_body_file_read_from_standard_input_is_asked_about(tmp_root, terms, given):
+    assert decide(f"gh issue comment 5 --body-file {given} --repo acme/garage", tmp_root, terms) == "ask"
+
+
+def test_a_comment_body_file_that_git_does_not_track_is_asked_about(tmp_root, terms, tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    (repo / "loose.md").write_text("Not added.\n", encoding="utf-8")
+    hosts = tmp_path / ".config" / "gh" / "hosts.yml"
+    hosts.parent.mkdir(parents=True)
+    hosts.write_text("github.com:\n  user: someone\n", encoding="utf-8")
+    base = "gh issue comment 5 --body-file {} --repo acme/garage"
+    assert decide(base.format("loose.md"), tmp_root, terms, cwd=repo) == "ask"
+    assert decide(base.format(hosts), tmp_root, terms, cwd=repo) == "ask"
+    assert decide(base.format(pad(tmp_root, OTHER) / "x.md"), tmp_root, terms, cwd=repo) == "ask"
+
+
+def test_a_comment_that_holds_a_secret_shape_or_a_personal_term_is_asked_about(tmp_root, terms):
+    assert decide(note(tmp_root, "ghp_" + "a1B2" * 9 + "\n"), tmp_root, terms) == "ask"
+    assert decide(note(tmp_root, "Seen on Zorblax's laptop.\n"), tmp_root, terms) == "ask"
+
+
+@posix_only  # a file under the config folder is found by its real path
+def test_a_body_file_under_the_config_folder_is_asked_about(tmp_root, terms, tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    config = home / ".config"
+    config.mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(config)], check=True)
+    (config / "notes.md").write_text("A tracked note.\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(config), "add", "notes.md"], check=True)
+    monkeypatch.setenv("HOME", str(home))
+    assert decide(f"gh issue comment 5 -F {config / 'notes.md'} -R acme/garage", tmp_root, terms) == "ask"
+    assert decide(f'gh issue create -R acme/garage -t "Door" -F {config / "notes.md"}', tmp_root, terms) == "ask"
+
+
+def test_an_asked_comment_or_close_says_what_passes(tmp_root):
+    hook_input = {"tool_name": "Bash", "session_id": SID, "cwd": "/", "tool_input": {"command": "gh issue close x"}}
+    said = session_hook.answer(hook_input, tmp_root=tmp_root, repos=OWN, terms=None)["hookSpecificOutput"]
+    assert said["permissionDecision"] == "ask"
+    assert said["permissionDecisionReason"] == session_hook.NOTE_ASKED
 
 
 def test_the_hooks_secret_files_are_the_rules_secret_files():

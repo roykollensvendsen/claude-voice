@@ -23,7 +23,7 @@ from typing import Any
 
 from claude_agent_sdk import list_subagents
 
-from . import procs, renames, transcripts
+from . import events, procs, renames, transcripts
 from .store import Store
 from .transcript_files import PROJECTS_DIR, project_folder, transcript_path
 from .transcripts import is_courier, is_courier_name
@@ -141,12 +141,9 @@ class SessionTree:
         out = []
         pids: set[int] = set()
         names: set[str] = set()
-        for f in sorted(self.live_dir.glob("*.json")) if self.live_dir.is_dir() else []:
-            try:
-                d = json.loads(f.read_text(encoding="utf-8"))
-                pid = int(d["pid"])
-            except (ValueError, KeyError, TypeError, OSError):
-                continue
+        for d in events.read_registry(self.live_dir):
+            pid = int(d["pid"])
+            # RULE: a courier counts as the bridge even after its process ended
             if is_courier(d):
                 pids.add(pid)
                 names.add(str(d.get("name", "")))

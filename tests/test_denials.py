@@ -49,6 +49,21 @@ def test_a_refusal_in_a_transcript_is_found_with_the_call_it_refused(tmp_path):
     assert found.input == {"command": "touch made.txt"} and found.uuid == "u-t1"
 
 
+def test_a_call_is_kept_with_the_folder_its_session_was_in(tmp_path):
+    """Its hash covers the folder (#413), and the hook hashes the folder the call runs in."""
+    path = transcript(tmp_path, {**call("t1", "touch made.txt"), "cwd": "/w"}, result("t1"))
+    (found,) = reader(tmp_path).read(path)
+    assert found.cwd == "/w"
+
+
+def test_a_call_kept_by_an_older_bridge_has_no_folder(tmp_path):
+    """A call the reader kept before it kept folders is still read; its hash just won't match."""
+    r = reader(tmp_path)
+    r.state.calls["t1"] = ["Bash", {"command": "ls"}]
+    (found,) = r.read(transcript(tmp_path, result("t1")))
+    assert (found.tool, found.cwd) == ("Bash", "")
+
+
 def test_a_tool_result_that_is_not_a_refusal_is_no_refusal(tmp_path):
     ran = transcript(tmp_path, call("t1", "ls"), result("t1", "a.txt", error=False))
     failed = transcript(tmp_path, call("t2", "false"), result("t2", "Exit code 1"))
@@ -155,8 +170,20 @@ def refused(tool_use_id="t1", command="touch made.txt", session=SESSION, tool="B
 
 def record_of(refusal):
     return denials.Record(
-        refusal.session, refusal.tool_use_id, refusal.tool, phone_hook.call_hash(refusal.tool, refusal.input)
+        refusal.session,
+        refusal.tool_use_id,
+        refusal.tool,
+        phone_hook.call_hash(refusal.tool, refusal.input, refusal.cwd),
     )
+
+
+def test_a_record_from_another_folder_gives_no_row():
+    """The same command in another folder is another call."""
+    m = matcher()
+    found = denials.Refusal(SESSION, "t1", "Bash", {"command": "make"}, "u-t1", "/w")
+    elsewhere = denials.Record(SESSION, "t1", "Bash", phone_hook.call_hash("Bash", {"command": "make"}, "/x"))
+    assert m.record(elsewhere, A, nested=False)
+    assert m.row(found) is None
 
 
 def test_a_matched_pair_gives_exactly_one_row():

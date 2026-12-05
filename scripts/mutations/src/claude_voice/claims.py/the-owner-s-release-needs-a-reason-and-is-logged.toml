@@ -1,0 +1,5 @@
+[[rule]]
+name = "the owner's release needs a reason and is logged"
+file = "src/claude_voice/claims.py"
+find = '^\s*if not reason\.strip\(\):$'
+replace = '        if False:'

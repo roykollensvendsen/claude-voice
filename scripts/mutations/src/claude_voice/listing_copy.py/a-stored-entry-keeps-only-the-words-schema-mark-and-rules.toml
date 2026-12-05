@@ -1,0 +1,5 @@
+[[rule]]
+name = "a stored entry keeps only the words, schema, mark and rules"
+file = "src/claude_voice/listing_copy.py"
+find = '^    return \{key: known.get\(key\) for key in KEYS\}$'
+replace = "    return dict(known)"

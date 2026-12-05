@@ -407,7 +407,6 @@ def _gh_api_writes(part: list[str]) -> tuple[bool, str]:
     """Whether a `gh api` call writes, and the path it names, without a leading slash."""
     takes_value = {"-X", "--method", "-f", "-F", "--field", "--raw-field", "--input", "-H", "--header", "-q", "--jq"}
     path = next((w for i, w in enumerate(part[2:], 2) if not w.startswith("-") and part[i - 1] not in takes_value), "")
-    # RULE: a write through the api in another account is seen with a joined method
     # RULE: a leading slash in an api path names the same repository
     return _api_method(part) != "GET", path.lstrip("/")
 
@@ -489,8 +488,12 @@ def _deletes(part: list[str]) -> bool:
     return False
 
 
-#: A pull request's merge in GitHub's REST API: PUT repos/<owner>/<repo>/pulls/<n>/merge (#587).
-API_MERGE = re.compile(r"(^|/)repos/[^/]+/[^/]+/pulls/\d+/merge/?$")
+#: A pull request's merge in GitHub's REST API: PUT repos/<owner>/<repo>/pulls/<n>/merge (#587),
+#: with anything GitHub ignores after a ? or a #.
+# RULE: a merge with a query on its address goes to the owner
+API_MERGE = re.compile(r"(^|/)repos/[^/]+/[^/]+/pulls/\d+/merge/?([?#].*)?$")
+#: The GraphQL mutations that merge a pull request, now or once its checks pass.
+GRAPHQL_MERGE = re.compile(r"\b(mergePullRequest|enablePullRequestAutoMerge)\b")
 #: The gh api options that send fields, which make the default method POST, not GET; a short
 #: one may have its value joined (-fkey=value).
 API_FIELDS = ("-f", "-F", "--field", "--raw-field", "--input")
@@ -499,6 +502,7 @@ API_FIELDS = ("-f", "-F", "--field", "--raw-field", "--input")
 def _api_method(part: list[str]) -> str:
     """The method one gh api call uses: as given by -X or --method (-XPUT too), else POST when
     it sends fields, else GET."""
+    # RULE: a write through the api in another account is seen with a joined method
     given = _values(part, "-X", "--method") + [w[2:] for w in part if w.startswith("-X") and len(w) > 2]
     if given:
         return given[-1].upper()
@@ -511,6 +515,10 @@ def _api_standing(part: list[str]) -> bool:
     method = _api_method(part)
     # RULE: a merge through the api goes to the owner
     if method != "GET" and any(API_MERGE.search(w) for w in part):
+        return True
+    graphql = any(w.rstrip("/").endswith("graphql") for w in part[2:] if not w.startswith("-"))
+    # RULE: a merge through graphql goes to the owner
+    if graphql and any(GRAPHQL_MERGE.search(w) for w in part):
         return True
     return method == "DELETE" and any("/git/refs" in w for w in part)
 

@@ -1,0 +1,5 @@
+[[rule]]
+name = "the bridge opens the claims door and refuses a caller it did not start"
+file = "src/claude_voice/server.py"
+find = '^        door = await _open_claims\(.*$'
+replace = '        door = None'

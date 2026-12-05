@@ -14,6 +14,12 @@ word that names a path is resolved, `..` and links followed, and judged.
 - A plain read passes: one reader alone, with no chain, redirection, substitution or
   wrapper, and none of the reader's options that write or run.
 
+A skill linked into `~/.claude` from another project is refused at its real place too,
+though that project tracks it. The next session at home loads it at once, before any review
+there. The session hook runs only in this bridge's folders, so that project's own sessions
+still edit it freely. If the hook ever runs in that project's folders, ask there instead of
+refusing, as for any other tracked skill.
+
 What a text rule cannot see stays open: a program that builds a path itself, such as
 `python -c`, one that writes what a file or a commit says (git apply, am, checkout, merge,
 pull and stash, patch, tar x and unzip), and a plain variable other than HOME. The lane

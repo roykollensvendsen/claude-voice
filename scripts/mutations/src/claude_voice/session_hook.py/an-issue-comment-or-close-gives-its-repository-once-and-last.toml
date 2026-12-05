@@ -1,0 +1,5 @@
+[[rule]]
+name = "an issue comment or close gives its repository once and last"
+file = "src/claude_voice/session_hook.py"
+find = '^\s*if pairs\[-2:-1\] not in \(\["--repo"\], \["-R"\]\):$'
+replace = 'if False:'

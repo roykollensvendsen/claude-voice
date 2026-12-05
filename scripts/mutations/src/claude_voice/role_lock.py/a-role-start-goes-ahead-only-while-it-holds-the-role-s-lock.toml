@@ -1,0 +1,5 @@
+[[rule]]
+name = "a role start goes ahead only while it holds the role's lock"
+file = "src/claude_voice/role_lock.py"
+find = '^            fcntl\.flock\(lock, fcntl\.LOCK_EX \| fcntl\.LOCK_NB\)$'
+replace = '            pass'

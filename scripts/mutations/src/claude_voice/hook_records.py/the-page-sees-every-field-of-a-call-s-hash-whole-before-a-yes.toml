@@ -1,0 +1,5 @@
+[[rule]]
+name = "the page sees every field of a call's hash whole before a yes"
+file = "src/claude_voice/hook_records.py"
+find = '^\s*fields = \[\{"name": name, "text": text\} for name, text in denials\.hashed\(row\.tool, row\.given, row\.cwd\)\]$'
+replace = '    fields = [{"name": name, "text": text[:200]} for name, text in denials.hashed(row.tool, row.given, row.cwd)]'

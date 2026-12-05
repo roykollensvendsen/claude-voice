@@ -153,8 +153,9 @@ why = "its own gate sorts the safe forms; approving stays denied"
 ```
 
 - **Only asks the table marks waivable.** The list is `"waivable asks"` in
-  `permissions.json`, and today it holds `Bash(gh pr review*)` alone. Widening
-  it is a change to the public table, with its own review.
+  `permissions.json`. Today it holds `Bash(gh pr review*)` and
+  `Bash(gh issue comment*)`, so a builder's folder can comment on issues without
+  a box each time. Widening it is a change to the public table, with its own review.
 - **A deny is never waived, and an allow is never touched.** The deny rules on
   approving a pull request stay exactly as they are when the review ask is
   waived.
@@ -185,7 +186,7 @@ as theirs.
 | --- | --- |
 | read files and folders | `cat`, `head`, `tail`, `grep`, `ls` and `wc`, to look at code |
 | git, looking only | status, diffs, logs, branches and the list of worktrees, read but not changed; a plain `git fetch` |
-| git, making work on a branch | adding and committing; new branches, switching branch, cherry-picks; `git rebase origin/main` and `--continue`; pruning and removing worktrees, and adding one in `~/claude-voice-worktrees/` |
+| git, making work on a branch | adding and committing; new branches, switching branch, cherry-picks; `git rebase origin/main` and `--continue`; pruning and removing worktrees, and adding one under the clone's own `.worktrees/` |
 | bringing main up to date, by fast-forward only | `git fetch origin`, with or without `main`; `git pull --ff-only`, with or without `origin main`; and `git merge --ff-only origin/main` |
 | GitHub, looking only | reading pull requests, their checks and status, workflow runs and watching one, issues, the repository and its releases |
 | pushing a session's own pull-request branch | `git push origin <branch>`, with `-u` or `-q -u`; `git push --force-with-lease origin <branch>`, with or without `-u`; and `gh pr update-branch <n> --rebase` |
@@ -317,7 +318,11 @@ but names `main` or `master` is refused too, from the forms under `other pushes`
   file by its path. So are the commands that copy a file, `cp` and `rsync`,
   and those that print its bytes in another form, `base64`, `xxd` and `od`.
   The table lists these readers and the files once, and the bridge writes every
-  pair as a rule. The files are:
+  pair as a rule. The Read tool opens a file with no shell command at all, so
+  the bridge also refuses each file to it, folder and all. A Read rule without
+  `~/` or `//` in front counts from the session's own folder only. So
+  `secrets.yaml` is refused from the root, and a session here cannot read the
+  one in the garage door's repository. The files are:
 
 | File | Whose secret |
 | --- | --- |
@@ -325,13 +330,21 @@ but names `main` or `master` is refused too, from the forms under `other pushes`
 | `~/.config/claude-voice/machines/` | the hub's keys for the other machines |
 | `~/.config/dreame…` | the robot vacuum plugin's cloud sign-in |
 | `~/.config/tv-mcp…` | the TV plugin's keys |
-| `secrets.yaml` | the garage door's firmware secrets |
+| `~/.config/heatpump-mcp…`, `~/.config/xbox-mcp…`, `~/.config/ams-mcp…`, `~/.config/mister-mcp…`, `~/.config/garage-door…` | the heat pump, Xbox, power meter, MiSTer and garage door plugins' own files |
+| `secrets.yaml`, in any folder | the garage door's firmware secrets |
 | `~/.config/gh/hosts.yml` | the GitHub command line's sign-in |
 | `~/.claude/.credentials.json` | Claude Code's own sign-in |
 | `~/.config/messages-mcp/` | the messages plugin's keys, who may reach it, and its undo delay |
 | `~/.local/share/mautrix-meta/`, `~/.local/share/synapse/`, `~/.local/share/sms-bridge/` | the message bridges' keys and databases |
 | `~/.config/ntfy/`, `~/.local/share/ntfy/`, `~/.local/state/ntfy/` | the push server's settings, cache and user list |
 | `~/.local/state/messages-mcp/sent.jsonl` | the record of messages sent |
+
+- **Read tool only.** A file that a shell check uses as input, and that a
+  session never needs to read, is listed under `secrets."read tool only"`. The
+  Read tool is refused it, as it is a secret file. The shell readers are left
+  free, so the check that reads it still runs. The first is
+  `~/.config/personal-terms`, the word list the check before a push counts with
+  `grep -F -f`. Only the count comes back, never the words.
 
 Four of those files decide what the messages plugin may do. `door.toml` lists
 who may reach it, and `send.toml` sets how long a message waits before it goes.
@@ -407,6 +420,39 @@ the session pushes with.
 The guard is a fence against a slip, not a wall. It cannot see a repository
 that was moved to another owner, since the old address then names someone else.
 
+### A builder stays in its own repository
+
+A role with `guard = true` is a builder, and the guard also keeps it to its own
+repository and folder. It refuses the role's `gh` or `git` command when that
+command:
+
+- names a repository other than the role's `upstream`: after `-R` or `--repo`,
+  in `GH_REPO`, in a `gh api repos/...` path, in a GitHub link, or in
+  `gh repo clone`, `view` or `fork`;
+- is `gh search` or `gh api graphql`, which reach more than one repository;
+- runs `gh` outside the role's folder, since gh takes its repository from there;
+- points `git -C` outside the folder, judged both as written and with links followed;
+- clones, fetches or pulls an address other than the upstream;
+- leaves its repository to the shell, through a variable, `$(...)` or `eval`.
+
+The refusal says where the question goes instead: one message to the programme's
+manager, with the repository, what is needed, and why. Reviewers and the manager
+have no such guard, so they still read across repositories.
+
+Each task gets a folder of its own inside the builder's clone, with
+`git worktree add .worktrees/<task> -b <branch>`. Inside the clone, the clone's
+rules cover it. The guard refuses a new worktree anywhere else, and one whose
+`.worktrees` folder is a link that leads out of the clone. Keep `.worktrees/`
+out of git with a line in the clone's `.git/info/exclude`; nothing is committed.
+The clone itself stays on `main`, since git checks a branch out in one worktree
+only, and the batch checks need a clean `main` there. Every task works on its
+own branch, in its own worktree.
+
+This guards against habit and is not a boundary. Every session runs as the same
+user, with a gh login that reaches every repository, so a session set on it can
+always get round a text check. A real boundary would be a token per builder,
+limited to its upstream. That choice is the owner's, for later.
+
 ## The session hook
 
 Two routine steps used to wait on the owner many times a day: clearing out a
@@ -440,6 +486,15 @@ So an issue asks when:
 - it names one of the owner's personal terms. The bridge passes the hook a terms
   file from its own settings, `personal_terms_file`. Only a count of matches is
   read, never the words. With no terms file, every issue asks.
+- its body file lies under `~/.config`, even one git tracks there.
+
+A comment on an issue, or a close of one, the hook never lets through. Only
+the folder's own allow lines can do that. The hook asks about one unless it has
+this shape: one bare issue number, then each flag apart from its value, and
+`--repo` once, last, naming the programme's own repository. A comment gives
+exactly one `--body-file`, and a close at most one `--reason`. No link, `#`,
+`$`, `~`, other flag or second body file is accepted. The body file passes the
+same checks as an issue's.
 
 Every other recursive remove it asks about, however it is spelled: in quotes,
 behind a backslash, `command` or `env`, by a full path, as `find -delete` or

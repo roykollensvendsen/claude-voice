@@ -1,0 +1,5 @@
+[[rule]]
+name = "a call from a process bound to no launched role is refused"
+file = "src/claude_voice/claims_door.py"
+find = '^    if found is None or found\[2\]:$'
+replace = '    if found is None:'

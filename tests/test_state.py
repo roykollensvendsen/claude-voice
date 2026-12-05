@@ -161,7 +161,7 @@ async def test_a_new_turn_is_announced_so_a_detail_view_need_not_poll(world, mon
             # A turn is only news once a look has seen the conversation's size before it.
             # Each look builds the tree once, so a second build means the first look is done.
             assert await asyncio.to_thread(second_look.wait, 30), "the watcher never looked twice"
-            with path.open("a") as f:
+            with path.open("a", encoding="utf-8") as f:
                 f.write(
                     _json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "done"}]}})
                     + "\n"
@@ -205,7 +205,7 @@ async def test_a_turn_written_during_the_first_look_is_still_announced(world, mo
     with api.HUB.subscribe() as events:
         async with Client(server):
             assert await asyncio.to_thread(first_look.wait, 30), "the watcher never looked"
-            with path.open("a") as f:  # while the first look is still under way
+            with path.open("a", encoding="utf-8") as f:  # while the first look is still under way
                 f.write(
                     _json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "done"}]}})
                     + "\n"

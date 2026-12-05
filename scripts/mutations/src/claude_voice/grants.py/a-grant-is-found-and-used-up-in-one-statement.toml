@@ -1,0 +1,5 @@
+[[rule]]
+name = "a grant is found and used up in one statement"
+file = "src/claude_voice/grants.py"
+find = '^\s*found = self\.db\.execute\(TAKE, \(session, proc\.pid, proc\.started, tool, call\)\)\.fetchall\(\)$'
+replace = '            found = self.db.execute(TAKE.replace("DELETE FROM", "SELECT row FROM").replace(" RETURNING row", ""), (session, proc.pid, proc.started, tool, call)).fetchall()'

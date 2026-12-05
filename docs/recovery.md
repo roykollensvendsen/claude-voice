@@ -88,7 +88,14 @@ It refuses, and says why, when:
   session of the role's name. A role started in a terminal window is such a
   case: it has no saved options, so it would come back without its settings.
   Start it again with `start_role`;
-- another `cv up` of the same role is under way.
+- another `cv up` or `start_role` of the same role is under way;
+- the worker cap in the bridge settings, `[sessions] max_workers`, is reached.
+  `cv up` cannot tell builders from the roles that coordinate, as the bridge
+  can. So it counts every Claude Code session against the cap and holds back
+  every role. That is stricter than `start_role`, and errs on the safe side.
+
+On Windows there is no lock that keeps two starts of one role apart. Roles
+start only on Linux and macOS, so the lock is left out there.
 
 If Claude Code starts a copy of the conversation instead, `cv up` says so,
 with the copy's id and the `claude stop` command for it.
@@ -97,3 +104,33 @@ What `cv up` cannot check: the settings and model Claude Code saved for the
 session itself. Claude Code does not show them, so `cv up` trusts that it
 saved what `start_role` gave it. This was seen with Claude Code 2.1.335. When the role is not
 seen running within 30 seconds, it says so and points at `cv peek`.
+
+## Holding an issue: `cv claim` and `cv release`
+
+```
+cv claim owner/repo 614 --file src/claude_voice/claims.py
+cv release owner/repo 614
+```
+
+A role the bridge started runs these in its own terminal. `cv claim` holds the
+issue for that role, so no other role builds it at the same time. Each
+`--file` names a file the work expects to touch. It is only a note: two roles
+may name the same file. `cv release` lets the issue go again.
+
+The bridge names the holder by the role it started, never by anything typed.
+A terminal the bridge did not start as a role is refused. When the bridge is
+not running, both say so.
+
+```
+cv free owner/repo 614 --reason "the role that held it has ended"
+```
+
+A manager frees any role's claim with `cv free`, for a role that ended or moved
+on. It works only from a role the bridge started whose role the org file codes
+`manager`. The reason is logged with the manager's name.
+
+A role brought back with `cv up` is not yet known to the claims door, so its
+`cv claim` and `cv release` are refused. To let go of its claim, start the
+role fresh with `start_role` first. Or leave the claim to lapse: it lapses
+once the role has shown no movement for two hours, and a manager can free it
+sooner with `cv free`.

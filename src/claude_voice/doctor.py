@@ -81,7 +81,7 @@ class RealHost:
     def trusted(self, folder: Path) -> bool:
         """Whether Claude Code has been told it may work in `folder` (its trust question)."""
         try:
-            config = json.loads(Path("~/.claude.json").expanduser().read_text())
+            config = json.loads(Path("~/.claude.json").expanduser().read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return False
         project = (config.get("projects") or {}).get(str(folder.resolve())) or {}
@@ -341,6 +341,23 @@ def _approver_left(state_dir: Path, roles: Iterable[str]) -> dict[str, Any]:
         "nothing of the approver is left" if not left else "still there, and read by nothing: " + "; ".join(left),
         affects="nothing: the approver is retired, and the bridge reads none of it",
         fix="Remove " + " and ".join(left) + ", and the role:approver setting with it if the bridge lists one",
+    )
+
+
+def unrecorded_builders(running: Iterable[tuple[str, str]], launched: set[str]) -> dict[str, Any]:
+    """Whether each running builder session, given as (session id, role name), was started by
+    the bridge as its role. One that was not has no role record, so the claims door refuses it."""
+    # RULE: a running builder the bridge did not start as its role is named for the owner
+    missing = sorted({name for sid, name in running if sid not in launched})
+    return check(
+        "builders_recorded",
+        "Every running builder has a role record",
+        not missing,
+        "every running builder was started as its role"
+        if not missing
+        else "; ".join(f"builder role {name} runs with no role record" for name in missing),
+        affects="claiming an issue: the bridge refuses a claim from a builder it did not start",
+        fix="Close that session, then start it again by its role: start_role, or cv up",
     )
 
 

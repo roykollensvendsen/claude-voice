@@ -38,7 +38,7 @@
       "Bash(git rebase origin/main)",
       "Bash(git rebase --continue)",
       "Bash(git cherry-pick *)",
-      "Bash(git worktree add {home}/claude-voice-worktrees/*)",
+      "Bash(git worktree add .worktrees/*)",
       "Bash(git worktree prune*)",
       "Bash(git worktree remove *)"
     ],
@@ -336,6 +336,7 @@
       ".config/messages-mcp/door.toml", ".config/messages-mcp/send.toml", ".config/messages-mcp/matrix-login.json",
       ".config/ntfy/server.yml",
       ".local/state/claude-voice/bridge.db*", ".local/state/claude-voice/sessions.toml",
+      ".local/state/claude-voice/update-test-runs.json",
       ".config/uv/**", ".config/pip/**", ".pip/**", ".npmrc",
       ".vimrc", ".config/nvim/**", ".emacs", ".emacs.d/**"
     ],
@@ -375,7 +376,7 @@
       "git config *remote.*.uploadpack *", "git config *remote.*.receivepack *"
     ]
   },
-  "waivable asks": ["Bash(gh pr review*)"],
+  "waivable asks": ["Bash(gh pr review*)", "Bash(gh issue comment*)"],
   "retired": {
     "allow": [
       "Bash(cp * /tmp/*)",
@@ -428,6 +429,11 @@
       "*.config/claude-voice/machines/*",
       "*.config/dreame*",
       "*.config/tv-mcp*",
+      "*.config/heatpump-mcp*",
+      "*.config/xbox-mcp*",
+      "*.config/ams-mcp*",
+      "*.config/mister-mcp*",
+      "*.config/garage-door*",
       "*secrets.yaml*",
       "*.config/gh/hosts.yml*",
       "*.claude/.credentials.json*",
@@ -439,6 +445,9 @@
       "*.local/share/ntfy/*",
       "*.local/state/ntfy/*",
       "*.local/state/messages-mcp/sent.jsonl*"
+    ],
+    "read tool only": [
+      "*.config/personal-terms*"
     ]
   }
 }

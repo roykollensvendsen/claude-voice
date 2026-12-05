@@ -1,0 +1,6 @@
+[[rule]]
+name = "only the signed-in page at the bridge's own address answers a refused call"
+file = "src/claude_voice/api.py"
+find = '^\s*if await self\._bearer\(request\) or not self\._cookie\(request\):$'
+occurrence = 2
+replace = '        if not self._cookie(request):'

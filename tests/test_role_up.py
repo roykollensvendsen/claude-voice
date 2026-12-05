@@ -74,14 +74,16 @@ def guard(folder):
     """The role's folder has the shipped permission rules, as `claude-voice permissions` writes them."""
     rules = permissions.for_folder(permissions.load(), Path(folder), home=_home())
     (Path(folder) / ".claude").mkdir(exist_ok=True)
-    (Path(folder) / permissions.SETTINGS).write_text(json.dumps({"permissions": {"deny": rules.deny}}))
+    (Path(folder) / permissions.SETTINGS).write_text(
+        json.dumps({"permissions": {"deny": rules.deny}}), encoding="utf-8"
+    )
 
 
 def converse(folder, conversation=ID, cwd=None):
     path = transcript_files.transcript_path(_home() / ".claude" / "projects", folder, conversation)
     path.parent.mkdir(parents=True, exist_ok=True)
     lines = [{"type": "summary"}, {"type": "user", "cwd": cwd or folder, "sessionId": conversation}]
-    path.write_text("".join(json.dumps(line) + "\n" for line in lines))
+    path.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
 
 
 @pytest.fixture
@@ -96,7 +98,7 @@ def place():
     return real
 
 
-def machine(place, claude=None, host=None, live=None, table=None):
+def machine(place, claude=None, host=None, live=None, table=None, cap=lambda record: None):
     live = [] if live is None else live
     clock = Clock()
     return role_up.Machine(
@@ -109,6 +111,7 @@ def machine(place, claude=None, host=None, live=None, table=None):
         sleep=clock.sleep,
         clock=clock,
         projects=_home() / ".claude" / "projects",
+        cap=cap,
     )
 
 
@@ -227,7 +230,7 @@ def test_a_changed_role_definition_is_not_woken(place):
     own.parent.mkdir(parents=True)
 
     def spec(text):
-        own.write_text(text)
+        own.write_text(text, encoding="utf-8")
         return {"folder": place, "settings": str(own), "settings_sha256": hashlib.sha256(text.encode()).hexdigest()}
 
     keep(place, spec=spec('{"permissions": {"deny": ["Bash(a:*)"]}}'))
@@ -244,7 +247,7 @@ def test_cv_up_resumes_only_in_the_role_s_own_folder(place):
 
 
 def test_cv_up_refuses_while_the_role_s_folder_lacks_the_rules_on_the_bridge_s_records(place):
-    (Path(place) / permissions.SETTINGS).write_text(json.dumps({"permissions": {"deny": []}}))
+    (Path(place) / permissions.SETTINGS).write_text(json.dumps({"permissions": {"deny": []}}), encoding="utf-8")
     assert "claude-voice permissions" in refused(place)
 
 
@@ -275,6 +278,47 @@ def test_cv_up_never_starts_a_role_whose_conversation_or_name_is_running(place):
     claude = Claude(live)
     assert "claude attach builder" in refused(place, claude=claude, live=live)
     assert claude.starts == []
+
+
+def test_a_resume_at_the_worker_cap_is_refused_and_wakes_nothing(place):
+    """A woken role takes memory like a started one, so cv up passes the cap as start_role does."""
+    live = []
+    claude = Claude(live)
+    seen = []
+
+    def full(record):
+        seen.append(record.name)
+        return "2 Claude Code sessions run, and the cap is 2. Stop one first: b7, b8"
+
+    assert "the cap is 2" in refused(place, claude=claude, live=live, cap=full)
+    assert claude.starts == [] and seen == ["builder"]
+
+
+def test_a_machine_that_cannot_count_its_sessions_wakes_nothing(place):
+    live = []
+    claude = Claude(live)
+    uncounted = role_up.Machine(
+        home=_home(),
+        table={"builder": {"folder": place}},
+        host=ReadyHost(),
+        cli=CLI,
+        live=lambda: live,
+        run=claude,
+        projects=_home() / ".claude" / "projects",
+    )
+    with pytest.raises(role_up.Refused, match="no way to count the running sessions"):
+        role_up.up("builder", uncounted)
+    assert claude.starts == []
+
+
+def test_cv_up_counts_every_claude_code_session_against_the_cap():
+    record = role_up.Record("builder", ID, "/work")
+    rows = [{"pid": 11, "name": "b7"}, {"pid": 12, "sessionId": "s12"}]
+    assert "2 Claude Code sessions run, and the cap is 2. Stop one first: b7, s12" == cv.capped(
+        2, lambda: [11, 12], lambda: rows
+    )(record)
+    assert cv.capped(3, lambda: [11, 12], lambda: rows)(record) is None
+    assert cv.capped(None, lambda: [11, 12], lambda: rows)(record) is None
 
 
 def test_a_role_whose_name_claude_code_lists_as_running_is_not_started_again(place):
@@ -373,9 +417,76 @@ def test_two_cv_ups_of_one_role_never_both_start_it(place):
 
     live = []
     claude = Claude(live)
-    with uvlock.held(_state() / "locks" / "start-builder.lock", 0):
+    with uvlock.held(_lock(_home(), "builder"), 0):
         said = refused(place, claude=claude, live=live)
-    assert "another cv up" in said and claude.starts == []
+    assert "another start of builder" in said and claude.starts == []
+
+
+HOLDER = """
+import fcntl, os, sys, time
+fd = os.open(sys.argv[1], os.O_RDWR | os.O_CREAT, 0o600)
+fcntl.flock(fd, fcntl.LOCK_EX)
+print("held", flush=True)
+sys.stdin.read()
+"""
+
+
+def _lock(home, role):
+    return home / ".local/state/claude-voice/locks" / f"start-{role}.lock"
+
+
+def _held_elsewhere(home, role):
+    """A real second process holding the role's start lock, as a cv up or a bridge would."""
+    lock = _lock(home, role)
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    holder = subprocess.Popen(  # noqa: S603 - a list, never a shell
+        [sys.executable, "-I", "-c", HOLDER, str(lock)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    assert holder.stdout.readline().strip() == "held"
+    return holder
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no flock; there no start takes a lock")
+def test_cv_up_and_start_role_share_the_role_s_one_start_lock(place):
+    live = []
+    claude = Claude(live)
+    holder = _held_elsewhere(_home(), "builder")
+    try:
+        said = refused(place, claude=claude, live=live)
+    finally:
+        holder.communicate("")
+    assert "another start of builder" in said and claude.starts == []
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no flock; there no start takes a lock")
+async def test_start_role_holds_the_role_s_start_lock_from_the_name_check_through_the_record_write(
+    tmp_path,
+    world,  # noqa: F811
+):
+    ready_clone(world)
+    starter = Starter(world[2])
+    holder = _held_elsewhere(Path.home(), "contribute")
+    try:
+        async with Client(bridge(tmp_path, world, starter)) as c:
+            out = await c.call_tool("start_role", {"role": "contribute"})
+    finally:
+        holder.communicate("")
+    assert out.is_error and "another start of contribute" in out.content[0].text
+    assert starter.calls == [] and Store(tmp_path / "b.db").get_setting("role:contribute") is None
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no flock; there no start takes a lock")
+def test_the_role_s_start_lock_is_never_opened_through_a_link(place):
+    lock = _lock(_home(), "builder")
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    elsewhere = _home() / "elsewhere.lock"
+    elsewhere.write_text("", encoding="utf-8")
+    lock.symlink_to(elsewhere)
+    said = refused(place)
+    assert "start lock of builder could not be taken" in said
 
 
 def test_cv_up_prints_the_outcome_and_says_why_when_it_refuses(place, capsys):

@@ -21,7 +21,8 @@ def setup(tmp_path):
     live = tmp_path / "live"
     live.mkdir()
     (live / "x.json").write_text(
-        json.dumps({"pid": PID, "sessionId": "sid-1", "cwd": str(tmp_path / "src" / "billing"), "name": "billing-ab"})
+        json.dumps({"pid": PID, "sessionId": "sid-1", "cwd": str(tmp_path / "src" / "billing"), "name": "billing-ab"}),
+        encoding="utf-8",
     )
     return tmp_path
 

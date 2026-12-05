@@ -28,7 +28,7 @@ def git(folder, *args):
 
 
 def commit(folder, name, text="x"):
-    (folder / name).write_text(text)
+    (folder / name).write_text(text, encoding="utf-8")
     git(folder, "add", name)
     git(folder, "commit", "-qm", name)
 
@@ -98,7 +98,7 @@ def test_the_same_repository_by_ssh_and_by_https_is_the_same_origin():
 
 def test_a_folder_with_uncommitted_or_untracked_files_is_left_alone(tmp_path):
     bare, clone = origin_and_clone(tmp_path)
-    (clone / "new-file").write_text("untracked")
+    (clone / "new-file").write_text("untracked", encoding="utf-8")
     folder = check(tmp_path, bare)
     assert folder.dirty and "uncommitted or untracked" in folder.held
 

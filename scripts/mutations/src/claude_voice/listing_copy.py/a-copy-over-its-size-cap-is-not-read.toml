@@ -1,0 +1,5 @@
+[[rule]]
+name = "a copy over its size cap is not read"
+file = "src/claude_voice/listing_copy.py"
+find = '^            if os.fstat\(source.fileno\(\)\).st_size > MAX_BYTES:$'
+replace = "            if False:"

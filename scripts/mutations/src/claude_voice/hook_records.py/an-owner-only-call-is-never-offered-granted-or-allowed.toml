@@ -1,0 +1,5 @@
+[[rule]]
+name = "an owner-only call is never offered granted or allowed"
+file = "src/claude_voice/hook_records.py"
+find = '^\s*if row\.too_hidden or self\.kept_for_owner\(row\):$'
+replace = '        if row.too_hidden:'

@@ -156,7 +156,7 @@ def test_a_documented_command_never_reads_the_programme_file_of_the_checkout(tmp
 
     checkout = tmp_path / "checkout"
     (checkout / ".claude").mkdir(parents=True)
-    (checkout / ".claude" / "org.toml").write_text("this is not toml [")
+    (checkout / ".claude" / "org.toml").write_text("this is not toml [", encoding="utf-8")
 
     clone = config.load(config.FILE, own_clone=checkout, env=_environment(tmp_path)).paths.claude_voice
 

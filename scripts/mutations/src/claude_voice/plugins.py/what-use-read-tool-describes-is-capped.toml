@@ -1,0 +1,5 @@
+[[rule]]
+name = "what use_read_tool describes is capped"
+file = "src/claude_voice/plugins.py"
+find = '^    fits = len\(json.dumps\(schema\)\) <= SCHEMA_CHARS$'
+replace = "    fits = True"

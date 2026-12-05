@@ -35,7 +35,7 @@ def folder(world, name, used_days_ago=None, sessions=1):
         when = time.time() - used_days_ago * DAY
         for i in range(sessions):
             f = key / f"s{i}.jsonl"
-            f.write_text("{}\n")
+            f.write_text("{}\n", encoding="utf-8")
             os.utime(f, (when, when))
 
 

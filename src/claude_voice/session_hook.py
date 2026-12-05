@@ -74,6 +74,11 @@ SECRET_FILES = (
     "*.config/claude-voice/machines/*",
     "*.config/dreame*",
     "*.config/tv-mcp*",
+    "*.config/heatpump-mcp*",
+    "*.config/xbox-mcp*",
+    "*.config/ams-mcp*",
+    "*.config/mister-mcp*",
+    "*.config/garage-door*",
     "*secrets.yaml*",
     "*.config/gh/hosts.yml*",
     "*.claude/.credentials.json*",
@@ -97,7 +102,19 @@ SECRET_SHAPES = (
     re.compile(r"(?i)\b(?:token|secret|password|passwd|api[_-]?key|client[_-]?secret|access[_-]?key)\s*[:=]\s*\S{6,}"),
 )
 SESSION_ID = re.compile(r"[0-9a-f][0-9a-f-]{7,63}")
-ISSUE = re.compile(r"\bgh\s+issue\s+create\b")
+#: The issue commands the hook judges: filing one, and commenting on or closing one.
+ISSUE = re.compile(r"\bgh\s+issue\s+(?:create|comment|close)\b")
+#: A comment on or close of an issue; the hook asks about these or stays silent.
+NOTE = re.compile(r"\bgh\s+issue\s+(?:comment|close)\b")
+ISSUE_NUMBER = re.compile(r"[1-9][0-9]{0,6}")
+#: A link or a hash: either names an issue apart from the repository flag.
+ELSEWHERE = re.compile(r"://|github\.com|#")
+#: The flags a comment or close may give, each as a word of its own before its value.
+NOTE_FLAGS = {
+    "comment": {"--body-file": "body_file", "-F": "body_file", "--repo": "repo", "-R": "repo"},
+    "close": {"--reason": "reason", "-r": "reason", "--repo": "repo", "-R": "repo"},
+}
+CLOSE_REASONS = frozenset({"completed", "not planned"})
 ISSUE_VALUES = {
     "--repo": "repo",
     "-R": "repo",
@@ -333,6 +350,9 @@ def _body_file_may_be_read(file: Path, session_id: str, tmp_root: Path) -> bool:
     real = Path(os.path.realpath(file))
     if any(fnmatch.fnmatchcase(str(real), pattern) for pattern in SECRET_FILES) or ".git" in real.parts:
         return False
+    # RULE: a body file under the config folder is asked about
+    if real.is_relative_to(os.path.realpath(Path.home() / ".config")):
+        return False
     return _in_own_scratchpad(str(real), "/", session_id, tmp_root) or (real.is_file() and _tracked(real))
 
 
@@ -349,6 +369,8 @@ def _issue(
 ) -> str | None:
     if not ISSUE.search(command):
         return None
+    if NOTE.match(command):
+        return _issue_note(command, cwd, repos, terms, session_id, tmp_root)
     # RULE: an issue is filed without asking only in the programmes own repositories
     if CONTROL.search(command):
         return ASK
@@ -360,6 +382,51 @@ def _issue(
         return ASK
     files = [Path(cwd, found["body_file"])] if "body_file" in found else []
     return _issue_text(found, files, terms, session_id, tmp_root)
+
+
+def _issue_note(
+    command: str, cwd: str, repos: Sequence[str], terms: Path | None, session_id: str, tmp_root: Path
+) -> str | None:
+    """ask, or None to leave a clean comment or close to the folder's own narrow allow lines."""
+    if CONTROL.search(command) or "$" in command or "~" in command:
+        return ASK
+    # RULE: an issue comment or close that names a link or a hash is asked about
+    if ELSEWHERE.search(command):
+        return ASK
+    words = shlex.split(command)
+    found = _note_values(words) if words[:3] in (["gh", "issue", "comment"], ["gh", "issue", "close"]) else None
+    # RULE: an issue comment or close outside the programmes own repositories is asked about
+    if found is None or _repo_name(found["repo"]) not in {_repo_name(r) for r in repos}:
+        return ASK
+    files = [Path(cwd, found["body_file"])] if "body_file" in found else []
+    said = _issue_text(found, files, terms, session_id, tmp_root)
+    # RULE: the hook never allows a comment or close on an issue
+    return None if said == ALLOW else ASK
+
+
+def _note_values(words: list[str]) -> dict[str, str] | None:
+    """The values of a plain comment on or close of one issue, or None for any other shape."""
+    verb, rest = words[2], words[3:]
+    # RULE: an issue comment or close names one bare issue number
+    if not rest or not ISSUE_NUMBER.fullmatch(rest[0]):
+        return None
+    pairs = rest[1:]
+    if len(pairs) % 2:
+        return None
+    found: dict[str, str] = {}
+    for flag, value in zip(pairs[::2], pairs[1::2], strict=True):
+        key = NOTE_FLAGS[verb].get(flag)
+        # RULE: an issue comment or close knows only its own flags each apart from its value
+        if key is None or key in found or value.startswith("-"):
+            return None
+        found[key] = value
+    # RULE: an issue comment or close gives its repository once and last
+    if pairs[-2:-1] not in (["--repo"], ["-R"]):
+        return None
+    # RULE: an issue comment gives exactly one body file
+    if verb == "comment" and "body_file" not in found:
+        return None
+    return found if found.get("reason", "completed") in CLOSE_REASONS else None
 
 
 def _issue_values(words: list[str]) -> dict[str, str] | None:
@@ -390,7 +457,7 @@ def _issue_text(found: dict[str, str], files: list[Path], terms: Path | None, se
     # RULE: an issue whose body file is neither tracked nor in the scratchpad is asked about
     if not all(_body_file_may_be_read(f, session_id, tmp_root) for f in files):
         return ASK
-    texts = [found["title"], found.get("body", ""), found.get("label", "")]
+    texts = [found.get("title", ""), found.get("body", ""), found.get("label", "")]
     # RULE: an issue that holds a secret shape is asked about
     if _holds_a_secret(texts, files):
         return ASK
@@ -591,6 +658,10 @@ REASONS = {
     DENY: "a git setting whose value runs as the owner later (only core.hooksPath .githooks may be set),"
     " or a file that steers the next session, which a session may only read with a plain reader",
 }
+NOTE_ASKED = (
+    "an issue comment or close is left to the folder's rules only as one bare number,"
+    " one tracked or scratchpad body file, and the programme's repository given last"
+)
 PUSH_REFUSED = (
     "a push that deletes or forces a branch on the remote; a branch is deleted only on the owner's yes, "
     "asked through the manager"
@@ -607,11 +678,16 @@ def answer(hook_input: dict[str, Any], *, tmp_root: Path, repos: Sequence[str], 
         said = ASK if removes_a_tree(command) or ISSUE.search(command) else None
     if said is None:
         return {}
+    reason = REASONS[said]
+    if said == DENY and _push(command):
+        reason = PUSH_REFUSED
+    elif said == ASK and NOTE.search(command):
+        reason = NOTE_ASKED
     return {
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",
             "permissionDecision": said,
-            "permissionDecisionReason": PUSH_REFUSED if said == DENY and _push(command) else REASONS[said],
+            "permissionDecisionReason": reason,
         }
     }
 

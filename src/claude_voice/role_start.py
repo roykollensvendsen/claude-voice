@@ -74,3 +74,14 @@ def _mode(spec: dict[str, Any]) -> str | None:
         return roles.permission_mode(spec)
     except LookupError as exc:
         raise Refused(str(exc)) from None
+
+
+#: The one route a start comes by today. The bridge cannot tell which session made an MCP call,
+#: so the manager hears that plainly; the local door will name the role bound to its caller.
+MCP_ROUTE = "over MCP, caller unknown"
+
+
+def told_line(role: str, name: str, issue: str | None, route: str = MCP_ROUTE) -> str:
+    """The line a role's manager hears when the role starts (#403)."""
+    what = f" for {issue}" if issue else ""
+    return f"{name} started as role {role}{what}, {route}."

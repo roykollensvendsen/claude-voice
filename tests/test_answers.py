@@ -50,7 +50,7 @@ def server(tmp_path):
         "status": "waiting",
         "cwd": str(tmp_path / "home"),
     }
-    (live / "1.json").write_text(json.dumps({**row, "waitingFor": "input needed"}))
+    (live / "1.json").write_text(json.dumps({**row, "waitingFor": "input needed"}), encoding="utf-8")
     store = Store(tmp_path / "b.db")
     oauth = OAuthProvider(store, SECRET, HOST, static_token=SECRET)
     m = SessionManager(store, project_root=tmp_path / "home", client_factory=FakeClaude())
@@ -287,7 +287,7 @@ def test_a_box_no_hook_holds_is_read_from_the_transcript_and_a_busy_session_wait
     }
     path = tmp_path / project_key_for_directory("/w") / "q.jsonl"
     path.parent.mkdir(parents=True)
-    path.write_text(json.dumps({"type": "assistant", "message": {"content": [tool]}}) + "\n")
+    path.write_text(json.dumps({"type": "assistant", "message": {"content": [tool]}}) + "\n", encoding="utf-8")
     scanned = answers.waiting_on(row, book, tmp_path)
     approval = answers.waiting_on({**row, "waitingFor": "permission prompt"}, book, tmp_path)
     busy = answers.waiting_on({**row, "status": "busy"}, book, tmp_path)

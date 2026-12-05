@@ -60,7 +60,7 @@ def uv(tmp_path, monkeypatch):
     """A fake uv the bridge finds, and a lock file of the suite's own."""
     fake = tmp_path / "bin" / "uv"
     fake.parent.mkdir()
-    fake.write_text(FAKE_UV.format(python=sys.executable))
+    fake.write_text(FAKE_UV.format(python=sys.executable), encoding="utf-8")
     fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
     monkeypatch.setattr(plugin_venv, "find_uv", lambda: str(fake))
     monkeypatch.setattr(plugin_venv, "LOCK", tmp_path / "state" / "uv.lock")
@@ -74,7 +74,7 @@ def gizmo(folder: Path, *args: str, command: str = "uv") -> config.PluginSpec:
 
 def calls(folder: Path) -> list[dict]:
     log = folder / ".uv-calls"
-    return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+    return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
 
 
 @posix
@@ -119,9 +119,9 @@ def test_only_uv_run_with_a_plain_script_name_is_started_from_the_plugins_own_en
 def test_a_plugin_starts_only_from_inside_its_own_environment(tmp_path, uv):
     folder = tmp_path / "gizmo"
     elsewhere = tmp_path / "elsewhere"
-    elsewhere.write_text("#!/bin/sh\n")
+    elsewhere.write_text("#!/bin/sh\n", encoding="utf-8")
     (folder / ".uv-does").parent.mkdir()
-    (folder / ".uv-does").write_text("nothing")
+    (folder / ".uv-does").write_text("nothing", encoding="utf-8")
     (folder / ".venv" / "bin").mkdir(parents=True)
     (folder / ".venv" / "bin" / "gizmo-mcp").symlink_to(elsewhere)
     started = plugins.parameters(gizmo(folder, "run", "gizmo-mcp"))
@@ -132,7 +132,7 @@ def test_a_plugin_starts_only_from_inside_its_own_environment(tmp_path, uv):
 def test_a_plugin_whose_sync_fails_is_refused_with_the_command_to_fix_it(tmp_path, uv):
     folder = tmp_path / "gizmo"
     spec = gizmo(folder, "run", "gizmo-mcp")
-    (folder / ".uv-does").write_text("fail")
+    (folder / ".uv-does").write_text("fail", encoding="utf-8")
     with pytest.raises(plugin_venv.Refused) as refused:
         plugins.parameters(spec)
     said = str(refused.value)
@@ -144,7 +144,7 @@ def test_a_plugin_whose_sync_fails_is_refused_with_the_command_to_fix_it(tmp_pat
 def test_a_plugin_without_its_entry_point_after_a_sync_is_refused(tmp_path, uv):
     folder = tmp_path / "gizmo"
     spec = gizmo(folder, "run", "gizmo-mcp")
-    (folder / ".uv-does").write_text("nothing")
+    (folder / ".uv-does").write_text("nothing", encoding="utf-8")
     with pytest.raises(plugin_venv.Refused) as refused:
         plugins.parameters(spec)
     assert "gizmo-mcp" in str(refused.value) and str(folder) in str(refused.value)
@@ -156,7 +156,7 @@ def test_a_sync_that_runs_too_long_is_stopped_and_refused(tmp_path, uv, monkeypa
     monkeypatch.setattr(plugin_venv, "SYNC_SECONDS", 0.5)
     folder = tmp_path / "gizmo"
     spec = gizmo(folder, "run", "gizmo-mcp")
-    (folder / ".uv-does").write_text("sleep")
+    (folder / ".uv-does").write_text("sleep", encoding="utf-8")
     with pytest.raises(plugin_venv.Refused) as refused:
         plugins.parameters(spec)
     assert "0.5 s" in str(refused.value) and "uv sync --locked" in str(refused.value)
@@ -224,7 +224,7 @@ def test_a_started_plugin_is_synced_and_runs_from_its_environment(tmp_path, uv):
 def test_a_refused_plugin_says_why_when_it_is_listed(tmp_path, uv, caplog):
     folder = tmp_path / "gizmo"
     spec = gizmo(folder, "run", "gizmo-mcp")
-    (folder / ".uv-does").write_text("fail")
+    (folder / ".uv-does").write_text("fail", encoding="utf-8")
     plugin = plugins.Plugin(spec, lambda p: pytest.fail("started"))
     assert plugin.listing() == {}
     assert "uv sync --locked" in (plugin.unlisted or "") and str(folder) in (plugin.unlisted or "")
@@ -254,14 +254,14 @@ def test_a_sync_that_runs_too_long_is_stopped_with_everything_it_started(tmp_pat
     monkeypatch.setattr(plugin_venv, "SYNC_SECONDS", 2.0)
     folder = tmp_path / "gizmo"
     spec = gizmo(folder, "run", "gizmo-mcp")
-    (folder / ".uv-does").write_text("spawn")
+    (folder / ".uv-does").write_text("spawn", encoding="utf-8")
     child = None
     try:
         began = time.monotonic()
         with pytest.raises(plugin_venv.Refused):
             plugins.parameters(spec)
         assert time.monotonic() - began < 10  # not held until the build step ends by itself
-        child = int((folder / ".uv-child").read_text())
+        child = int((folder / ".uv-child").read_text(encoding="utf-8"))
         deadline = time.monotonic() + 5
         while _runs(child, str(folder)) and time.monotonic() < deadline:
             time.sleep(0.05)
@@ -278,7 +278,7 @@ def test_a_sync_still_running_when_the_bridge_stops_is_stopped_with_everything_i
 
     folder = tmp_path / "gizmo"
     gizmo(folder, "run", "gizmo-mcp")
-    (folder / ".uv-does").write_text("spawn")
+    (folder / ".uv-does").write_text("spawn", encoding="utf-8")
     ended: list[object] = []
     worker = threading.Thread(target=lambda: ended.append(plugin_venv._sync(str(uv), folder, 60)), daemon=True)
     worker.start()
@@ -287,7 +287,7 @@ def test_a_sync_still_running_when_the_bridge_stops_is_stopped_with_everything_i
         deadline = time.monotonic() + 5
         while not (folder / ".uv-child").exists() and time.monotonic() < deadline:
             time.sleep(0.05)  # until the sync has started its own helper
-        child = int((folder / ".uv-child").read_text())
+        child = int((folder / ".uv-child").read_text(encoding="utf-8"))
         assert plugin_venv.stop_running() == 1
         worker.join(5)
         assert ended and not worker.is_alive()  # the sync's thread is let go at once
@@ -324,7 +324,7 @@ def test_a_stopped_sync_never_waits_on_output_a_helper_outside_its_group_holds(t
     monkeypatch.setattr(plugin_venv, "DRAIN_SECONDS", 0.5)
     folder = tmp_path / "gizmo"
     spec = gizmo(folder, "run", "gizmo-mcp")
-    (folder / ".uv-does").write_text("orphan")
+    (folder / ".uv-does").write_text("orphan", encoding="utf-8")
     child = None
     try:
         began = time.monotonic()
@@ -336,7 +336,7 @@ def test_a_stopped_sync_never_waits_on_output_a_helper_outside_its_group_holds(t
         assert "left a helper that still holds its output" in caplog.text
     finally:
         marker = folder / ".uv-child"
-        child = int(marker.read_text()) if marker.exists() else None
+        child = int(marker.read_text(encoding="utf-8")) if marker.exists() else None
         if child is not None and _runs(child, str(folder)):
             os.kill(child, 9)
 
@@ -348,7 +348,7 @@ def test_a_sync_cut_short_by_ctrl_c_is_stopped_with_everything_it_started(tmp_pa
 
     folder = tmp_path / "gizmo"
     gizmo(folder, "run", "gizmo-mcp")
-    (folder / ".uv-does").write_text("spawn")
+    (folder / ".uv-does").write_text("spawn", encoding="utf-8")
     started = subprocess.Popen.communicate
 
     def interrupted(self, *args, **kwargs):
@@ -363,7 +363,7 @@ def test_a_sync_cut_short_by_ctrl_c_is_stopped_with_everything_it_started(tmp_pa
     try:
         with pytest.raises(KeyboardInterrupt):
             plugin_venv._sync(str(uv), folder, 60)
-        child = int((folder / ".uv-child").read_text())
+        child = int((folder / ".uv-child").read_text(encoding="utf-8"))
         deadline = time.monotonic() + 5
         while _runs(child, str(folder)) and time.monotonic() < deadline:
             time.sleep(0.05)
@@ -381,7 +381,7 @@ def test_waiting_for_the_lock_counts_against_the_syncs_time_limit(tmp_path, uv, 
     monkeypatch.setattr(plugin_venv, "SYNC_SECONDS", 1.0)
     folder = tmp_path / "gizmo"
     spec = gizmo(folder, "run", "gizmo-mcp")
-    (folder / ".uv-does").write_text("sleep")
+    (folder / ".uv-does").write_text("sleep", encoding="utf-8")
     plugin_venv.LOCK.parent.mkdir(parents=True)
     other = os.open(plugin_venv.LOCK, os.O_RDWR | os.O_CREAT, 0o600)
     fcntl.flock(other, fcntl.LOCK_EX)
@@ -396,7 +396,7 @@ def test_waiting_for_the_lock_counts_against_the_syncs_time_limit(tmp_path, uv, 
 def test_a_plugin_refused_at_start_says_why_and_what_fixes_it(tmp_path, uv):
     folder = tmp_path / "gizmo"
     spec = gizmo(folder, "run", "gizmo-mcp")
-    (folder / ".uv-does").write_text("fail")
+    (folder / ".uv-does").write_text("fail", encoding="utf-8")
     approvals = tmp_path / "approvals.json"
     plugins.approve(spec, {}, approvals)
     plugin, _, why = plugins.check_one(spec, approvals, client=lambda p: pytest.fail("started"))

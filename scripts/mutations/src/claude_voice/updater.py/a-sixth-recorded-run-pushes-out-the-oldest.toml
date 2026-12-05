@@ -1,0 +1,5 @@
+[[rule]]
+name = "a sixth recorded run pushes out the oldest"
+file = "src/claude_voice/updater.py"
+find = '^            runs = \[\*self\.seconds\(\), self\.ran\]\[-KEPT_RUNS:\]$'
+replace = '            runs = [*self.seconds(), self.ran][:KEPT_RUNS]'

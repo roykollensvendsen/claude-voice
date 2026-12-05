@@ -35,7 +35,8 @@ def setup(tmp_path):
                 "name": "billing-ab",
                 "status": "busy",
             }
-        )
+        ),
+        encoding="utf-8",
     )
     return tmp_path
 

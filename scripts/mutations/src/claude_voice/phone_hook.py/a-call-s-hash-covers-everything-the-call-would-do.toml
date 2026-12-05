@@ -1,0 +1,5 @@
+[[rule]]
+name = "a call's hash covers everything the call would do"
+file = "src/claude_voice/phone_hook.py"
+find = '^\s*"Bash": lambda g, cwd: \[g\.get\("command"\), bool\(g\.get\("dangerouslyDisableSandbox"\)\), cwd\],$'
+replace = '    "Bash": lambda g, cwd: [g.get("command"), bool(g.get("dangerouslyDisableSandbox"))],'

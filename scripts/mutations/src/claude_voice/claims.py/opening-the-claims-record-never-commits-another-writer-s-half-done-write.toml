@@ -1,0 +1,5 @@
+[[rule]]
+name = "opening the claims record never commits another writer's half-done write"
+file = "src/claude_voice/claims.py"
+find = '^        self\.db = store\.db$'
+replace = '        self.db = store.db; store.db.executescript("")'

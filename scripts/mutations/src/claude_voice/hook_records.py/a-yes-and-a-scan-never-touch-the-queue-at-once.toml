@@ -1,0 +1,6 @@
+[[rule]]
+name = "a yes and a scan never touch the queue at once"
+file = "src/claude_voice/hook_records.py"
+find = '^\s*with self\.lock:$'
+occurrence = 1
+replace = '        with contextlib.nullcontext():'

@@ -1,0 +1,5 @@
+[[rule]]
+name = "only a stored tool whose fingerprint the owner approved is listed"
+file = "src/claude_voice/plugins.py"
+find = '^    return \{tool: listing\[tool\] for tool in ready if tool in listing\}$'
+replace = "    return listing"

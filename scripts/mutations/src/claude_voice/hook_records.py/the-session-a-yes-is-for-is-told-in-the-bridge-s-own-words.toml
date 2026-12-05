@@ -1,0 +1,5 @@
+[[rule]]
+name = "the session a yes is for is told in the bridge's own words"
+file = "src/claude_voice/hook_records.py"
+find = '^\s*self\.tell\(row\.session, told\(row_id\)\)$'
+replace = '        pass'

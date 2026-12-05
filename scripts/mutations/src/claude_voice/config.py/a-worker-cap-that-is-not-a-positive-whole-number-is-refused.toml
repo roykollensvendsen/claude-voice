@@ -1,0 +1,5 @@
+[[rule]]
+name = "a worker cap that is not a positive whole number is refused"
+file = "src/claude_voice/config.py"
+find = '^    if isinstance\(value, bool\) or not isinstance\(value, int\) or value < 1:$'
+replace = '    if False:'

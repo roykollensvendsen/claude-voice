@@ -160,6 +160,14 @@ def _hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+async def _json_or_none(request: Request) -> Any:
+    """The request's JSON body, or None when it is not JSON."""
+    try:
+        return await request.json()
+    except ValueError:
+        return None
+
+
 def now_iso() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
@@ -284,6 +292,8 @@ class EventApi:
         calls: Callable[[], Any] | None = None,
         offered: Callable[[], list[str]] | None = None,
         local_port: int = LOCAL_PORT,
+        refused: Callable[[str, bool, str], tuple[int, dict[str, Any]]] | None = None,
+        offers: Callable[[], list[dict[str, Any]]] | None = None,
     ) -> None:
         self.store = store
         self.local_port = local_port  # the only port a request may count as from here on
@@ -325,6 +335,9 @@ class EventApi:
         self.triage = triage  # why a box came to the owner, logged: boxes.Triager.label; advice only
         self.calls = _or_else(calls, lambda: None)  # the call log (calllog.CallLog), None while it is off
         self.offered = _or_else(offered, lambda: [])  # the names of the tools this bridge offers now
+        # The owner's yes or no for a refused call (hook_records.Refusals.decide); None without a queue.
+        self.refused = refused
+        self.offers = _or_else(offers, lambda: [])  # the refused calls offered for a yes, whole
 
     def routes(self, mcp: Any) -> None:
         route = mcp.custom_route
@@ -364,6 +377,8 @@ class EventApi:
         route("/api/v1/calls/totals", methods=["GET"])(self.call_totals)
         route("/api/v1/calls/recent", methods=["GET"])(self.recent_calls)
         route("/api/v1/calls/day/{day}/{tool}", methods=["GET"])(self.day_calls)
+        route("/api/v1/refused", methods=["GET"])(self.refused_list)
+        route("/api/v1/refused/{row}", methods=["POST"])(self.refused_answer)
 
     # -- who is asking ---------------------------------------------------------------
 
@@ -733,6 +748,9 @@ class EventApi:
         }
         if kind == "question":
             prompt["question"] = self._question(body)
+            # Boxes have their own log; a question gets one line here, never its text or options.
+            # RULE: an opened question is logged with its id session and kind never its text
+            log.info("prompt %s opened for %s: question", prompt["id"], boxes.shown(prompt["session"]))
         elif kind == "approval":
             self._approval(prompt, body)
         else:
@@ -782,6 +800,43 @@ class EventApi:
             return JSONResponse({"error": reason}, 409)
         answers.settle(prompt, body, "page" if self._cookie(request) else "bearer", HUB.publish)
         return JSONResponse({"id": prompt["id"], "answered": True})
+
+    async def refused_list(self, request: Request) -> Response:
+        """The refused calls the owner may say yes to, each shown whole (#413). A call is shown
+        as it would run, unmasked, so only the signed-in page reads it, never the voice."""
+        # RULE: only the signed-in page reads a refused call whole
+        if await self._bearer(request) or not self._cookie(request):
+            return JSONResponse({"error": "sign in on the page"}, 401)
+        return JSONResponse({"rows": self.offers()}, headers={"Cache-Control": "no-store"})
+
+    async def refused_answer(self, request: Request) -> Response:
+        """The owner's yes or no, from the page, for one refused call in the queue (#413)."""
+        refused = await self._page_only(request)
+        if refused:
+            return refused
+        body = await _json_or_none(request)
+        yes = body.get("yes") if isinstance(body, dict) else None
+        if not isinstance(yes, bool):
+            return JSONResponse({"error": 'send {"yes": true} or {"yes": false}'}, 400)
+        if self.refused is None:
+            return JSONResponse({"error": "gone"}, 404)
+        signin = _hash(request.cookies.get(COOKIE) or "")[:12]  # which sign-in, never the cookie
+        status, said = self.refused(request.path_params["row"], yes, signin)
+        return JSONResponse(said, status)
+
+    async def _page_only(self, request: Request) -> Response | None:
+        """None when the request comes from the signed-in page itself, at the bridge's own address,
+        as JSON; otherwise the refusal. A bearer token, which the voice and every other client
+        carry, is never enough, so no voice tool can say yes to a refused call."""
+        # RULE: only the signed-in page at the bridge's own address answers a refused call
+        if await self._bearer(request) or not self._cookie(request):
+            return JSONResponse({"error": "sign in on the page"}, 401)
+        origin = (request.headers.get("origin") or "").rstrip("/")
+        if origin not in (self.public_url, f"{_scheme(request)}://{request.url.netloc}"):
+            return JSONResponse({"error": "not from the bridge's own page"}, 403)
+        if request.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+            return JSONResponse({"error": "send JSON"}, 415)
+        return None
 
     async def wait_prompt(self, request: Request) -> Response:
         if not await self._bearer(request):

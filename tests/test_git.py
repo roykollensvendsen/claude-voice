@@ -19,7 +19,7 @@ def git(folder, *args):
 
 
 def commit(folder, name, text="x"):
-    (folder / name).write_text(text)
+    (folder / name).write_text(text, encoding="utf-8")
     git(folder, "add", name)
     git(folder, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", f"Add {name}")
 
@@ -44,7 +44,7 @@ def test_the_branch_commit_and_uncommitted_changes_are_read(repos):
     _, clone = repos
     git(clone, "switch", "-q", "-c", "feat/x")
     commit(clone, "b")
-    (clone / "loose").write_text("y")
+    (clone / "loose").write_text("y", encoding="utf-8")
     out = gitstatus.read(clone)
     assert out["branch"] == "feat/x" and out["commit"]["subject"] == "Add b" and len(out["commit"]["hash"]) >= 7
     assert out["dirty"] is True and out["changed_files"] == 1
@@ -83,7 +83,8 @@ async def test_every_session_in_the_list_carries_its_folders_git_status(repos, t
     live = tmp_path / "live"
     live.mkdir()
     (live / "x.json").write_text(
-        json.dumps({"pid": os.getpid(), "sessionId": "s1", "cwd": str(clone), "name": "clone-ab", "status": "idle"})
+        json.dumps({"pid": os.getpid(), "sessionId": "s1", "cwd": str(clone), "name": "clone-ab", "status": "idle"}),
+        encoding="utf-8",
     )
     m = SessionManager(Store(tmp_path / "b.db"), project_root=tmp_path, client_factory=FakeClaude())
     server = build_server(m, conversations=lambda **k: [], live_dir=live, projects_dir=tmp_path / "projects")

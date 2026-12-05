@@ -1,0 +1,5 @@
+[[rule]]
+name = "an issue comment or close knows only its own flags each apart from its value"
+file = "src/claude_voice/session_hook.py"
+find = '^\s*if key is None or key in found or value\.startswith\("-"\):$'
+replace = 'if False:'

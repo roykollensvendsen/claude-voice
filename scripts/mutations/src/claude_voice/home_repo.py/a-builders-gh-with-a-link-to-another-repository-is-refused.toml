@@ -1,0 +1,5 @@
+[[rule]]
+name = "a builders gh with a link to another repository is refused"
+file = "src/claude_voice/home_repo.py"
+find = '^\s*named \+= \[m\.group\(1\) for a in args for m in GITHUB_PATH\.finditer\(a\)\]$'
+replace = 'named += []'

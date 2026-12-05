@@ -1,0 +1,5 @@
+[[rule]]
+name = "a resume at the worker cap is refused and wakes nothing"
+file = "src/claude_voice/role_up.py"
+find = '^            if why:$'
+replace = '            if False:'

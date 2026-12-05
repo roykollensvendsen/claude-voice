@@ -1,0 +1,5 @@
+[[rule]]
+name = "a live claim with no movement for 30 min tells the manager once"
+file = "src/claude_voice/server.py"
+find = '^        held = \{str\(c\["holder"\]\) for c in claims\.Claims\(.*$'
+replace = '        held: set[str] = set()'

@@ -1,0 +1,5 @@
+[[rule]]
+name = "a row the owner cannot see whole is never offered"
+file = "src/claude_voice/hook_records.py"
+find = '^\s*unseen = len\(whole\) > OFFER_CHARS or not denials\.absolute\(refusal\.tool, refusal\.input\)$'
+replace = '        unseen = False'

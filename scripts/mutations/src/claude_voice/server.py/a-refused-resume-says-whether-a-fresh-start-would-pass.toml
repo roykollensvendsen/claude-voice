@@ -1,0 +1,5 @@
+[[rule]]
+name = "a refused resume says whether a fresh start would pass"
+file = "src/claude_voice/server.py"
+find = '^            raise ToolError\(f"\{exc\}\. Nothing was started\. \{fresh\}"\) from None$'
+replace = '            raise ToolError(f"{exc}. Nothing was started.") from None'

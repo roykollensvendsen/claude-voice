@@ -1,5 +1,5 @@
 [[rule]]
 name = "a branch with a commit not on the base is kept"
 file = "scripts/clean_merged.py"
-find = 'if missing:'
+find = 'if missing and not changes_already_on\(repo, base, branch\):'
 replace = 'if False:'

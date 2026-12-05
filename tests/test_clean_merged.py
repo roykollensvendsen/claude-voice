@@ -34,7 +34,7 @@ CLAUDE = "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 
 def _commit(repo, name, text="x\n", *, by_claude=True):
-    (repo / name).write_text(text)
+    (repo / name).write_text(text, encoding="utf-8")
     _git(repo, "add", name)
     _git(repo, "commit", "-q", "-m", f"add {name}", *(["-m", CLAUDE] if by_claude else []))
 
@@ -60,7 +60,7 @@ def repo(tmp_path):
 @pytest.fixture
 def never(tmp_path):
     path = tmp_path / "never-touch-branches.txt"
-    path.write_text("# the owner's own branches\n")
+    path.write_text("# the owner's own branches\n", encoding="utf-8")
     return path
 
 
@@ -103,6 +103,35 @@ def test_a_branch_with_a_commit_not_on_the_base_is_kept(cleaner, repo, never, ca
     assert "keep branch feat/open: 1 commit not on main" in capsys.readouterr().out
 
 
+def _squash_onto_main(repo, branch, *names):
+    """Merge `branch` as one new commit, as a squash merge does, so no commit of it matches by patch."""
+    _git(repo, "checkout", "-q", "-b", branch, "main")
+    for name in names:
+        _commit(repo, name)
+    _git(repo, "checkout", "-q", "main")
+    _git(repo, "merge", "-q", "--squash", branch)
+    _git(repo, "commit", "-q", "-m", f"squash {branch}", "-m", CLAUDE)
+
+
+def test_a_branch_whose_changes_are_all_on_the_base_counts_as_merged(cleaner, repo, never, capsys):
+    """A squash merge leaves no commit that `git cherry` can match, yet every change is on main."""
+    _squash_onto_main(repo, "feat/squashed", "one.txt", "two.txt")
+    assert "+" in _git(repo, "cherry", "main", "feat/squashed")
+    _run(cleaner, repo, never, "--apply")
+    assert "feat/squashed" not in _branches(repo)
+    assert "delete branch feat/squashed" in capsys.readouterr().out
+
+
+def test_a_branch_with_a_change_main_does_not_hold_is_kept_after_a_squash(cleaner, repo, never, capsys):
+    _squash_onto_main(repo, "feat/more", "one.txt")
+    _git(repo, "checkout", "-q", "feat/more")
+    _commit(repo, "later.txt")
+    _git(repo, "checkout", "-q", "main")
+    _run(cleaner, repo, never, "--apply")
+    assert "feat/more" in _branches(repo)
+    assert "keep branch feat/more: 1 commit not on main" in capsys.readouterr().out
+
+
 def test_without_apply_nothing_is_changed(cleaner, repo, never, capsys):
     assert _run(cleaner, repo, never) == 0
     assert "feat/done" in _branches(repo)
@@ -124,7 +153,7 @@ def test_only_a_name_the_organisation_makes_is_cleaned(cleaner, repo, never, cap
 
 
 def test_a_branch_on_the_never_touch_list_is_kept(cleaner, repo, never, capsys):
-    never.write_text("# the owner's own branches\nfeat/done\n")
+    never.write_text("# the owner's own branches\nfeat/done\n", encoding="utf-8")
     _run(cleaner, repo, never, "--apply")
     assert "feat/done" in _branches(repo)
     assert "keep branch feat/done: on the never-touch list" in capsys.readouterr().out
@@ -168,14 +197,16 @@ def test_a_worktree_whose_folder_is_gone_is_named_and_skipped(cleaner, repo, nev
 
 def _ignore(repo, *patterns):
     (repo / ".git/info").mkdir(exist_ok=True)
-    (repo / ".git/info/exclude").write_text("".join(f"{p}\n" for p in patterns))  # every worktree reads it
+    (repo / ".git/info/exclude").write_text(
+        "".join(f"{p}\n" for p in patterns), encoding="utf-8"
+    )  # every worktree reads it
 
 
 def test_the_ignored_caches_a_worktree_removal_takes_are_named(cleaner, repo, never, capsys):
     _ignore(repo, ".venv/", "__pycache__/")
     place = _worktree(repo, "done", "feat/done")
     (place / ".venv").mkdir()
-    (place / ".venv/pyvenv.cfg").write_text("home = /usr\n")
+    (place / ".venv/pyvenv.cfg").write_text("home = /usr\n", encoding="utf-8")
     _run(cleaner, repo, never)
     assert f"would remove worktree {place}" in (out := capsys.readouterr().out) and "takes ignored .venv/" in out
 
@@ -184,13 +215,37 @@ def test_a_worktree_holding_ignored_files_that_are_not_caches_is_kept(cleaner, r
     """`git worktree remove` deletes ignored files without asking; only a cache can be made again."""
     _ignore(repo, "CLAUDE.local.md", ".venv/")
     place = _worktree(repo, "done", "feat/done")
-    (place / "CLAUDE.local.md").write_text("the owner's own notes\n")
+    (place / "CLAUDE.local.md").write_text("the owner's own notes\n", encoding="utf-8")
     (place / ".venv").mkdir()
-    (place / ".venv/pyvenv.cfg").write_text("home = /usr\n")
+    (place / ".venv/pyvenv.cfg").write_text("home = /usr\n", encoding="utf-8")
     _run(cleaner, repo, never, "--apply")
     assert (place / "CLAUDE.local.md").exists() and "feat/done" in _branches(repo)
     out = capsys.readouterr().out
     assert f"keep worktree {place}: it holds ignored files that are not caches: CLAUDE.local.md" in out
+
+
+CACHEDIR_SIGNATURE = "Signature: 8a477f597d28d172789f06886806bc55\n# a cache, made again by its tool\n"
+
+
+def test_an_ignored_folder_that_tags_itself_as_a_cache_is_taken_as_one(cleaner, repo, never, capsys):
+    """A folder holding a CACHEDIR.TAG that starts with the standard signature is a cache."""
+    _ignore(repo, ".tool-cache/")
+    place = _worktree(repo, "done", "feat/done")
+    (place / ".tool-cache").mkdir()
+    (place / ".tool-cache/CACHEDIR.TAG").write_text(CACHEDIR_SIGNATURE, encoding="utf-8")
+    (place / ".tool-cache/data").write_text("made again\n", encoding="utf-8")
+    _run(cleaner, repo, never)
+    assert f"would remove worktree {place}" in (out := capsys.readouterr().out) and "takes ignored .tool-cache/" in out
+
+
+def test_a_cache_tag_without_the_standard_signature_does_not_make_a_cache(cleaner, repo, never, capsys):
+    _ignore(repo, "keep-me/")
+    place = _worktree(repo, "done", "feat/done")
+    (place / "keep-me").mkdir()
+    (place / "keep-me/CACHEDIR.TAG").write_text("not the signature\n", encoding="utf-8")
+    _run(cleaner, repo, never, "--apply")
+    assert place.exists()
+    assert "it holds ignored files that are not caches: keep-me/" in capsys.readouterr().out
 
 
 def test_a_worktree_a_program_started_working_in_is_kept(cleaner, repo, never, capsys):
@@ -226,7 +281,7 @@ def test_a_merged_clean_worktree_and_its_branch_are_removed(cleaner, repo, never
 
 def test_a_worktree_holding_work_not_committed_is_kept(cleaner, repo, never, capsys):
     place = _worktree(repo, "done", "feat/done")
-    (place / "notes.txt").write_text("mine\n")
+    (place / "notes.txt").write_text("mine\n", encoding="utf-8")
     _run(cleaner, repo, never, "--apply")
     assert (place / "notes.txt").exists() and "feat/done" in _branches(repo)
     assert f"keep worktree {place}: it holds work not committed" in capsys.readouterr().out
@@ -245,6 +300,33 @@ def test_a_worktree_outside_claude_worktrees_is_never_removed(cleaner, repo, nev
     _run(cleaner, repo, never, "--apply")
     assert place.exists() and "feat/done" in _branches(repo)
     assert "keep branch feat/done: checked out in a worktree that stays" in capsys.readouterr().out
+
+
+def test_a_merged_worktree_in_the_shared_worktree_folder_is_removed(cleaner, repo, never, tmp_path, capsys):
+    shared = tmp_path / "shared-worktrees"
+    place = shared / "done"
+    _git(repo, "worktree", "add", "-q", str(place), "feat/done")
+    _run(cleaner, repo, never, "--apply", "--shared-worktrees", str(shared))
+    assert not place.exists() and "feat/done" not in _branches(repo)
+    assert f"remove worktree {place}" in capsys.readouterr().out
+
+
+def test_an_unmerged_worktree_in_the_shared_worktree_folder_is_kept(cleaner, repo, never, tmp_path):
+    shared = tmp_path / "shared-worktrees"
+    place = shared / "open"
+    _git(repo, "worktree", "add", "-q", str(place), "feat/open")
+    _run(cleaner, repo, never, "--apply", "--shared-worktrees", str(shared))
+    assert place.exists() and "feat/open" in _branches(repo)
+
+
+def test_only_a_worktree_under_a_known_worktree_folder_is_removed(cleaner, repo, never, tmp_path, capsys):
+    """The repository's own worktree folder and the shared one are known; any other place is not."""
+    place = tmp_path / "elsewhere" / "done"
+    _git(repo, "worktree", "add", "-q", str(place), "feat/done")
+    _run(cleaner, repo, never, "--apply", "--shared-worktrees", str(tmp_path / "shared-worktrees"))
+    assert place.exists() and "feat/done" in _branches(repo)
+    out = capsys.readouterr().out
+    assert f"keep worktree {place}: not under .claude/worktrees or the shared worktree folder" in out
 
 
 def test_an_unmerged_worktree_is_kept(cleaner, repo, never):

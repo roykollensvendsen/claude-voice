@@ -1,0 +1,5 @@
+[[rule]]
+name = "an ask clears the record of asks older than the repeat window"
+file = "src/claude_voice/server.py"
+find = '^        for old in \[k for k, v in asks_open\.items\(\) if call_started - v\["at"\] > ASK_REPEAT_SECONDS\]:$'
+replace = "        for old in []:"

@@ -49,7 +49,7 @@ def healthy(tmp_path):
     state = tmp_path / "state"
     state.mkdir()
     (state / "statusline").mkdir()
-    (state / "statusline" / "s1.json").write_text("{}")
+    (state / "statusline" / "s1.json").write_text("{}", encoding="utf-8")
     host = Host(
         answers={
             ("gh", "auth", "status"): (0, ""),
@@ -82,6 +82,15 @@ def test_what_is_left_of_the_retired_approver_is_named_for_the_owner(tmp_path):
     assert not found["ok"] and not found["required"]
     assert str(state / "approver") in found["detail"] and "[roles.approver]" in found["detail"]
     assert "role:approver" in found["fix"]
+
+
+def test_a_running_builder_the_bridge_did_not_start_as_its_role_is_named_for_the_owner():
+    running = [("s5", "Builder B5"), ("s6", "Builder B6"), ("s6b", "Builder B6")]
+    found = doctor.unrecorded_builders(running, launched={"s5"})
+    assert not found["ok"] and not found["required"]
+    assert found["detail"] == "builder role Builder B6 runs with no role record"
+    assert "start_role" in found["fix"]
+    assert doctor.unrecorded_builders(running[:1], launched={"s5"})["ok"]
 
 
 def test_every_missing_piece_says_what_is_lost_and_how_to_fix_it(tmp_path):
@@ -138,7 +147,7 @@ def test_tools_in_the_users_own_folders_are_found_when_the_service_path_leaves_t
     home = tmp_path / "home"
     (home / ".local" / "bin").mkdir(parents=True)
     tool = home / ".local" / "bin" / "uv"
-    tool.write_text("#!/bin/sh\necho uv 1.0\n")
+    tool.write_text("#!/bin/sh\necho uv 1.0\n", encoding="utf-8")
     tool.chmod(0o755)
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("PATH", "/usr/bin:/bin")  # as a systemd user service gets it

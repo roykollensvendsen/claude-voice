@@ -19,7 +19,7 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
-from . import invocation, plugin_tip, plugins
+from . import invocation, listing_copy, plugin_tip, plugins
 from .config import PluginSpec
 from .devmode import DeveloperMode, Questions
 
@@ -58,8 +58,10 @@ class Desk:
         announce: Callable[[], Awaitable[None]] | None = None,
         offered: Callable[[plugins.Plugin], None] = lambda plugin: None,
         tip: Callable[[PluginSpec], str | None] = plugin_tip.refusal,
+        copy: Path | None = None,
     ) -> None:
         self.server, self.active, self.specs = server, active, specs
+        self.copy = copy  # the bridge's copy of each plugin's ready listing, or None
         self.offered = offered  # told of each plugin started again, to announce what waits
         self.approvals, self.client, self.git = approvals, client, git
         self.mode, self.questions = mode, questions
@@ -124,6 +126,8 @@ class Desk:
             plugins.withdraw(self.server, old)
         if plugin is not None:
             plugins.present(self.server, plugin, listing, commit)
+            # RULE: a plugin the desk offers again keeps its ready listing in the copy
+            listing_copy.keep(self.copy, plugin.spec.name, listing)
         for old in running:
             await old.stop()
             old.state = "stopped"

@@ -1,0 +1,5 @@
+[[rule]]
+name = "a builders gh with another repository in GH_REPO is refused"
+file = "src/claude_voice/home_repo.py"
+find = '^\s*named \+= \[env\["GH_REPO"\]\] if "GH_REPO" in env else \[\]$'
+replace = 'named += []'

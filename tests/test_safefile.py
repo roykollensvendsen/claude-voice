@@ -24,7 +24,7 @@ def mode(path):
 def test_a_symlink_in_a_config_path_is_refused(tmp_path):
     config = tmp_path / ".config"
     (config / "fuel-mcp").mkdir(parents=True)
-    (config / "fuel-mcp" / "real.toml").write_text("")
+    (config / "fuel-mcp" / "real.toml").write_text("", encoding="utf-8")
     (config / "fuel-mcp" / "config.toml").symlink_to(config / "fuel-mcp" / "real.toml")  # stays inside, still refused
     with pytest.raises(Unsafe, match="symlink"):
         safefile.inside(config, "fuel-mcp/config.toml")
@@ -43,20 +43,20 @@ def test_a_parent_step_or_an_absolute_path_is_refused(tmp_path):
 
 def test_a_written_file_is_readable_by_its_owner_alone(tmp_path):
     target = tmp_path / "config.toml"
-    target.write_text("old\n")
+    target.write_text("old\n", encoding="utf-8")
     os.chmod(target, 0o644)
     safefile.replace(target, "new\n")
-    assert target.read_text() == "new\n" and mode(target) == 0o600
+    assert target.read_text(encoding="utf-8") == "new\n" and mode(target) == 0o600
 
 
 def test_a_symlinked_file_is_written_only_at_a_regular_file_its_owner_owns(tmp_path):
     real = tmp_path / "dotfiles" / "config.toml"
     real.parent.mkdir()
-    real.write_text("old\n")
+    real.write_text("old\n", encoding="utf-8")
     link = tmp_path / "config.toml"
     link.symlink_to(real)
     safefile.replace(link, "new\n")
-    assert link.is_symlink() and real.read_text() == "new\n"  # the link stays a link
+    assert link.is_symlink() and real.read_text(encoding="utf-8") == "new\n"  # the link stays a link
     dangling = tmp_path / "dangling.toml"
     dangling.symlink_to(tmp_path / "nowhere")
     with pytest.raises(Unsafe):
@@ -71,7 +71,7 @@ def test_a_symlinked_file_is_written_only_at_a_regular_file_its_owner_owns(tmp_p
 @pytest.mark.parametrize("failure", [OSError("disk full"), KeyboardInterrupt()])
 def test_a_temporary_file_is_removed_when_a_write_fails(tmp_path, monkeypatch, failure):
     target = tmp_path / "config.toml"
-    target.write_text("old\n")
+    target.write_text("old\n", encoding="utf-8")
 
     def broken(fd):
         raise failure
@@ -79,15 +79,15 @@ def test_a_temporary_file_is_removed_when_a_write_fails(tmp_path, monkeypatch, f
     monkeypatch.setattr(os, "fsync", broken)
     with pytest.raises(type(failure)):
         safefile.replace(target, "new\n")
-    assert target.read_text() == "old\n"  # whole or not at all
+    assert target.read_text(encoding="utf-8") == "old\n"  # whole or not at all
     assert [p.name for p in tmp_path.iterdir()] == ["config.toml"]
 
 
 def test_a_backup_is_a_private_copy_next_to_the_file(tmp_path):
     target = tmp_path / "config.toml"
-    target.write_text("old\n")
+    target.write_text("old\n", encoding="utf-8")
     first = safefile.backup(target, NOW)
     second = safefile.backup(target, NOW)  # the same second: never over the first
-    assert first.name == "config.toml.20261115-201500.bak" and first.read_text() == "old\n"
-    assert second != first and second.read_text() == "old\n"
+    assert first.name == "config.toml.20261115-201500.bak" and first.read_text(encoding="utf-8") == "old\n"
+    assert second != first and second.read_text(encoding="utf-8") == "old\n"
     assert mode(first) == 0o600 and mode(second) == 0o600

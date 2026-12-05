@@ -14,6 +14,9 @@ The rules, in order:
 - all the test run printed, or printed before its time ran out, is kept in update-test.log
   beside the log, readable by the owner only, and the log's own test step names the tests
   that failed;
+- the test run may use three times the CPU of the largest of the newest five good runs, and
+  never under 540 s; only a run that passed, unstopped, in an update that ended updated is
+  recorded, in the bridge's own state, and the kept test run names the cap and its source;
 - if the new version does not come back healthy, the old one is put back,
   installed and started again.
 
@@ -24,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import subprocess
@@ -82,7 +86,7 @@ class Log:
     def write(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.body))
+        tmp.write_text(json.dumps(self.body), encoding="utf-8")
         tmp.replace(self.path)
 
     def step(self, step: str, ok: bool, detail: str, keep: int = 400) -> None:
@@ -174,7 +178,7 @@ def read(path: Path = LOG) -> dict[str, Any] | None:
 def running(path: Path = LOG) -> bool:
     """Whether an update is under way: its log says so and its process is alive."""
     try:
-        body = json.loads(path.expanduser().read_text())
+        body = json.loads(path.expanduser().read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False
     return bool(body.get("running")) and procs.alive(int(body.get("pid") or 0))
@@ -189,6 +193,7 @@ def run(
     healthy: Callable[[], bool],
     note: Callable[[str, str, str], object] = lambda reason, frm, to: None,
     rules: Callable[[str], str] = lambda sha: "",
+    kept: Callable[[], None] = lambda: None,
 ) -> dict[str, Any]:
     """Update the clone, and say why before each restart through `note(reason, from, to)`."""
     log = Log(log_path)
@@ -249,6 +254,8 @@ def run(
     log.step("verify", True, "the bridge answers")
     # RULE: an update brings the shipped rules to the repositories once the bridge answers
     log.step("rules", True, rules(after))
+    # RULE: only the test run of an update that ends updated is recorded
+    kept()
     log.step("done", True, f"now on {after[:7]}")
     return log.finish("updated", f"Updated to {after[:7]}.")
 
@@ -286,25 +293,84 @@ def failure_summary(output: str) -> str:
     return "\n".join([*failures[:NAMED], *more, summary[:200]]).strip()
 
 
-#: CPU seconds the update's test run may use: three times the suite's own budget, so only a spin reaches it.
+#: The least CPU seconds the update's test run may use: three times the suite's old budget, so only
+#: a spin reaches it. A record of recent good runs can raise the cap, never lower it.
 TESTS_CPU_CAP = 540.0
+#: The bridge's own record of the CPU seconds recent good test runs used. Only the updater writes
+#: it, and sessions are refused it, since it sets the next run's cap.
+TEST_RUNS = STATE_DIR / "update-test-runs.json"
+KEPT_RUNS = 5
 
 
-def run_tests(repo: Path, keep: Path) -> tuple[bool, str]:
+def _children_cpu() -> float:
+    """CPU seconds used so far by the child processes this one has waited for."""
+    times = os.times()
+    return times.children_user + times.children_system
+
+
+def _good(n: object) -> bool:
+    return isinstance(n, int | float) and not isinstance(n, bool) and math.isfinite(n) and n > 0
+
+
+class TestRuns:
+    """The CPU seconds of the newest good test runs, and the cap they give the next one."""
+
+    __test__ = False  # not a test class, whatever its name
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.ran: float | None = None  # this update's run, recorded only once the update is done
+
+    def seconds(self) -> list[float]:
+        try:
+            body = json.loads(self.path.expanduser().read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []
+        # RULE: a recorded run that is not a finite number above 0 is dropped
+        good = [float(n) for n in body if _good(n)] if isinstance(body, list) else []
+        return good[-KEPT_RUNS:]
+
+    def cap(self) -> tuple[float, str]:
+        """The next run's cap, and a line saying where it came from."""
+        runs = self.seconds()
+        if not runs:
+            return TESTS_CPU_CAP, f"cap {TESTS_CPU_CAP:.0f} s, no record"
+        top = max(runs)
+        # RULE: the test run cap is three times the largest of the newest five good runs and never below 540
+        cap = max(TESTS_CPU_CAP, 3 * top)
+        return cap, f"cap {cap:.0f} s = 3 × {top:.0f} s, from {len(runs)} run{'s' if len(runs) > 1 else ''}"
+
+    def keep(self) -> None:
+        """Record this update's run, once the update is done; only the newest five stay."""
+        if self.ran is not None:
+            # RULE: a sixth recorded run pushes out the oldest
+            runs = [*self.seconds(), self.ran][-KEPT_RUNS:]
+            self.path.expanduser().parent.mkdir(parents=True, exist_ok=True)
+            safefile.replace(self.path.expanduser(), json.dumps(runs) + "\n")
+
+
+def run_tests(repo: Path, keep: Path, runs: TestRuns | None = None) -> tuple[bool, str]:
     """Run the suite, keep all it printed in `keep`, and name the tests that failed."""
     uv = procs.find("uv")
     if not uv:
         return False, "uv is not installed"
     command = [uv, "run", "pytest", "-q", "-p", "no:cacheprovider", "-rfE"]
+    cap, source = runs.cap() if runs else (TESTS_CPU_CAP, f"cap {TESTS_CPU_CAP:.0f} s, no record")
     try:
         # stderr goes in with stdout, so a warning printed last cannot hide the summary.
         # A busy machine only slows the run: it is stopped on CPU, never on the clock.
-        done = cpu_watch.run(command, repo, cap=TESTS_CPU_CAP)
+        before = _children_cpu()
+        done = cpu_watch.run(command, repo, cap=cap)
+        used = _children_cpu() - before
     except (OSError, subprocess.SubprocessError) as exc:
         safefile.replace(keep, str(exc))
         return False, str(exc)
     said = f"{done.output.rstrip()}\n{done.note}\n".lstrip() if done.note else done.output
-    safefile.replace(keep, said)
+    # RULE: the kept test run names its cap and where it came from
+    safefile.replace(keep, f"{source}\n{said}")
+    # RULE: only a test run that passed and was not stopped is recorded
+    if runs is not None and done.code == 0 and not done.note and _good(used):
+        runs.ran = used
     return done.code == 0, failure_summary(said)
 
 
@@ -386,15 +452,17 @@ def main() -> int:
     parser.add_argument("--log", default=str(LOG))
     parser.add_argument("--port", type=int, default=8811)
     args = parser.parse_args()
+    runs = TestRuns(TEST_RUNS)
     outcome = run(
         args.repo,
         Path(args.log).expanduser(),
         install=lambda repo: _uv(repo, "sync", "--locked", "--all-extras"),
-        tests=lambda repo: run_tests(repo, Path(args.log).expanduser().parent / TEST_LOG),
+        tests=lambda repo: run_tests(repo, Path(args.log).expanduser().parent / TEST_LOG, runs),
         restart=_restart,
         healthy=_healthy(args.port),
         note=lambda reason, frm, to: restarts.note(STATE_DIR, reason, "update_bridge", frm=frm, to=to),
         rules=lambda sha: shipped_rules(args.repo),
+        kept=runs.keep,
     )
     return 0 if outcome["result"] in ("updated", "up_to_date") else 1
 

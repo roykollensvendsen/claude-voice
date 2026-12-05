@@ -1,0 +1,5 @@
+[[rule]]
+name = "an ask whose delivery fails after answering sending is sent again when asked again"
+file = "src/claude_voice/server.py"
+find = '^        if not delivered and asks_open\.get\(key\) is sent:$'
+replace = "        if False:"

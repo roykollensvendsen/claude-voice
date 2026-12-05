@@ -1,0 +1,6 @@
+[[rule]]
+name = "only the signed-in page reads a refused call whole"
+file = "src/claude_voice/api.py"
+find = '^\s*if await self\._bearer\(request\) or not self\._cookie\(request\):$'
+occurrence = 1
+replace = '        if not await self._allowed(request):'

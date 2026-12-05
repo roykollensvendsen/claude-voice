@@ -3,14 +3,17 @@
 Before Claude Code decides a call, the phone hook sends the session, the call's id, the tool and
 a hash of what the call would do over a Unix socket. The bridge names the sender from the kernel
 and keeps the record only for the claude process that speaks for that session. The hook never
-waits long and never stops a call; the door never answers allow or deny.
+waits long and never stops a call; the door never answers deny, and answers allow only as
+test_refused_grants.py shows.
 """
 
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -21,7 +24,7 @@ import pytest
 from fakes import FakeClaude
 from mcp.client import Client
 
-from claude_voice import denials, hook_records, phone_hook
+from claude_voice import config, denials, hook_records, phone_hook
 from claude_voice.server import build_server
 from claude_voice.sessions import SessionManager
 from claude_voice.store import Store
@@ -56,14 +59,30 @@ def under_claude(monkeypatch):
     return seen
 
 
-def test_a_call_is_hashed_by_what_it_would_do():
-    bash = phone_hook.call_hash("Bash", {"command": "ls", "description": "list"})
-    assert bash == phone_hook.call_hash("Bash", {"command": "ls", "description": "other words"})
-    assert bash != phone_hook.call_hash("Bash", {"command": "ls", "dangerouslyDisableSandbox": True})
-    edit = phone_hook.call_hash("Edit", {"file_path": "/a", "old_string": "x", "new_string": "y"})
-    assert edit == phone_hook.call_hash("Edit", {"file_path": "/a", "old_string": "z", "new_string": "y"})
-    assert edit != phone_hook.call_hash("Edit", {"file_path": "/a", "old_string": "x", "new_string": "q"})
-    assert phone_hook.call_hash("Grep", {"a": 1, "b": 2}) == phone_hook.call_hash("Grep", {"b": 2, "a": 1})
+def test_a_call_s_hash_covers_everything_the_call_would_do():
+    """A yes for one call must fit no other (#413): every field that changes what runs counts."""
+    h = phone_hook.call_hash
+    bash = h("Bash", {"command": "ls", "description": "list"}, "/w")
+    assert bash == h("Bash", {"command": "ls", "description": "other words"}, "/w")  # words only
+    assert bash != h("Bash", {"command": "ls", "dangerouslyDisableSandbox": True}, "/w")
+    assert bash != h("Bash", {"command": "ls"}, "/elsewhere")  # the same command in another folder
+    edit = {"file_path": "/a", "old_string": "x", "new_string": "y"}
+    assert h("Edit", edit) != h("Edit", {**edit, "old_string": "z"})  # it replaces other text
+    assert h("Edit", edit) != h("Edit", {**edit, "replace_all": True})  # it replaces every match
+    assert h("Edit", edit) != h("Edit", {**edit, "new_string": "q"})
+    assert h("Edit", edit) != h("Edit", {**edit, "file_path": "/b"})
+    write = {"file_path": "/a", "content": "x"}
+    assert h("Write", write) != h("Write", {**write, "content": "y"})
+    assert h("Write", write) != h("Write", {**write, "file_path": "/b"})
+    assert h("Grep", {"a": 1, "b": 2}) == h("Grep", {"b": 2, "a": 1})
+    assert h("Grep", {"a": 1}) != h("Grep", {"a": 2})
+
+
+def test_the_hook_hashes_a_call_with_the_folder_it_runs_in(tmp_path, monkeypatch):
+    sent = []
+    monkeypatch.setattr(phone_hook, "_exchange", lambda record, path, deadline: (sent.append(record), False)[1])
+    phone_hook.send_record(hook_input(cwd="/w"), tmp_path / "hook.sock")
+    assert sent[0]["hash"] == phone_hook.call_hash("Bash", {"command": "touch made.txt"}, "/w")
 
 
 def test_a_record_line_that_is_too_long_or_not_four_strings_is_dropped():
@@ -158,6 +177,33 @@ def test_a_copy_of_claude_code_is_known_by_the_file_it_was_as_the_bridge_started
     assert hook_records.claude_check([str(versions / "2.0.2")])(1234)  # a restart takes it
 
 
+def test_an_unknown_copy_beside_known_versions_is_logged_once(tmp_path, monkeypatch, caplog):
+    """Claude Code updated itself after the bridge started: its records are dropped, but not silently."""
+    versions = tmp_path / "versions"
+    versions.mkdir()
+    (versions / "2.0.2").write_bytes(b"known")
+    is_claude = hook_records.claude_check([str(versions / "2.0.2")])
+    (versions / "2.0.3").write_bytes(b"updated")
+    _runs(monkeypatch, versions / "2.0.3")
+    with caplog.at_level("WARNING", logger="claude_voice.hook_records"):
+        assert not is_claude(1234)
+        assert not is_claude(1234)  # a second record from it
+    said = [r.getMessage() for r in caplog.records if "2.0.3" in r.getMessage()]
+    assert len(said) == 1 and "restart" in said[0]
+    assert is_claude.unknown_versions() == ["2.0.3"]
+
+
+def test_a_program_outside_the_versions_folder_is_not_taken_for_a_new_copy(tmp_path, monkeypatch):
+    versions = tmp_path / "versions"
+    versions.mkdir()
+    (versions / "2.0.2").write_bytes(b"known")
+    is_claude = hook_records.claude_check([str(versions / "2.0.2")])
+    (tmp_path / "bash").write_bytes(b"a shell")
+    _runs(monkeypatch, tmp_path / "bash")
+    assert not is_claude(1234)
+    assert is_claude.unknown_versions() == []
+
+
 def hook_input(**changes):
     return {
         "hook_event_name": "PreToolUse",
@@ -193,6 +239,26 @@ async def test_the_record_socket_is_bound_inside_a_folder_only_the_owner_can_ope
     finally:
         server.close()
         await server.wait_closed()
+
+
+async def test_no_child_process_inherits_the_record_socket(tmp_path):
+    """The kernel names the process that bound the socket as its peer; a child holding it could
+    answer as the bridge. So the listening socket is never handed down (#413)."""
+    server = await hook_records.serve(held(), tmp_path / "run" / "hook.sock")
+    try:
+        assert server.sockets and not any(s.get_inheritable() for s in server.sockets)
+    finally:
+        server.close()
+        await server.wait_closed()
+
+
+def test_no_bridge_code_hands_open_files_to_a_child_process():
+    """Python closes every inherited file in a child unless told otherwise; nothing here says so."""
+    src = Path(phone_hook.__file__).parent
+    handed = [
+        p.name for p in src.rglob("*.py") if re.search(r"close_fds\s*=\s*False|pass_fds", p.read_text(encoding="utf-8"))
+    ]
+    assert handed == []
 
 
 async def test_without_peer_credentials_nothing_listens(monkeypatch, tmp_path):
@@ -306,8 +372,45 @@ def test_a_row_too_masked_to_read_is_not_read_out():
     assert "[hidden]" not in said and hook_records.TOO_HIDDEN in said and "session 11111111" in said
 
 
-def bridge(tmp_path):
-    (tmp_path / "live").mkdir()
+def test_a_refused_session_hears_its_call_is_queued_under_the_rows_id():
+    """In dontAsk mode no hook hears the refusal (denials.py), so the bridge tells the session
+    after it queues the call: which row, to carry on, and not to try again."""
+    row = denials.Row("Q3", SESSION, "manager", "Bash", "h", "touch made.txt", False)
+    told = hook_records.to_session(row)
+    assert "Q3" in told and "Bash" in told and "carry on" in told.lower() and "try it again" in told
+    assert "touch made.txt" not in told  # the session knows its own call; nothing is quoted back
+
+
+def test_a_refusal_is_told_only_to_the_session_it_refused():
+    rows = [
+        denials.Row("Q1", SESSION, "", "Bash", "h1", "x", False),
+        denials.Row("Q2", "99999999-0000-0000-0000-000000000000", "", "Edit", "h2", "y", False),
+    ]
+    live = [{"sessionId": SESSION, "name": "lead-a"}, {"sessionId": "someone-else", "name": "other"}]
+    sent = hook_records.messages(rows, live, lambda d: d["name"])
+    assert [(name, "Q1" in text) for name, text in sent] == [("lead-a", True)]
+
+
+class Delivered:
+    def __init__(self):
+        self.sent = []
+
+    async def __call__(self, name, text):
+        self.sent.append((name, text))
+        return {"delivered": True, "detail": ""}
+
+
+@pytest.fixture
+def running():
+    """A live process standing in for the refused session's claude, so the bridge lists it."""
+    started = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    yield started.pid
+    started.kill()
+    started.wait()
+
+
+def bridge(tmp_path, **more):
+    (tmp_path / "live").mkdir(parents=True)
     (tmp_path / "projects" / "-home-x").mkdir(parents=True)
     m = SessionManager(Store(tmp_path / "b.db"), project_root=tmp_path, client_factory=FakeClaude())
     return build_server(
@@ -318,8 +421,46 @@ def bridge(tmp_path):
         org_folders=[],
         projects_dir=tmp_path / "projects",
         refusals_state=tmp_path / "state.json",
+        manager_delivery_seconds=0.05,
         proof=True,  # starts no plugins, whatever settings it finds
+        **more,
     )
+
+
+def test_the_bridge_takes_the_phone_s_yes_only_as_its_settings_say(tmp_path):
+    settings = config.load(tmp_path / "none.toml", env={"HOME": str(tmp_path)})
+    assert bridge(tmp_path / "a", repo_config=settings).refusals.yes_on is False
+    on = dataclasses.replace(settings, refused_yes=True)
+    assert bridge(tmp_path / "b", repo_config=on).refusals.yes_on is True
+
+
+async def test_the_bridge_tells_a_running_session_of_the_owner_s_yes(tmp_path):
+    sent = []
+
+    async def deliver(name, said):
+        sent.append((name, said))
+        return {"delivered": True}
+
+    server = bridge(tmp_path, deliver=deliver)
+    record = {"pid": os.getpid(), "sessionId": SESSION, "cwd": str(tmp_path), "name": "builder", "status": "idle"}
+    (tmp_path / "live" / f"{os.getpid()}.json").write_text(json.dumps(record), encoding="utf-8")
+    server.refusals.tell(SESSION, hook_records.told("Q1"))
+    await asyncio.gather(*server.deliveries_in_flight)
+    assert sent == [("builder", hook_records.told("Q1"))]
+
+
+async def test_the_bridge_tells_the_refused_session_its_queued_row(tmp_path, me, monkeypatch, running):
+    deliver = Delivered()
+    server = bridge(tmp_path, deliver=deliver)
+    record = {"pid": running, "sessionId": SESSION, "cwd": str(tmp_path), "name": "lead-a", "status": "idle"}
+    (tmp_path / "live" / f"{running}.json").write_text(json.dumps(record), encoding="utf-8")
+    recorded(server.refusals, me, "t1", "touch made.txt", monkeypatch)
+    transcript_lines(tmp_path / "projects" / "-home-x" / f"{SESSION}.jsonl", "t1", "touch made.txt")
+    await asyncio.wait_for(server.refusals_tell(), 5)
+    for _ in range(5):
+        await asyncio.sleep(0)
+    assert [name for name, _ in deliver.sent] == ["lead-a"]
+    assert "Q1" in deliver.sent[0][1]
 
 
 async def call_tool(server, name, **args):
@@ -400,7 +541,22 @@ def test_a_hook_with_no_runtime_variable_still_sends_its_record(monkeypatch, tmp
     folder = runtime(tmp_path)
     monkeypatch.setattr(phone_hook, "RUN_USER", tmp_path)
     sent = []
-    monkeypatch.setattr(phone_hook, "_send", lambda record, path: sent.append(path))
+    monkeypatch.setattr(phone_hook, "_exchange", lambda record, path, deadline: (sent.append(path), False)[1])
     hook_input = {"hook_event_name": "PreToolUse", "session_id": SESSION, "tool_use_id": "t1", "tool_name": "Bash"}
     phone_hook.record_call({**hook_input, "tool_input": {"command": "ls"}})
     assert sent == [folder / "claude-voice" / "hook.sock"]
+
+
+async def test_update_status_says_to_restart_for_a_copy_the_bridge_does_not_know(tmp_path, monkeypatch):
+    server = bridge(tmp_path)
+    assert "Restart the bridge" not in (await call_tool(server, "update_status"))["say"]
+    versions = tmp_path / "versions"
+    versions.mkdir()
+    (versions / "2.0.2").write_bytes(b"known")
+    server.refusals.is_claude = hook_records.claude_check([str(versions / "2.0.2")])
+    (versions / "2.0.3").write_bytes(b"updated")
+    _runs(monkeypatch, versions / "2.0.3")
+    server.refusals.is_claude(1234)
+    status = await call_tool(server, "update_status")
+    assert "Restart the bridge to know Claude Code 2.0.3" in status["say"]
+    assert status["unknown_claude_versions"] == ["2.0.3"]

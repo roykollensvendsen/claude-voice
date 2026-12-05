@@ -1,5 +1,5 @@
 [[rule]]
 name = "a refused call that matches its record is news for the voice"
 file = "src/claude_voice/server.py"
-find = '^\s*for row in refusals\.scan\(\) if refusals else \[\]:$'
+find = '^\s*for row in queued:$'
 replace = '        for row in []:'

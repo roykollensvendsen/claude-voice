@@ -276,7 +276,10 @@ def test_the_box_log_never_grows_past_two_files_of_its_limit(tmp_path, repo, hom
     assert sorted(p.name for p in log.parent.iterdir()) == ["boxes.jsonl", "boxes.jsonl.1"]
     assert log.stat().st_size <= 600 + 300 and older.stat().st_size <= 600 + 300
     counted = boxes.report(log, datetime(2026, 11, 24).date(), UTC).splitlines()[1]
-    assert counted.startswith(f"{len(log.read_text().splitlines()) + len(older.read_text().splitlines())} boxes")
+    assert counted.startswith(
+        f"{len(log.read_text(encoding='utf-8').splitlines()) + len(older.read_text(encoding='utf-8').splitlines())}"
+        " boxes"
+    )
 
 
 def test_the_causes_of_waiting_boxes_are_read_from_the_end_of_the_log_only(tmp_path, repo, home, monkeypatch):

@@ -1,0 +1,5 @@
+[[rule]]
+name = "a lapsed claim is taken over, logged, and its old holder told"
+file = "src/claude_voice/claims.py"
+find = '^\s*self\._log\(now, repo, issue, holder, "taken over", old\)$'
+replace = '        pass'

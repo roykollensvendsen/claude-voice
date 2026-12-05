@@ -2,7 +2,9 @@
 
 `cv ls` lists every role and what it is doing; `cv peek <role>` shows the last lines of its
 tmux pane. Neither changes anything: a pane is only read, never typed into. `cv up <role>`
-brings back a role the bridge started, whose session ended.
+brings back a role the bridge started, whose session ended. `cv claim <repo> <issue>` and
+`cv release <repo> <issue>` hold or let go of an issue for the role this terminal runs in.
+`cv free <repo> <issue> --reason <why>` lets a manager role free any role's claim.
 """
 
 from __future__ import annotations
@@ -15,7 +17,20 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
-from . import config, doctor, events, procs, role_start, role_up, roles, roster
+from . import (
+    claims_door,
+    config,
+    doctor,
+    events,
+    hook_records,
+    phone_hook,
+    procs,
+    role_start,
+    role_up,
+    roles,
+    roster,
+    worker_cap,
+)
 
 WIDTH = 39  # a line of `cv ls` stays under 40 characters, to fit a phone
 ORGANISATION_WIDTH = 10
@@ -104,16 +119,35 @@ def _home(env: Mapping[str, str]) -> Path:
     return Path(env.get("HOME") or Path.home())
 
 
+def capped(cap: int | None, counted: Callable[[], list[int]], live: Callable[[], list[dict[str, Any]]]) -> role_up.Cap:
+    """The worker cap as `cv up` checks it. It cannot tell builders from the roles that coordinate,
+    as the bridge can, so it counts every Claude Code session and holds back every role."""
+
+    def check(_record: role_up.Record) -> str | None:
+        # RULE: cv up counts every Claude Code session against the cap
+        return worker_cap.refusal(cap, counted(), worker_cap.names(live())) if cap is not None else None
+
+    return check
+
+
 def machine(home: Path) -> role_up.Machine:
     """The real computer, as `cv up` reads and runs it."""
     repos = config.load(config.FILE, own_clone=roles.own_clone())
+
+    def live() -> list[dict[str, Any]]:
+        return events.read_live(home / ".claude" / "sessions")
+
+    def counted() -> list[int]:
+        return worker_cap.running(hook_records.claude_check(procs.claude_copies()))
+
     return role_up.Machine(
         home=home,
         table=role_start.table(repos, roles.USER_FILE),
         host=doctor.RealHost(),
         cli=procs.claude_or_fail(),
-        live=lambda: events.read_live(home / ".claude" / "sessions"),
+        live=live,
         model=repos.sessions.model,
+        cap=capped(repos.sessions.max_workers, counted, live),
     )
 
 
@@ -127,6 +161,39 @@ def up(role: str, home: Path, make: Callable[[Path], role_up.Machine] = machine)
     for line in out:
         sys.stdout.write(line + "\n")
     return 0
+
+
+def claim(do: str, repo: str, issue: int, files: list[str], reason: str | None = None) -> int:
+    """`cv claim`, `cv release` and `cv free`: ask the bridge's claims door, as the role this
+    terminal runs in. Only a manager role's `free` is answered, and it carries a reason."""
+    path = phone_hook.claims_socket()
+    request: dict[str, object] = {"do": do, "repo": repo, "issue": issue, "files": files}
+    if reason is not None:
+        request["reason"] = reason
+    said = claims_door.ask(path, request) if path else {"ok": False, "say": claims_door.NO_BRIDGE}
+    if said["ok"]:
+        sys.stdout.write(f"{said['say']}\n")
+    else:
+        sys.stderr.write(f"cv: {said['say']}\n")
+    # RULE: a refused claim says why and exits with an error
+    return 0 if said["ok"] else 1
+
+
+def _door_commands(sub: Any) -> None:
+    """`cv claim`, `cv release` and `cv free`, each naming a repository and an issue."""
+    doors = (
+        ("claim", "claim an issue for this role"),
+        ("release", "release this role's claim"),
+        ("free", "free any role's claim, from a manager role"),
+    )
+    for do, said in doors:
+        door = sub.add_parser(do, help=said)
+        door.add_argument("repo", help="the repository, as owner/name")
+        door.add_argument("issue", type=int, help="the issue's number")
+        if do == "claim":
+            door.add_argument("--file", action="append", default=[], help="a file the work expects to touch")
+        if do == "free":
+            door.add_argument("--reason", required=True, help="why the claim is freed; it is logged")
 
 
 def main(
@@ -144,9 +211,14 @@ def main(
     peek_cmd.add_argument("role", help="a role, or <organisation>/<role>")
     up_cmd = sub.add_parser("up", help="bring back a role the bridge started, whose session ended")
     up_cmd.add_argument("role", help="a role from the roles file, such as builder")
+    _door_commands(sub)
     parsed = parser.parse_args(sys.argv[1:] if argv is None else argv)
     if parsed.command == "up":
         return up(parsed.role, home, make)
+    if parsed.command in ("claim", "release", "free"):
+        return claim(
+            parsed.command, parsed.repo, parsed.issue, getattr(parsed, "file", []), getattr(parsed, "reason", None)
+        )
     return read(parsed, home, run)
 
 

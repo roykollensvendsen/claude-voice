@@ -102,6 +102,7 @@ the bridge says which are missing, with the exact fix, through its
 | `list_replies` | the replies not yet confirmed heard, older ones too, for when `whats_new` says some wait |
 | `fleet_recap` | every session in one call, each with a line on what it is doing |
 | `plugins_status` | every running plugin asked how it is at once, a few seconds each: who answered and how, who failed, and who was too slow; only a status tool the plugin marks read-only is called |
+| `use_read_tool` | a plugin's read-only tool that the call was not given, such as one from a plugin that started later; it never reaches a bridge tool or one that changes anything, and `[voice] dispatcher = false` leaves it out |
 | `get_active_session`, `set_active_session` | the session the owner talks to, chosen on the companion page or by voice |
 | `check_dependencies` | which dependencies are missing for full use of the bridge, and the exact fix for each |
 | `update_bridge` | update claude-voice: pull, install, test, restart, and roll back if anything fails |
@@ -117,6 +118,7 @@ the bridge says which are missing, with the exact fix, through its
 | `list_sessions` | the sessions this bridge started, and every one running on the computer |
 | `session_tree` | the sessions as a tree, including which ones have been messaging each other |
 | `org_chart` | who handles what: each programme's roles, who fills them and whether they run, from the [org chart](docs/org-chart.md); a session can then be named by its address, such as `voice/manager` |
+| `claims_list` | which role holds which issue, and the files each expects to touch; claims that expect the same file are listed as overlaps, which refuse nothing. Roles claim with `cv claim` |
 | `list_active_sessions` | every Claude Code session running on the computer now, terminal or background |
 | `start_active_session` | start a new Claude Code session in the background, ready to talk to at once; with `create_folder`, a new project folder by a plain name under the root, only when asked |
 | `start_role` | start a session for a role, such as `contribute`: say what to change in claude-voice and get a pull request |
@@ -499,6 +501,7 @@ claude_voice_mobile = "~/src/claude-voice-mobile"  # the phone app's clone; defa
 remote_control = true                        # a started session can be opened in the Claude app
 launch = "terminal"                          # or "background"
 terminal_command = "kitty --directory {cwd}" # default: gnome-terminal, kgx, konsole or xterm, the first found
+max_workers = 12                             # no builder starts while this many Claude Code sessions run; default: no cap
 
 [budgets]                                    # seconds each kind of client is answered within
 claude_app = 8
