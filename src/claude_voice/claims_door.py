@@ -35,6 +35,7 @@ NOT_BOUND = (
     " or its claim lapses after two hours without movement."
 )
 NO_BRIDGE = "No bridge is listening for claims here; is it running on this machine?"
+NO_DOOR_HERE = "Claims are not available on Windows: this system cannot name the process that asks."
 MALFORMED = "Refused: a request is one line of JSON with do, repo, issue and an optional files list."
 NOT_MANAGER = "Refused: only a role the org file marks as manager frees another role's claim."
 
@@ -155,6 +156,8 @@ async def _take(
 
 def ask(path: Path, request: dict[str, Any]) -> dict[str, Any]:
     """Send one request to the bridge's door and read its answer: the client side, for cv."""
+    if sys.platform == "win32":
+        return {"ok": False, "say": NO_DOOR_HERE}
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as line:
             line.settimeout(ASK_SECONDS)
