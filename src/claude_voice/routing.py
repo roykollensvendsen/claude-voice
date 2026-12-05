@@ -949,7 +949,7 @@ def _shape(ask: Ask, read_only: Iterable[str]) -> bool:
 
 def _git_out(folder: str, *args: str) -> str | None:
     try:
-        found = subprocess.run(["git", "-C", folder, *args], capture_output=True, text=True, timeout=5, check=False)
+        found = safe_git.run("-C", folder, *args, capture_output=True, text=True, timeout=5, check=False)
     except (OSError, subprocess.SubprocessError):
         return None
     return found.stdout.strip() if found.returncode == 0 and found.stdout.strip() else None
