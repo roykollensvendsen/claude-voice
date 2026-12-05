@@ -517,3 +517,18 @@ def test_the_base_may_be_a_commit_no_branch_points_at(monkeypatch, tmp_path):
     copy = tmp_path / "copy"
     ratchet.copy_of(behind, copy)
     assert _git(copy, "rev-parse", "HEAD") == behind
+
+
+def test_the_copy_of_the_base_carries_its_history(monkeypatch, tmp_path):
+    """Main's own tests prove some things from git history, and fail in a shallow copy (#632)."""
+    here = tmp_path / "clone"
+    here.mkdir()
+    _git(here, "init", "-q", "-b", "main")
+    who = ("-c", "user.name=t", "-c", "user.email=t@example.com")
+    for message in ("first", "base"):
+        _git(here, *who, "commit", "-q", "--allow-empty", "-m", message)
+    monkeypatch.setattr(ratchet, "ROOT", here)
+    copy = tmp_path / "copy"
+    ratchet.copy_of("main", copy)
+    assert _git(copy, "rev-parse", "--is-shallow-repository") == "false"
+    assert _git(copy, "rev-parse", "HEAD~1") == _git(here, "rev-parse", "main~1")
