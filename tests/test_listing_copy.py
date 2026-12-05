@@ -93,6 +93,10 @@ def test_the_listing_copy_is_written_whole_and_readable_by_the_owner_only(tmp_pa
     assert [p.name for p in copy.parent.iterdir()] == [listing_copy.FILE_NAME]  # no partial file left
 
 
+POSIX_LINKS = pytest.mark.skipif(sys.platform == "win32", reason="planting a link on Windows needs admin rights")
+
+
+@POSIX_LINKS
 def test_a_link_planted_at_the_listing_copy_is_not_followed(tmp_path):
     target = tmp_path / "elsewhere.json"
     target.write_text(json.dumps({"garage": {"garage_status": STATUS}}), encoding="utf-8")
@@ -105,6 +109,7 @@ def test_a_link_planted_at_the_listing_copy_is_not_followed(tmp_path):
     assert not copy.is_symlink() and set(json.loads(copy.read_text(encoding="utf-8"))) == {"tv"}
 
 
+@POSIX_LINKS
 def test_the_listing_copy_is_written_through_a_fresh_file_that_no_link_can_stand_in_for(tmp_path):
     target = tmp_path / "elsewhere.txt"
     target.write_text("left alone", encoding="utf-8")
