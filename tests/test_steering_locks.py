@@ -147,6 +147,60 @@ def test_a_reader_s_option_that_writes_or_runs_is_refused(repo, home, command):
     assert judge(command.format("CLAUDE.md"), repo, home) == "ask"
 
 
+@pytest.mark.parametrize("name", DENIED + ASKED)
+@pytest.mark.parametrize(
+    "read",
+    [
+        'git -C . grep -n -F -e "Write(" -- src {} README.md',
+        "git grep -nIF --max-depth=2 --cached x -- {}",
+        "git grep --ignore-case --files-with-matches -f patterns HEAD -- {}",
+        "git grep --no-index -c x -- {}",
+        "git cat-file -p {}",
+        "git -C . cat-file -s {}",
+    ],
+)
+def test_git_grep_and_cat_file_read_a_steering_file_unasked(repo, home, name, read):
+    assert judge(read.format(name), repo, home) is None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git grep -O x -- {}",
+        "git grep -nO x -- {}",
+        "git grep -Oecho x -- {}",
+        "git grep --open=echo x -- {}",
+        "git grep --open-files-in-pager=echo x -- {}",
+        "git grep --textconv x -- {}",
+        "git grep --recurse-submodules x -- {}",
+        "git grep --foo x -- {}",
+        "git -c core.pager=echo grep x -- {}",
+    ],
+)
+def test_git_grep_reads_a_steering_file_only_with_the_options_on_its_list(repo, home, command):
+    """git takes any unique start of a long option, so only listed options pass: `--open=echo` runs echo."""
+    assert judge(command.format(".claude/hooks/a.sh"), repo, home) == "deny"
+    assert judge(command.format("CLAUDE.md"), repo, home) == "ask"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git cat-file --filters {}",
+        "git cat-file --filt {}",
+        "git cat-file --textc {}",
+        "git cat-file --batch {}",
+        "git cat-file --batch-check {}",
+        "git cat-file --batch-command {}",
+        "git cat-file -p -t {}",
+        "git cat-file -p HEAD {}",
+    ],
+)
+def test_git_cat_file_reads_a_steering_file_only_with_one_listed_option_and_one_object(repo, home, command):
+    assert judge(command.format(".claude/hooks/a.sh"), repo, home) == "deny"
+    assert judge(command.format("CLAUDE.md"), repo, home) == "ask"
+
+
 @pytest.mark.parametrize(
     "command",
     [
