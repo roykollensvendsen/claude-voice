@@ -1,0 +1,5 @@
+[[rule]]
+name = "the surface bridge binds no port"
+file = "scripts/tool_surface.py"
+find = '^\s*raise RuntimeError\(f"the surface bridge tried to bind \{address!r\}"\)$'
+replace = 'return None'

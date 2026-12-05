@@ -1,0 +1,11 @@
+# The settings of the bridge whose tools scripts/tool_surface.py lists. Every name here is
+# made up: one plugin, answered in memory by stand_ins.py, and one machine that is never reached.
+
+[plugins.porch]
+command = "porch-light-mcp"
+args = ["--simulated"]
+cwd = "~/plugins/porch-light"
+tools = ["porch_status", "porch_request"]
+
+[machines.desk-b]
+address = "100.64.0.9"
