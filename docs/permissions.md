@@ -725,6 +725,11 @@ phone hook, the GitHub command check and the org rules. In that checkout, a
 session can't write them. In a worktree it can, since nothing runs from there.
 The list is the group "own checkout" in `permissions.json`.
 
+Installing the phone hook asks the owner first, by its own file or by the
+bridge's command. The hook then runs as the owner on every call. These asks
+catch the usual spellings only. The lane users are the real boundary against a
+script that writes the settings by hand.
+
 git settings that run code are refused in the settings file for the global
 forms. The session hook refuses them in every form, including `git -c` and
 `git --config-env`. The one

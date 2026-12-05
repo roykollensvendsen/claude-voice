@@ -150,6 +150,10 @@
     "a new worktree whose path climbs out of the worktrees folder": [
       "Bash(git worktree add *..*)"
     ],
+    "installing the phone hook, which then runs as the owner on every call": [
+      "Bash(*phone_hook.py --install*)",
+      "Bash(claude-voice phone-hook install*)"
+    ],
     "changing the session's own settings": [
       "Edit(./.claude/**)"
     ],

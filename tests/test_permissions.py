@@ -1186,6 +1186,23 @@ def test_a_new_worktree_anywhere_else_asks_first(command):
     assert decision(_for_home(), command) == "asked"
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        "python3 -I -S /h/claude-voice/src/claude_voice/phone_hook.py --install",
+        "python3 src/claude_voice/phone_hook.py --install /h/.claude/settings.json",
+        "uv run python src/claude_voice/phone_hook.py --install",
+        "claude-voice phone-hook install",
+        "claude-voice phone-hook install /h/.claude/settings.json",
+    ],
+)
+def test_installing_the_phone_hook_asks_the_owner_even_where_an_allow_rule_matches(command):
+    """The hook runs as the owner on every call, so installing it is the owner's own step."""
+    shipped = permissions.load()
+    everything = permissions.Rules(allow=["Bash(*)"], deny=shipped.deny, ask=shipped.ask)
+    assert decision(everything, command) == "asked"
+
+
 # -- acting in the owner's name through the voice connector ----------------------------
 
 #: Plugin tools that carry out what the owner said yes to. The bridge's own tools are read
