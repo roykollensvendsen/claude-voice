@@ -35,6 +35,7 @@ FIXTURES = ROOT / "tests" / "fixtures" / "tool_surface"
 #: The line a commit message holds when the commit only moves code, so the surface must not change.
 MARK = "Tool-surface: unchanged"
 SUM = "tool surface sum: "
+MADE_UP_SECRET = "made-up-only-for-the-tool-surface-bridge-0000"
 
 
 # -- the surface -------------------------------------------------------------------------------
@@ -84,6 +85,7 @@ def bridge(fixtures: Path, home: Path) -> Any:
     import stand_ins  # type: ignore[import-not-found]  # the fixture's own module
 
     from claude_voice import config
+    from claude_voice.oauth import OAuthProvider
     from claude_voice.server import build_server
     from claude_voice.sessions import SessionManager
     from claude_voice.store import Store
@@ -95,8 +97,13 @@ def bridge(fixtures: Path, home: Path) -> Any:
     def unreached(*_: Any) -> Any:
         raise RuntimeError("the surface bridge never reaches a machine")
 
+    store = Store(home / "bridge.db")
+    # A provider is what makes the bridge add its consent page and the page API's routes.
+    # Its secret and token are made up for this bridge, which no one can reach.
+    oauth = OAuthProvider(store, MADE_UP_SECRET, "http://127.0.0.1:8811", static_token=MADE_UP_SECRET)
     return build_server(
-        SessionManager(Store(home / "bridge.db"), project_root=home),
+        SessionManager(store, project_root=home),
+        oauth=oauth,
         conversations=lambda **_: [],
         live_dir=home / "live",
         repo_config=repos,
@@ -127,8 +134,18 @@ async def listed(server: Any) -> dict[str, Any]:
             "resource_templates": _plain((await c.list_resource_templates()).resource_templates),
             "prompts": _plain((await c.list_prompts()).prompts),
         }
-    routes = [[r.path, sorted(getattr(r, "methods", None) or [])] for r in server._custom_starlette_routes]
-    return {"instructions": server.instructions, "routes": sorted(routes), **offered}
+    return {"instructions": server.instructions, "routes": web_routes(server), **offered}
+
+
+def web_routes(server: Any) -> list[list[Any]]:
+    """Each web route of the app the bridge serves, as build_app makes it: path, methods, kind."""
+    from claude_voice.server import build_app
+
+    app: Any = build_app(server)
+    while not hasattr(app, "routes") and hasattr(app, "app"):  # the app inside each wrapper
+        app = app.app
+    found = [[r.path, sorted(getattr(r, "methods", None) or []), type(r).__name__] for r in app.routes]
+    return sorted(found)
 
 
 def surface(fixtures: Path = FIXTURES) -> str:

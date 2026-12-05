@@ -44,6 +44,12 @@ def test_the_surface_holds_the_bridges_own_tools_and_the_fixtures_plugin_and_mac
     assert {"health", "whats_new", "porch_status", "porch_request", "desk-b_agent_info"} <= names(shown)
 
 
+def test_the_surface_holds_the_web_routes_of_the_page_api_the_consent_page_and_the_health_check(surface):
+    paths = {route[0] for route in surface[0]["routes"]}
+    assert any(path.startswith("/api/v1/") for path in paths)
+    assert {"/oauth/consent", "/healthz"} <= paths
+
+
 def test_two_dumps_of_the_same_code_have_the_same_sum(surface):
     assert dumped()[1] == surface[1]
     assert re.fullmatch(r"[0-9a-f]{64}", surface[1])
@@ -51,6 +57,7 @@ def test_two_dumps_of_the_same_code_have_the_same_sum(surface):
 
 def test_the_surface_names_no_home_folder_user_or_host(surface):
     text = json.dumps(surface[0])
+    assert tool_surface.MADE_UP_SECRET not in text
     for private in (str(pathlib.Path.home()), getpass.getuser(), socket.gethostname()):
         assert not re.search(rf"(?<![\w-]){re.escape(private)}(?![\w-])", text), private
 
