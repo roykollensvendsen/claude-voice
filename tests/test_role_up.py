@@ -321,6 +321,18 @@ def test_cv_up_counts_every_claude_code_session_against_the_cap():
     assert cv.capped(None, lambda: [11, 12], lambda: rows)(record) is None
 
 
+def test_cv_up_wakes_a_role_that_does_not_build_even_at_the_cap():
+    rows = [{"pid": 11, "name": "b7"}, {"pid": 12, "sessionId": "s12"}]
+    builds = lambda record: record.name.startswith("builder")  # noqa: E731
+    at_cap = cv.capped(2, lambda: [11, 12], lambda: rows, builds=builds)
+    assert at_cap(role_up.Record("manager", ID, "/work")) is None
+    assert at_cap(role_up.Record("builder", ID, "/work")) is not None
+
+
+def test_a_role_the_org_chart_cannot_place_counts_as_a_builder_at_cv_up(tmp_path):
+    assert cv.builds_in([tmp_path])(role_up.Record("manager", ID, str(tmp_path))) is True
+
+
 def test_a_role_whose_name_claude_code_lists_as_running_is_not_started_again(place):
     live = []
     claude = Claude(live, agents=json.dumps([{"sessionId": OTHER, "name": "builder", "kind": "background"}]))

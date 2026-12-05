@@ -1,5 +1,5 @@
 [[rule]]
 name = "cv up counts every Claude Code session against the cap"
 file = "src/claude_voice/cv.py"
-find = '^        return worker_cap\.refusal\(cap, counted\(\), worker_cap\.names\(live\(\)\)\) if cap is not None else None$'
+find = '^        return worker_cap\.refusal\(cap, counted\(\), worker_cap\.names\(live\(\)\)\)$'
 replace = '        return None'
