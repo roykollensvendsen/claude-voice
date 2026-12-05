@@ -93,6 +93,29 @@ def test_the_listing_copy_is_written_whole_and_readable_by_the_owner_only(tmp_pa
     assert [p.name for p in copy.parent.iterdir()] == [listing_copy.FILE_NAME]  # no partial file left
 
 
+def test_a_link_planted_at_the_listing_copy_is_not_followed(tmp_path):
+    target = tmp_path / "elsewhere.json"
+    target.write_text(json.dumps({"garage": {"garage_status": STATUS}}), encoding="utf-8")
+    copy = tmp_path / "state" / listing_copy.FILE_NAME
+    copy.parent.mkdir()
+    copy.symlink_to(target)
+    assert listing_copy.read(copy) == {}
+    listing_copy.save(copy, "tv", {"tv_status": STATUS})
+    assert json.loads(target.read_text(encoding="utf-8")) == {"garage": {"garage_status": STATUS}}
+    assert not copy.is_symlink() and set(json.loads(copy.read_text(encoding="utf-8"))) == {"tv"}
+
+
+def test_the_listing_copy_is_written_through_a_fresh_file_that_no_link_can_stand_in_for(tmp_path):
+    target = tmp_path / "elsewhere.txt"
+    target.write_text("left alone", encoding="utf-8")
+    copy = tmp_path / "state" / listing_copy.FILE_NAME
+    copy.parent.mkdir()
+    (copy.parent / f".{copy.name}.partial").symlink_to(target)
+    listing_copy.save(copy, "garage", {"garage_status": STATUS})
+    assert target.read_text(encoding="utf-8") == "left alone"
+    assert set(json.loads(copy.read_text(encoding="utf-8"))) == {"garage"}
+
+
 def test_a_copy_over_its_size_cap_is_not_written(tmp_path, monkeypatch):
     copy = tmp_path / listing_copy.FILE_NAME
     monkeypatch.setattr(listing_copy, "MAX_BYTES", 50)

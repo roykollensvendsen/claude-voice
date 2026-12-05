@@ -5,13 +5,15 @@ The copy is written only from a listing the bridge has just checked against the 
 and read only through that approval again: an entry is offered only when its fingerprint is the
 one the owner approved (plugins.stored_listing). A copy that is missing, unreadable, too big or
 not JSON lists nothing, and the bridge goes on as without it. It is kept beside the bridge's other
-state, written whole through a temporary file, readable by the owner only.
+state, written whole through a fresh temporary file, readable by the owner only, and never read
+or written through a link.
 """
 
 import contextlib
 import json
 import logging
 import os
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -39,11 +41,14 @@ def read(path: Path | None) -> dict[str, Any]:
     if path is None:
         return {}
     try:
-        # RULE: a copy over its size cap is not read
-        if path.stat().st_size > MAX_BYTES:
-            log.warning("%s is over %d bytes, so it is not read", path, MAX_BYTES)
-            return {}
-        found = json.loads(path.read_text(encoding="utf-8"))
+        # RULE: a link planted at the listing copy is not followed
+        handle = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(handle, "rb") as source:
+            # RULE: a copy over its size cap is not read
+            if os.fstat(source.fileno()).st_size > MAX_BYTES:
+                log.warning("%s is over %d bytes, so it is not read", path, MAX_BYTES)
+                return {}
+            found = json.loads(source.read().decode("utf-8"))
     except (OSError, ValueError):
         return {}
     return found if isinstance(found, dict) else {}
@@ -59,13 +64,18 @@ def save(path: Path, name: str, listing: dict[str, dict[str, Any]]) -> None:
         log.warning("the listing copy would be over %d bytes, so %s is not kept", MAX_BYTES, name)
         return
     path.parent.mkdir(parents=True, exist_ok=True)
-    partial = path.with_name(f".{path.name}.partial")
-    # RULE: the listing copy is written whole and readable by the owner only
-    handle = os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(handle, "w", encoding="utf-8") as out:
-        out.write(text)
-    os.chmod(partial, 0o600)
-    os.replace(partial, path)
+    # RULE: the listing copy is written through a fresh file that no link can stand in for
+    handle, partial = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".partial")
+    try:
+        # RULE: the listing copy is written whole and readable by the owner only
+        os.fchmod(handle, 0o600)
+        with os.fdopen(handle, "w", encoding="utf-8") as out:
+            out.write(text)
+        os.replace(partial, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(partial)
+        raise
 
 
 def keep(path: Path | None, name: str, listing: dict[str, dict[str, Any]]) -> None:
