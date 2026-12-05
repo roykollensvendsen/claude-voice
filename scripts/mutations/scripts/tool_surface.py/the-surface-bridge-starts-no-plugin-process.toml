@@ -1,0 +1,5 @@
+[[rule]]
+name = "the surface bridge starts no plugin process"
+file = "scripts/tool_surface.py"
+find = '^\s*if program in plugin_commands:$'
+replace = 'if False:'
