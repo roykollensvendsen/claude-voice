@@ -2068,24 +2068,27 @@ def build_server(
         # RULE: a builder whose name is taken is refused, never given a suffix
         if start.name in renames.taken(live_sessions()):
             raise ToolError(f"{start.name} is running already. Stop it before starting it again")
-        below_cap()
+        why = over_cap()
+        if why:
+            raise ToolError(why)
         return start.name
 
     def builds(folder: str | None, name: str) -> bool:
         role = org_now().place(folder, [name]).role
         return role is not None and role.builds()
 
-    def below_cap() -> None:
-        """Refuse a builder start once the machine runs as many Claude Code sessions as the cap."""
+    def over_cap() -> str | None:
+        """Why a builder may not start: the machine runs as many Claude Code sessions as the cap."""
         cap = repos.sessions.max_workers
         if cap is None:
-            return
+            return None
         # RULE: the worker cap leaves out the coordinating roles the bridge launched
         counted = [pid for pid in claude_sessions() if pid not in coordinating()]
-        names = {int(d["pid"]): str(d.get("name") or d.get("sessionId")) for d in live_sessions() if d.get("pid")}
-        why = worker_cap.refusal(cap, counted, names)
-        if why:
-            raise ToolError(why)
+        return worker_cap.refusal(cap, counted, worker_cap.names(live_sessions()))
+
+    def wake_cap(record: role_up.Record) -> str | None:
+        """The cap on a resume: a woken builder takes memory like a started one."""
+        return over_cap() if builds(record.folder, record.name) else None
 
     def coordinating() -> set[int]:
         """The processes of the roles the bridge launched that the org chart does not make builders."""
@@ -2231,7 +2234,8 @@ def build_server(
                 raise ToolError(
                     f"{role} does not hold {where}#{issue}, and a resume claims nothing. Nothing was woken."
                 )
-        machine = waking()
+        # RULE: a resume at the worker cap is refused
+        machine = replace(waking(), cap=wake_cap)
         try:
             # RULE: a resume through start_role passes every check cv up makes, and never starts fresh
             said, record = await asyncio.to_thread(role_up.wake, role, machine, store)

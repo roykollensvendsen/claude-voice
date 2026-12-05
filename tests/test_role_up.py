@@ -98,7 +98,7 @@ def place():
     return real
 
 
-def machine(place, claude=None, host=None, live=None, table=None):
+def machine(place, claude=None, host=None, live=None, table=None, cap=lambda record: None):
     live = [] if live is None else live
     clock = Clock()
     return role_up.Machine(
@@ -111,6 +111,7 @@ def machine(place, claude=None, host=None, live=None, table=None):
         sleep=clock.sleep,
         clock=clock,
         projects=_home() / ".claude" / "projects",
+        cap=cap,
     )
 
 
@@ -277,6 +278,47 @@ def test_cv_up_never_starts_a_role_whose_conversation_or_name_is_running(place):
     claude = Claude(live)
     assert "claude attach builder" in refused(place, claude=claude, live=live)
     assert claude.starts == []
+
+
+def test_a_resume_at_the_worker_cap_is_refused_and_wakes_nothing(place):
+    """A woken role takes memory like a started one, so cv up passes the cap as start_role does."""
+    live = []
+    claude = Claude(live)
+    seen = []
+
+    def full(record):
+        seen.append(record.name)
+        return "2 Claude Code sessions run, and the cap is 2. Stop one first: b7, b8"
+
+    assert "the cap is 2" in refused(place, claude=claude, live=live, cap=full)
+    assert claude.starts == [] and seen == ["builder"]
+
+
+def test_a_machine_that_cannot_count_its_sessions_wakes_nothing(place):
+    live = []
+    claude = Claude(live)
+    uncounted = role_up.Machine(
+        home=_home(),
+        table={"builder": {"folder": place}},
+        host=ReadyHost(),
+        cli=CLI,
+        live=lambda: live,
+        run=claude,
+        projects=_home() / ".claude" / "projects",
+    )
+    with pytest.raises(role_up.Refused, match="no way to count the running sessions"):
+        role_up.up("builder", uncounted)
+    assert claude.starts == []
+
+
+def test_cv_up_counts_every_claude_code_session_against_the_cap():
+    record = role_up.Record("builder", ID, "/work")
+    rows = [{"pid": 11, "name": "b7"}, {"pid": 12, "sessionId": "s12"}]
+    assert "2 Claude Code sessions run, and the cap is 2. Stop one first: b7, s12" == cv.capped(
+        2, lambda: [11, 12], lambda: rows
+    )(record)
+    assert cv.capped(3, lambda: [11, 12], lambda: rows)(record) is None
+    assert cv.capped(None, lambda: [11, 12], lambda: rows)(record) is None
 
 
 def test_a_role_whose_name_claude_code_lists_as_running_is_not_started_again(place):
