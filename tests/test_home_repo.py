@@ -148,6 +148,15 @@ def test_a_cd_behind_a_wrapper_is_followed(home, tmp_path, wrapper):
     assert said(f"{wrapper} cd {shlex.quote(str(tmp_path))} && gh pr list", home)
 
 
+@pytest.mark.parametrize("move", ["cd $AWAY", "cd ~other", "cd `echo x`", 'cd "$(echo x)"', "cd .worktrees/$T"])
+def test_a_cd_whose_folder_the_shell_fills_in_is_refused(home, move):
+    # folders named as the words are written, so only the shell's filling in can tell them apart
+    for name in ("$AWAY", ".worktrees/$T"):  # a folder named ~other upsets the test cleanup
+        (home / name).mkdir(parents=True, exist_ok=True)
+    # git status names no repository, so only the cd decides where it runs
+    assert said(f"{move} && git status", home)
+
+
 @pytest.mark.parametrize("sets", ["CDPATH={away} cd .worktrees", "export CDPATH={away}; cd .worktrees"])
 def test_a_line_that_sets_where_cd_looks_is_refused(home, tmp_path, sets):
     line = sets.format(away=shlex.quote(str(tmp_path))) + " && gh pr list"

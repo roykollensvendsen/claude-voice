@@ -27,6 +27,8 @@ APART = frozenset({"|", "&"})
 TOOLS = re.compile(r"(?:^|[\s;&|(`/])(?:gh|git)(?=\s|$)|\bGH_REPO=")
 #: What the shell fills in after the guard has looked.
 UNREADABLE = re.compile(r"[$`]|\beval\b")
+#: A cd folder the shell would fill in: a variable, a command, or another user's home.
+FILLED_IN = re.compile(r"[$`]|^~[^/]")
 #: A line that may name a repository: any gh, and git commands that reach one or change folder.
 NAMES_A_REPO = re.compile(
     r"\bgh\b|\bGH_REPO=|\bGIT_(?:DIR|WORK_TREE)="
@@ -137,6 +139,9 @@ def _moved(words: list[str], here: str) -> str | None:
     # RULE: a change of folder the guard cannot follow is refused
     if words[0] != "cd" or len(words) != 2 or words[1].startswith("-"):
         raise Unfollowed("it changes folder in a way the guard cannot follow; use one plain cd <folder>")
+    # RULE: a cd whose folder the shell fills in is refused
+    if FILLED_IN.search(words[1]):
+        raise Unfollowed("the shell would fill in the folder it changes to; name the folder itself")
     target = os.path.join(here, os.path.expanduser(words[1]))
     # RULE: a cd to a folder that is not there is refused
     if not os.path.isdir(target):
