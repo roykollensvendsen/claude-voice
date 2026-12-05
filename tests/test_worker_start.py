@@ -511,6 +511,48 @@ async def test_a_resume_for_an_issue_its_role_holds_wakes_it(tmp_path, place):  
     assert not out.is_error and len(claude.starts) == 1
 
 
+def builder_chart(monkeypatch):
+    """An org chart that makes the session named builder a builder."""
+    role = org.Role("b9", "Builder nine", sessions=("builder",), builder=True)
+    monkeypatch.setattr(org, "load", lambda folders: org.Chart([org.Programme("cv", "cv", roles=(role,))]))
+
+
+async def test_a_resume_at_the_worker_cap_is_refused(tmp_path, place, monkeypatch):  # noqa: F811
+    """A woken builder takes memory like a started one, so the bridge's cap holds it back too."""
+    builder_chart(monkeypatch)
+    live: list[dict] = []
+    claude = Claude(live)
+    server, fresh = waking_bridge(
+        tmp_path,
+        place,
+        claude,
+        live,
+        repo_config=settings(tmp_path, "[sessions]\nmax_workers = 2\n"),
+        claude_sessions=lambda: [PID, OTHER],
+    )
+    async with Client(server) as c:
+        out = await c.call_tool("start_role", {"role": "builder", "resume": True})
+    assert out.is_error and "2 Claude Code sessions run, and the cap is 2" in out.content[0].text
+    assert claude.starts == [] and fresh.calls == []
+
+
+async def test_a_resume_below_the_worker_cap_wakes_the_builder(tmp_path, place, monkeypatch):  # noqa: F811
+    builder_chart(monkeypatch)
+    live: list[dict] = []
+    claude = Claude(live)
+    server, _ = waking_bridge(
+        tmp_path,
+        place,
+        claude,
+        live,
+        repo_config=settings(tmp_path, "[sessions]\nmax_workers = 3\n"),
+        claude_sessions=lambda: [PID, OTHER],
+    )
+    async with Client(server) as c:
+        out = await c.call_tool("start_role", {"role": "builder", "resume": True})
+    assert not out.is_error and len(claude.starts) == 1
+
+
 # -- two starts at once: exactly one wins ------------------------------------------------------
 
 

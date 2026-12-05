@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import contextlib
 from collections.abc import Callable, Iterable
+from typing import Any
 
 import psutil
 
@@ -32,6 +33,11 @@ def running(
     found = {pid for pid in (psutil.pids() if pids is None else pids) if is_claude(pid)}
     # RULE: the worker cap counts a Claude Code session once, not the Claude Code processes under it
     return sorted(pid for pid in found if parent(pid) not in found)
+
+
+def names(rows: Iterable[dict[str, Any]]) -> dict[int, str]:
+    """The name each running session's own file gives its process, for a refusal to show."""
+    return {int(d["pid"]): str(d.get("name") or d.get("sessionId")) for d in rows if d.get("pid")}
 
 
 def refusal(cap: int | None, counted: list[int], names: dict[int, str]) -> str | None:

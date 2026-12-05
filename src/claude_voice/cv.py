@@ -17,7 +17,20 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
-from . import claims_door, config, doctor, events, phone_hook, procs, role_start, role_up, roles, roster
+from . import (
+    claims_door,
+    config,
+    doctor,
+    events,
+    hook_records,
+    phone_hook,
+    procs,
+    role_start,
+    role_up,
+    roles,
+    roster,
+    worker_cap,
+)
 
 WIDTH = 39  # a line of `cv ls` stays under 40 characters, to fit a phone
 ORGANISATION_WIDTH = 10
@@ -106,16 +119,35 @@ def _home(env: Mapping[str, str]) -> Path:
     return Path(env.get("HOME") or Path.home())
 
 
+def capped(cap: int | None, counted: Callable[[], list[int]], live: Callable[[], list[dict[str, Any]]]) -> role_up.Cap:
+    """The worker cap as `cv up` checks it. It cannot tell builders from the roles that coordinate,
+    as the bridge can, so it counts every Claude Code session and holds back every role."""
+
+    def check(_record: role_up.Record) -> str | None:
+        # RULE: cv up counts every Claude Code session against the cap
+        return worker_cap.refusal(cap, counted(), worker_cap.names(live())) if cap is not None else None
+
+    return check
+
+
 def machine(home: Path) -> role_up.Machine:
     """The real computer, as `cv up` reads and runs it."""
     repos = config.load(config.FILE, own_clone=roles.own_clone())
+
+    def live() -> list[dict[str, Any]]:
+        return events.read_live(home / ".claude" / "sessions")
+
+    def counted() -> list[int]:
+        return worker_cap.running(hook_records.claude_check(procs.claude_copies()))
+
     return role_up.Machine(
         home=home,
         table=role_start.table(repos, roles.USER_FILE),
         host=doctor.RealHost(),
         cli=procs.claude_or_fail(),
-        live=lambda: events.read_live(home / ".claude" / "sessions"),
+        live=live,
         model=repos.sessions.model,
+        cap=capped(repos.sessions.max_workers, counted, live),
     )
 
 

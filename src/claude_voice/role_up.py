@@ -45,6 +45,23 @@ class Refused(Exception):
     """cv up did not start the role; the text says why and what to do."""
 
 
+@dataclass(frozen=True)
+class Record:
+    """What the bridge recorded when it started the role."""
+
+    name: str
+    id: str
+    folder: str
+
+
+#: Why waking the role would pass the worker cap, or None when it may wake.
+Cap = Callable[[Record], str | None]
+
+
+def _no_cap_given(record: Record) -> str:
+    return f"cv up was given no way to count the running sessions, so {record.name} is not woken"
+
+
 def _run(argv: list[str], cwd: str, timeout: float) -> tuple[int, str, str]:
     done = subprocess.run(  # noqa: S603 - a list, never a shell
         argv,
@@ -72,15 +89,7 @@ class Machine:
     clock: Callable[[], float] = time.monotonic
     projects: Path = field(default=transcript_files.PROJECTS_DIR)
     model: str | None = None  # today's [sessions] model from the bridge settings
-
-
-@dataclass(frozen=True)
-class Record:
-    """What the bridge recorded when it started the role."""
-
-    name: str
-    id: str
-    folder: str
+    cap: Cap = _no_cap_given  # a machine that cannot count its sessions wakes nothing
 
 
 class _Settings:
@@ -329,6 +338,10 @@ def wake(role: str, machine: Machine, store: Any = None) -> tuple[list[str], Rec
         with role_lock.held(machine.home, role):
             not_running(record, machine)
             kept(record, machine)
+            why = machine.cap(record)
+            # RULE: a resume at the worker cap is refused and wakes nothing
+            if why:
+                raise Refused(why)
             code, out, err = machine.run(command(machine.cli, record), record.folder, START_SECONDS)
             if code:
                 raise Refused(f"Claude Code did not start {role}: {(err or out).strip()[-300:]}")
