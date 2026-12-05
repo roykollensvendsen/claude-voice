@@ -1,0 +1,5 @@
+[[rule]]
+name = "a fetch reaches remotes only over https or from a local clone"
+file = "src/claude_voice/safe_git.py"
+find = '^    switches \+= REMOTES if _subcommand\(args\) == "fetch" else \(\)$'
+replace = '    switches += ()'

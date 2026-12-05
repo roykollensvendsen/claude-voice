@@ -80,6 +80,10 @@ PROGRAM_ENDINGS = (
     ".vcs",
 )
 
+#: A fetch reaches a remote only over https or from a local clone, so no remote a repository
+#: names can make git start a program (ssh, or a remote helper).
+REMOTES = ("-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "protocol.file.allow=always")
+
 
 def _leading(args: tuple[str, ...]) -> int:
     """Where the subcommand is in `args`, past `-C <folder>`, `-c <key=value>` and `--flags`."""
@@ -101,7 +105,9 @@ def command(*args: str, git: str = "git") -> list[str]:
         raise ValueError(f"git {_subcommand(args)!r} was not measured; add it to safe_git.MEASURED with a test")
     # `git config` only reads settings here and starts nothing; with OFF in front it would
     # read back OFF's own values instead of the repository's.
-    switches = () if _subcommand(args) == "config" else OFF
+    switches: tuple[str, ...] = () if _subcommand(args) == "config" else OFF
+    # RULE: a fetch reaches remotes only over https or from a local clone
+    switches += REMOTES if _subcommand(args) == "fetch" else ()
     at = _leading(args) + 1
     # A repository's own settings can tell status to look inside a submodule; only this flag wins.
     # RULE: git status never looks inside a submodule
@@ -136,6 +142,10 @@ def program_named(args: tuple[str, ...], git: str = "git", cwd: Any = None) -> s
     for line in out.stdout.splitlines():
         scope, _, key = line.partition("\t")
         if scope in ("local", "worktree") and key.lower().endswith(PROGRAM_ENDINGS):
+            return key
+        # A repository's own protocol.allow or protocol.<name>.allow wins over REMOTES.
+        # RULE: a repo whose own settings allow a way of reaching a remote is skipped
+        if scope in ("local", "worktree") and key.lower().startswith("protocol.") and key.lower().endswith(".allow"):
             return key
     return None
 

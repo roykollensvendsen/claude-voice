@@ -189,6 +189,41 @@ def test_the_updater_reaches_a_remote_only_over_https(tmp_path, monkeypatch):
     assert not ok and not marker.exists()
 
 
+@needs_sh
+def test_a_fetch_reaches_remotes_only_over_https_or_from_a_local_clone(tmp_path, monkeypatch):
+    marker, program = _marker_program(tmp_path)
+    repo = _repo(tmp_path)
+    assert safe_git.run("-C", str(repo), "fetch", "-q", capture_output=True).returncode == 0  # a local clone
+    _git("-C", str(repo), "remote", "set-url", "origin", "ssh://example.invalid/x.git")
+    monkeypatch.setenv("GIT_SSH_COMMAND", str(program))
+    subprocess.run(["git", "-C", str(repo), "fetch", "-q"], capture_output=True, check=False)
+    assert marker.exists(), "the positive control: a fetch over ssh does start it"
+    marker.unlink()
+    out = safe_git.run("-C", str(repo), "fetch", "-q", capture_output=True)
+    assert out.returncode != 0 and not marker.exists()
+
+
+@needs_sh
+def test_a_repo_whose_own_settings_allow_a_way_of_reaching_a_remote_is_skipped(tmp_path, caplog):
+    marker, program = _marker_program(tmp_path)
+    repo = _repo(tmp_path)
+    _git("-C", str(repo), "remote", "set-url", "origin", f"ext::{program}")
+    _git("-C", str(repo), "config", "protocol.ext.allow", "always")  # wins over protocol.allow=never
+    subprocess.run(["git", *safe_git.REMOTES, "-C", str(repo), "fetch", "-q"], capture_output=True, check=False)
+    assert marker.exists(), "the positive control: the switches alone don't stop it"
+    marker.unlink()
+    out = safe_git.run("-C", str(repo), "fetch", "-q", capture_output=True, text=True)
+    assert out.returncode != 0 and not marker.exists()
+    assert "protocol.ext.allow" in out.stderr and "protocol.ext.allow" in caplog.text
+
+
+def test_a_repo_that_only_sets_its_protocol_version_still_runs_git(tmp_path):
+    """Only a setting that allows a way of reaching a remote skips git; protocol.version allows none."""
+    repo = _repo(tmp_path)
+    _git("-C", str(repo), "config", "protocol.version", "2")
+    assert safe_git.program_named(("-C", str(repo))) is None
+
+
 def _repo_with_a_submodule(tmp_path: Path) -> tuple[Path, Path]:
     """A repo whose submodule's own settings name the marker for its filter; the repo's don't."""
     inner = tmp_path / "inner"
