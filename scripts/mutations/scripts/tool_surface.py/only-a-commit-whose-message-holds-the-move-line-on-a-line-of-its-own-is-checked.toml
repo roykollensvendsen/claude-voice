@@ -1,0 +1,5 @@
+[[rule]]
+name = "only a commit whose message holds the move line on a line of its own is checked"
+file = "scripts/tool_surface.py"
+find = '^\s*return any\(line\.strip\(\) == MARK for line in message\.splitlines\(\)\)$'
+replace = 'return MARK in message'
