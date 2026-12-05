@@ -97,6 +97,10 @@ CALLS = {
     "the software page": lambda repo: software._git(repo, "log", "-n2", "--format=%H", "--", "a.txt"),
     "repo sync": lambda repo: reposync._git(repo, "status", "--porcelain", "--untracked-files=all"),
     "the org chart's remotes": lambda repo: config._remotes(repo),
+    "the sorting of prompts": lambda repo: [
+        routing.checkout_of(str(repo)),
+        routing._git_out(str(repo), "worktree", "list", "--porcelain"),
+    ],
     "the updater": lambda repo: [
         updater._git(repo, *args)
         for args in (("status", "--porcelain"), ("fetch", "--quiet"), ("merge", "--ff-only", "@{upstream}"))

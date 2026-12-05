@@ -56,6 +56,7 @@ MEASURED = frozenset(
         "fetch",
         "merge",
         "reset",
+        "worktree",
     }
 )
 
