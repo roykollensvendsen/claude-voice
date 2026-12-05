@@ -333,6 +333,37 @@ def test_a_role_the_org_chart_cannot_place_counts_as_a_builder_at_cv_up(tmp_path
     assert cv.builds_in([tmp_path])(role_up.Record("manager", ID, str(tmp_path))) is True
 
 
+MADE_UP_ORG = """
+[programme]
+code = "acme"
+name = "Acme Robots"
+
+[components.arm]
+name = "Robot arm"
+folders = ["."]
+
+[roles.manager]
+name = "Manager"
+sessions = ["acme-manager"]
+
+[roles.builder]
+component = "arm"
+name = "Builder"
+sessions = ["acme-builder"]
+builder = true
+"""
+
+
+def test_cv_up_wakes_a_role_that_does_not_build_even_at_the_cap_by_a_real_org_file(tmp_path):
+    repo = tmp_path / "acme"
+    (repo / ".claude").mkdir(parents=True)
+    (repo / ".claude" / "org.toml").write_text(MADE_UP_ORG, encoding="utf-8")
+    rows = [{"pid": 11, "name": "b7"}, {"pid": 12, "sessionId": "s12"}]
+    at_cap = cv.capped(2, lambda: [11, 12], lambda: rows, builds=cv.builds_in([repo]))
+    assert at_cap(role_up.Record("acme-manager", ID, str(repo))) is None
+    assert at_cap(role_up.Record("acme-builder", ID, str(repo))) is not None
+
+
 def test_a_role_whose_name_claude_code_lists_as_running_is_not_started_again(place):
     live = []
     claude = Claude(live, agents=json.dumps([{"sessionId": OTHER, "name": "builder", "kind": "background"}]))
