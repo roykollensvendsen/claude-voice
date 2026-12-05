@@ -28,7 +28,10 @@ TOOLS = re.compile(r"(?:^|[\s;&|(`/])(?:gh|git)(?=\s|$)|\bGH_REPO=")
 #: What the shell fills in after the guard has looked.
 UNREADABLE = re.compile(r"[$`]|\beval\b")
 #: A line that may name a repository: any gh, and git commands that reach one or change folder.
-NAMES_A_REPO = re.compile(r"\bgh\b|\bGH_REPO=|\bgit\b.*(?:\s-C\b|\b(?:clone|fetch|ls-remote|pull)\b)")
+NAMES_A_REPO = re.compile(
+    r"\bgh\b|\bGH_REPO=|\bGIT_(?:DIR|WORK_TREE)="
+    r"|\bgit\b.*(?:\s-C\b|\s--(?:git-dir|work-tree)\b|\b(?:clone|fetch|ls-remote|pull|remote)\b)"
+)
 GITHUB_PATH = re.compile(r"github\.com[/:]([^/\s]+/[^/\s#?]+)", re.IGNORECASE)
 GITHUB_PREFIX = re.compile(r"^(?:[a-z+]+://)?(?:[^@/\s]+@)?(?:www\.)?github\.com[/:]", re.IGNORECASE)
 #: How a git command names a repository by address rather than by a remote's name.
@@ -40,6 +43,11 @@ REPO_COMMANDS = frozenset({"clone", "view", "fork"})
 FETCHING = frozenset({"clone", "fetch", "ls-remote", "pull"})
 #: git options before the subcommand that take a value as the next word.
 GIT_VALUES = frozenset({"-c", "--config-env", "--git-dir", "--work-tree", "--namespace"})
+#: git options and variables that name the repository folder or work tree git uses.
+PLACE_FLAGS = frozenset({"--git-dir", "--work-tree"})
+PLACE_VARIABLES = ("GIT_DIR", "GIT_WORK_TREE")
+#: `git remote` commands that point a remote at an address.
+POINTING = (["remote", "add"], ["remote", "set-url"])
 WRAPPERS = frozenset({"env", "command", "exec", "builtin"})
 #: Shell words that set a variable for the commands after them.
 DECLARERS = frozenset({"export", "declare", "typeset", "readonly", "local"})
@@ -158,7 +166,7 @@ def _elsewhere(words: list[str], upstream: str, folder: str, here: str) -> str |
     if tool == "gh":
         return _gh(env, words[1:], upstream, folder, here)
     if tool == "git":
-        return _git(words[1:], upstream, folder, here)
+        return _git(env, words[1:], upstream, folder, here)
     return None
 
 
@@ -244,22 +252,47 @@ def _repo_command(args: list[str]) -> Iterator[str]:
         yield from [word for word in args[2:] if not word.startswith("-")][:1]
 
 
-def _git(args: list[str], upstream: str, folder: str, here: str) -> str | None:
+def _git(env: dict[str, str], args: list[str], upstream: str, folder: str, here: str) -> str | None:
     rest, path = _git_folder(args, here)
     # RULE: a builders git run outside its own folder is refused
     if not inside(path, folder):
         return f"git would run in {path}, outside {folder}"
+    for place in _git_places(env, args, path):
+        # RULE: a builders git dir or work tree outside its own folder is refused
+        if not inside(place, folder):
+            return f"git would use {place}, outside {folder}"
     if rest[:2] == ["worktree", "add"]:
         target = _worktree_target(rest[2:])
         # RULE: a builders new worktree lies inside its own worktrees folder
         if target is None or not _in_worktrees(os.path.join(path, os.path.expanduser(target)), folder):
             return f"a new worktree goes in {os.path.join(folder, WORKTREES)}/<task>, inside the folder"
-    if rest[:1] and rest[0] in FETCHING:
-        for word in rest[1:]:
-            # RULE: a builders clone or fetch of another repository is refused
-            if ADDRESS.search(word) and repo_name(word) != repo_name(upstream):
-                return f"it reaches {word}"
+    for word in _reached(rest):
+        # RULE: a builders clone or fetch of another repository is refused
+        if ADDRESS.search(word) and repo_name(word) != repo_name(upstream):
+            return f"it reaches {word}"
     return None
+
+
+def _git_places(env: dict[str, str], args: list[str], path: str) -> list[str]:
+    """The repository folder and work tree git is told to use, by option or variable."""
+    named = [env[name] for name in PLACE_VARIABLES if name in env]
+    at = 0
+    while at < len(args) and args[at].startswith("-"):
+        flag, equals, value = args[at].partition("=")
+        if flag in PLACE_FLAGS:
+            named.append(value if equals else (args[at + 1] if at + 1 < len(args) else ""))
+        at += 2 if not equals and (flag in GIT_VALUES or flag == "-C") else 1
+    return [os.path.join(path, os.path.expanduser(place)) for place in named]
+
+
+def _reached(rest: list[str]) -> list[str]:
+    """The words by which a git command may reach a repository: a fetch's, or a remote it points."""
+    if rest[:1] and rest[0] in FETCHING:
+        return rest[1:]
+    # RULE: a builders remote pointed at another repository is refused
+    if rest[:2] in POINTING:
+        return rest[2:]
+    return []
 
 
 def _worktree_target(args: list[str]) -> str | None:

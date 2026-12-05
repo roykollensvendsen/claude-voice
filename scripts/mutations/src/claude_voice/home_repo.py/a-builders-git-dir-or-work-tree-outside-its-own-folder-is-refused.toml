@@ -1,0 +1,5 @@
+[[rule]]
+name = "a builders git dir or work tree outside its own folder is refused"
+file = "src/claude_voice/home_repo.py"
+find = '^        if not inside\(place, folder\):$'
+replace = "        if False:"

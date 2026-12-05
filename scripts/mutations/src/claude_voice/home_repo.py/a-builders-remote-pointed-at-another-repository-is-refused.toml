@@ -1,0 +1,5 @@
+[[rule]]
+name = "a builders remote pointed at another repository is refused"
+file = "src/claude_voice/home_repo.py"
+find = '^    if rest\[:2\] in POINTING:$'
+replace = "    if False:"
