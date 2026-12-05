@@ -146,6 +146,15 @@ class Placed(Protocol):
     def role(self) -> Any: ...
 
 
+def _owners(rows: list[dict[str, Any]], place: Callable[[dict[str, Any]], Placed]) -> dict[str, str]:
+    """The programme code of each folder a running session of a programme works in."""
+    owner = {}
+    for row in rows:
+        if row.get("cwd") and (programme := place(row).programme) is not None:
+            owner[folder_for(str(row["cwd"]))] = programme.code
+    return owner
+
+
 def to_managers(
     watch: Watch,
     rows: list[dict[str, Any]],
@@ -156,11 +165,7 @@ def to_managers(
     text). A folder belongs to a programme when one of its running sessions works in it."""
     if watch.last is None:
         return []
-    owner = {}
-    for row in rows:
-        if row.get("cwd") and (programme := place(row).programme) is not None:
-            owner[folder_for(str(row["cwd"]))] = programme.code
-    held = by_programme(watch.folders, owner)
+    held = by_programme(watch.folders, _owners(rows, place))
     out = []
     for row in rows:
         at = place(row)
