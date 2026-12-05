@@ -84,6 +84,14 @@ def test_a_builders_gh_with_another_repository_in_gh_repo_is_refused(home):
     assert said("GH_REPO=acme/bridge gh pr list", home) is None
 
 
+@pytest.mark.parametrize(
+    "sets", ["export GH_REPO=other/repo", "GH_REPO=other/repo", "declare -x GH_REPO=other/repo", "export GH_REPO="]
+)
+def test_a_gh_repo_set_for_later_commands_names_the_builders_own_repository(home, sets):
+    assert said(f"{sets}; gh pr list", home)
+    assert said("export GH_REPO=acme/bridge; gh pr list", home) is None
+
+
 @pytest.mark.parametrize("path", ["repos/other/repo/pulls", "/repos/other/repo/contents/x"])
 def test_a_builders_gh_api_call_to_another_repositorys_path_is_refused(home, path):
     assert "other/repo" in said(f"gh api {path}", home)

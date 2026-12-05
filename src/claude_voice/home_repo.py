@@ -41,6 +41,8 @@ FETCHING = frozenset({"clone", "fetch", "ls-remote", "pull"})
 #: git options before the subcommand that take a value as the next word.
 GIT_VALUES = frozenset({"-c", "--config-env", "--git-dir", "--work-tree", "--namespace"})
 WRAPPERS = frozenset({"env", "command", "exec", "builtin"})
+#: Shell words that set a variable for the commands after them.
+DECLARERS = frozenset({"export", "declare", "typeset", "readonly", "local"})
 #: Where a builder's task folders live, inside its own clone and kept out of git.
 WORKTREES = ".worktrees"
 #: `git worktree add` options that take a value as the next word.
@@ -144,6 +146,12 @@ def _why(upstream: str, what: str) -> str:
 
 def _elsewhere(words: list[str], upstream: str, folder: str, here: str) -> str | None:
     env, words = _environment(words)
+    if words[:1] and words[0] in DECLARERS:
+        env.update(_environment([word for word in words[1:] if not word.startswith("-")])[0])
+        words = []
+    # RULE: a gh repo set for later commands names the builders own repository
+    if not words and "GH_REPO" in env and repo_name(env["GH_REPO"]) != repo_name(upstream):
+        return f"it sets GH_REPO to {env['GH_REPO'] or 'nothing'} for the commands after it"
     if not words:
         return None
     tool = os.path.basename(words[0])

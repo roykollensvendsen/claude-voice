@@ -1,0 +1,5 @@
+[[rule]]
+name = "a gh repo set for later commands names the builders own repository"
+file = "src/claude_voice/home_repo.py"
+find = '^    if not words and "GH_REPO" in env and repo_name\(env\["GH_REPO"\]\) != repo_name\(upstream\):$'
+replace = "    if False:"
