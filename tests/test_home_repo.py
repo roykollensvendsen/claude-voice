@@ -201,6 +201,34 @@ def test_a_builders_clone_or_fetch_of_another_repository_is_refused(home, comman
     assert said(command, home)
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git --git-dir=/elsewhere/.git log",
+        "git --git-dir /elsewhere/.git log",
+        "git --work-tree=/elsewhere status",
+        "GIT_DIR=/elsewhere/.git git log",
+        "git --git-dir=$OTHER log",
+    ],
+)
+def test_a_builders_git_dir_or_work_tree_outside_its_own_folder_is_refused(home, command):
+    assert said(command, home)
+    assert said("git --git-dir=.git --work-tree=. status", home) is None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git remote add other https://github.com/other/repo",
+        "git remote set-url origin git@github.com:other/repo.git",
+        'git remote add other "$URL"',
+    ],
+)
+def test_a_builders_remote_pointed_at_another_repository_is_refused(home, command):
+    assert said(command, home)
+    assert said("git remote add upstream https://github.com/acme/bridge.git", home) is None
+
+
 def test_a_refusal_says_where_the_question_goes(home):
     reason = said("gh pr view 1 -R other/repo", home)
     assert "one message to your programme's manager" in reason
