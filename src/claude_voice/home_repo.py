@@ -154,19 +154,22 @@ def _why(upstream: str, what: str) -> str:
 
 def _elsewhere(words: list[str], upstream: str, folder: str, here: str) -> str | None:
     env, words = _environment(words)
-    if words[:1] and words[0] in DECLARERS:
-        env.update(_environment([word for word in words[1:] if not word.startswith("-")])[0])
-        words = []
-    # RULE: a gh repo set for later commands names the builders own repository
-    if not words and "GH_REPO" in env and repo_name(env["GH_REPO"]) != repo_name(upstream):
-        return f"it sets GH_REPO to {env['GH_REPO'] or 'nothing'} for the commands after it"
-    if not words:
-        return None
+    if not words or words[0] in DECLARERS:
+        return _later(env, words, upstream)
     tool = os.path.basename(words[0])
     if tool == "gh":
         return _gh(env, words[1:], upstream, folder, here)
     if tool == "git":
         return _git(env, words[1:], upstream, folder, here)
+    return None
+
+
+def _later(env: dict[str, str], words: list[str], upstream: str) -> str | None:
+    """Why a part that only sets variables, alone or by export or declare, is refused, or None."""
+    env = env | _environment([word for word in words[1:] if not word.startswith("-")])[0]
+    # RULE: a gh repo set for later commands names the builders own repository
+    if "GH_REPO" in env and repo_name(env["GH_REPO"]) != repo_name(upstream):
+        return f"it sets GH_REPO to {env['GH_REPO'] or 'nothing'} for the commands after it"
     return None
 
 
@@ -276,13 +279,17 @@ def _git(env: dict[str, str], args: list[str], upstream: str, folder: str, here:
 def _git_places(env: dict[str, str], args: list[str], path: str) -> list[str]:
     """The repository folder and work tree git is told to use, by option or variable."""
     named = [env[name] for name in PLACE_VARIABLES if name in env]
-    at = 0
-    while at < len(args) and args[at].startswith("-"):
-        flag, equals, value = args[at].partition("=")
-        if flag in PLACE_FLAGS:
-            named.append(value if equals else (args[at + 1] if at + 1 < len(args) else ""))
-        at += 2 if not equals and (flag in GIT_VALUES or flag == "-C") else 1
+    named += [value for flag, value in _git_options(args) if flag in PLACE_FLAGS]
     return [os.path.join(path, os.path.expanduser(place)) for place in named]
+
+
+def _git_options(args: list[str]) -> Iterator[tuple[str, str]]:
+    """git's options before its subcommand, each with its value, given after = or as the next word."""
+    while args and args[0].startswith("-"):
+        flag, equals, value = args[0].partition("=")
+        takes = not equals and flag in GIT_VALUES | {"-C"}
+        yield flag, value if equals else "".join(args[1:2])
+        args = args[2 if takes else 1 :]
 
 
 def _reached(rest: list[str]) -> list[str]:
