@@ -626,7 +626,7 @@ ANY_COMMIT = ("git", "-c", "protocol.version=2", "-c", "uploadpack.allowAnySHA1I
 
 
 def copy_of(ref: str, copy: Path) -> None:
-    """Check `ref` out into `copy`, a repository of its own holding that one commit and no ref.
+    """Check `ref` out into `copy`, a repository of its own holding that commit's history and no ref.
 
     A worktree would share every branch of this clone, and git keeps a record of it that a
     killed run leaves behind. `ref` may be any commit this clone has, a branch tip or not:
@@ -640,7 +640,9 @@ def copy_of(ref: str, copy: Path) -> None:
     steps = (
         ("git", "init", "-q"),
         # RULE: the base may be a commit no branch points at
-        (*ANY_COMMIT, "fetch", "-q", "--depth", "1", str(ROOT), sha.stdout.strip()),
+        # some of main's own tests read its history, so the copy carries it too
+        # RULE: the copy of the base carries its history
+        (*ANY_COMMIT, "fetch", "-q", str(ROOT), sha.stdout.strip()),
         ("git", "checkout", "-q", "--detach", "FETCH_HEAD"),
     )
     for step in steps:
