@@ -1,0 +1,5 @@
+[[rule]]
+name = "a cd in a pipe or background part does not move the guard"
+file = "src/claude_voice/home_repo.py"
+find = '^        elif not beside & APART:$'
+replace = "        elif True:"

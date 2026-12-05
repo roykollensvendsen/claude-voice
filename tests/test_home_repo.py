@@ -146,6 +146,22 @@ def test_a_line_that_sets_where_cd_looks_is_refused(home, tmp_path, sets):
     assert "CDPATH" in (said(line, home) or "")
 
 
+@pytest.mark.parametrize("line", ["(cd {home}); gh pr list", "(cd {home}) && git status"])
+def test_a_cd_inside_parentheses_holds_only_until_they_close(home, tmp_path, line):
+    # the shell starts outside, and the cd inside ( ) never moves it
+    assert said(line.format(home=shlex.quote(str(home))), home, cwd=tmp_path)
+
+
+def test_a_cd_inside_parentheses_moves_the_commands_beside_it(home, tmp_path):
+    assert said(f"(cd {shlex.quote(str(tmp_path))} && gh pr list)", home)
+
+
+@pytest.mark.parametrize("line", ["cd {home} | true; gh pr list", "cd {home} & gh pr list"])
+def test_a_cd_in_a_pipe_or_background_part_does_not_move_the_guard(home, tmp_path, line):
+    # each runs in a shell of its own, so the next command still runs outside
+    assert said(line.format(home=shlex.quote(str(home))), home, cwd=tmp_path)
+
+
 def test_one_plain_cd_inside_the_folder_still_passes(home):
     assert said("cd .worktrees/task && gh pr list", home) is None
 
