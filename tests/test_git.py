@@ -56,7 +56,7 @@ def test_the_branch_commit_and_uncommitted_changes_are_read(repos):
 def test_only_the_first_few_changed_files_are_named_and_all_are_counted(repos):
     _, clone = repos
     for n in range(gitstatus.NAMED + 2):
-        (clone / f"loose{n}").write_text("y")
+        (clone / f"loose{n}").write_text("y", encoding="utf-8")
     out = gitstatus.read(clone)
     assert len(out["changed_paths"]) == gitstatus.NAMED and out["changed_files"] == gitstatus.NAMED + 2
 
