@@ -88,7 +88,14 @@ It refuses, and says why, when:
   session of the role's name. A role started in a terminal window is such a
   case: it has no saved options, so it would come back without its settings.
   Start it again with `start_role`;
-- another `cv up` of the same role is under way.
+- another `cv up` or `start_role` of the same role is under way;
+- the worker cap in the bridge settings, `[sessions] max_workers`, is reached.
+  `cv up` cannot tell builders from the roles that coordinate, as the bridge
+  can. So it counts every Claude Code session against the cap and holds back
+  every role. That is stricter than `start_role`, and errs on the safe side.
+
+On Windows there is no lock that keeps two starts of one role apart. Roles
+start only on Linux and macOS, so the lock is left out there.
 
 If Claude Code starts a copy of the conversation instead, `cv up` says so,
 with the copy's id and the `claude stop` command for it.
