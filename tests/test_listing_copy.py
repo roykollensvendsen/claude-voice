@@ -4,6 +4,7 @@ the owner did not approve exactly so, and a bad copy lists nothing."""
 
 import asyncio
 import json
+import os
 import stat
 import sys
 import threading
@@ -91,6 +92,19 @@ def test_the_listing_copy_is_written_whole_and_readable_by_the_owner_only(tmp_pa
         assert stat.S_IMODE(copy.stat().st_mode) == 0o600
     assert set(json.loads(copy.read_text(encoding="utf-8"))) == {"garage", "tv"}
     assert [p.name for p in copy.parent.iterdir()] == [listing_copy.FILE_NAME]  # no partial file left
+
+
+def test_the_listing_copy_never_sets_its_rights_by_name(tmp_path, monkeypatch):
+    # a name can be swapped for a link between the write and a change of rights; the fresh file is born owner-only
+    def by_name(*args, **kwargs):
+        raise AssertionError("rights set through a name")
+
+    monkeypatch.setattr(os, "chmod", by_name)
+    copy = tmp_path / "state" / listing_copy.FILE_NAME
+    listing_copy.save(copy, "garage", {"garage_status": STATUS})
+    monkeypatch.undo()
+    if sys.platform != "win32":
+        assert stat.S_IMODE(copy.stat().st_mode) == 0o600
 
 
 POSIX_LINKS = pytest.mark.skipif(sys.platform == "win32", reason="planting a link on Windows needs admin rights")
