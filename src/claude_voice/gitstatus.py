@@ -54,6 +54,16 @@ def _default_branch(folder: Path, remote: str) -> str | None:
     return None
 
 
+def _main_branch(path: Path, remotes: set[str]) -> str | None:
+    """The branch `path` is measured against: origin's main branch, else a local main or master."""
+    main = _default_branch(path, "origin") if "origin" in remotes else None
+    if main is None:
+        main = next(
+            (b for b in ("main", "master") if _git(path, "rev-parse", "-q", "--verify", f"refs/heads/{b}")), None
+        )
+    return main
+
+
 def read(folder: str | Path) -> dict[str, Any] | None:
     """The git status of `folder`, or None when it is not a repository."""
     path = Path(folder)
@@ -63,11 +73,7 @@ def read(folder: str | Path) -> dict[str, Any] | None:
     hash_, _, subject = line.partition("\x00")
     changed = [x for x in (_git(path, "status", "--porcelain") or "").splitlines() if x.strip()]
     remotes = set((_git(path, "remote") or "").split())
-    main = _default_branch(path, "origin") if "origin" in remotes else None
-    if main is None:
-        main = next(
-            (b for b in ("main", "master") if _git(path, "rev-parse", "-q", "--verify", f"refs/heads/{b}")), None
-        )
+    main = _main_branch(path, remotes)
     parent = _default_branch(path, "upstream") if "upstream" in remotes else None
     return {
         "branch": _git(path, "symbolic-ref", "--short", "-q", "HEAD"),
