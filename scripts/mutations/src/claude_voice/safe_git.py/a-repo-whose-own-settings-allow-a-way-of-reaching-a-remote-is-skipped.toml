@@ -1,0 +1,5 @@
+[[rule]]
+name = "a repo whose own settings allow a way of reaching a remote is skipped"
+file = "src/claude_voice/safe_git.py"
+find = '^        if scope in \("local", "worktree"\) and key\.lower\(\)\.startswith\("protocol\."\) and key\.lower\(\)\.endswith\("\.allow"\):$'
+replace = '        if False:'

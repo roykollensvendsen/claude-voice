@@ -727,7 +727,9 @@ and in the updater. Every such git runs with `core.fsmonitor` and hooks switched
 off, and reads no system-wide settings file. In a repository whose own settings
 name a program anyway, such as a filter or diff driver, git is skipped. The log
 says which repository and which setting, and the live view shows no git status
-for it. A test fails if a module runs git any other way.
+for it. A fetch reaches a remote only over https or from a local clone, and a
+repository whose own settings allow another way is skipped. A test fails if a
+module runs git any other way.
 
 That check runs just before git does, so a session that changes its settings in
 between is not caught. It is a known limit until sessions run as their own user.
