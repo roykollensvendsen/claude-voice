@@ -1,0 +1,5 @@
+[[rule]]
+name = "the listing copy is written through a fresh file that no link can stand in for"
+file = "src/claude_voice/listing_copy.py"
+find = '^    handle, partial = tempfile.mkstemp\(dir=path.parent, prefix=f"\.\{path.name\}\.", suffix="\.partial"\)$'
+replace = '    partial = str(path.with_name(f".{path.name}.partial")); handle = os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)'

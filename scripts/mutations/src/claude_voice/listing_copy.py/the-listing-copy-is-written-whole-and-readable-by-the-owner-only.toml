@@ -1,5 +1,5 @@
 [[rule]]
 name = "the listing copy is written whole and readable by the owner only"
 file = "src/claude_voice/listing_copy.py"
-find = '^    os.chmod\(partial, 0o600\)$'
-replace = "    os.chmod(partial, 0o644)"
+find = '^        os.fchmod\(handle, 0o600\)$'
+replace = "        os.fchmod(handle, 0o644)"

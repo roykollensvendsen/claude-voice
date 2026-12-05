@@ -1,0 +1,5 @@
+[[rule]]
+name = "a link planted at the listing copy is not followed"
+file = "src/claude_voice/listing_copy.py"
+find = '^        handle = os.open\(path, os.O_RDONLY \| os.O_NOFOLLOW\)$'
+replace = "        handle = os.open(path, os.O_RDONLY)"
