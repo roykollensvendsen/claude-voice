@@ -74,9 +74,9 @@ def save(path: Path, name: str, listing: dict[str, dict[str, Any]]) -> None:
     handle, partial = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".partial")
     try:
         # RULE: the listing copy is written whole and readable by the owner only
+        # mkstemp makes the file owner-only, so its rights are never set again through its name.
         with os.fdopen(handle, "w", encoding="utf-8") as out:
             out.write(text)
-        os.chmod(partial, 0o600)
         os.replace(partial, path)
     except BaseException:
         with contextlib.suppress(OSError):
