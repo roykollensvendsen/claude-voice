@@ -231,6 +231,21 @@ async def test_the_recap_says_where_a_session_continued_elsewhere_went(tmp_path,
     assert (moved["doing"], moved["moved_to"]["id"]) == ("flyttet til another session", "sid-2")
 
 
+async def test_a_closed_bridge_record_never_stands_in_for_a_session_running_now(tmp_path, root, live):
+    target = Target(live, str(root / "billing"))  # sid-1, running in a terminal
+    old = Store(tmp_path / "b.db").create_session(str(root / "billing"), label="billing-ab")
+    Store(tmp_path / "b.db").update_session(old["id"], claude_session_id="sid-1", status="closed")
+
+    async def deliver(name, text):
+        raise AssertionError("a recap messages no session")
+
+    async with Client(bridge(tmp_path, root, live, target, deliver)) as c:
+        asked = await c.call_tool("session_recap", {"session_id": "sid-1"})
+        by_own_id = await call(c, "session_recap", session_id=old["id"])
+    assert asked.is_error and "running on this machine" in asked.content[0].text
+    assert by_own_id["status"] == "closed"  # the closed record is still there by its own id
+
+
 async def test_the_reply_is_only_what_follows_our_message_and_only_its_last_words(tmp_path, root, live):
     target = Target(live, str(root / "billing"))
 
