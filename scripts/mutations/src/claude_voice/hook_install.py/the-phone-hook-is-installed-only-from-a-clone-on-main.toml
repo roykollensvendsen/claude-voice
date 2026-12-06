@@ -1,0 +1,5 @@
+[[rule]]
+name = "the phone hook is installed only from a clone on main"
+file = "src/claude_voice/hook_install.py"
+find = '^\s*if branch != "main":$'
+replace = 'if False:'

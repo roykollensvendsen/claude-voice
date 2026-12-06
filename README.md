@@ -441,19 +441,30 @@ time. The causes are in docs/permissions.md, "Why a box came".
 With the companion app open, a session's choice box or permission prompt can be
 answered on the phone instead of at the terminal. A hook in your Claude Code
 settings hands it to the bridge; with the app closed it steps aside and the box
-shows in the terminal as before. Install it once, from the bridge's checkout:
+shows in the terminal as before. Install it once:
 
 <!-- not run: changes the reader's Claude Code settings -->
 ```
-uv run python -m claude_voice.phone_hook --install
+claude-voice phone-hook install
 ```
 
-It merges two hooks into `~/.claude/settings.json`, keeps everything already
-there, and saves the old file as `settings.json.bak`. The hooks run the file
+The hook runs as you on every tool call, so it is installed only from the clone that
+`[paths] claude_voice` names in `~/.config/claude-voice/config.toml`. That clone must be
+a main checkout, not a linked worktree, which a session may change. Its HEAD must be on
+main, with the hook file as committed. The hook line names that clone's file, wherever
+the command itself runs from. The hook goes into `~/.claude/settings.json`, or into the
+clone's `.claude/settings.local.json` when you name it; any other file is refused:
+
+```console
+$ claude-voice phone-hook install /tmp/elsewhere.json
+claude-voice: refused: /tmp/elsewhere.json is neither ~/.claude/settings.json nor <clone>/.claude/settings.local.json. Nothing was written.
+```
+
+It merges two hooks into the settings file, keeps everything already there, and saves
+the old file as `settings.json.bak`. A refusal writes nothing. The hooks run the file
 itself with the system's `python3 -I -S`, so they load nothing but the standard
-library. Running it again replaces an older phone hook line. From a linked worktree,
-which a session may change, it refuses and names the command for the main checkout.
-The app and the API answer
+library. Running it again replaces an older phone hook line. The hook's own
+`--install` no longer installs; it names this command. The app and the API answer
 only this computer and the tailnet, behind the login, and every answer is
 logged. Anyone signed in to the app can approve commands on this computer, so
 sign in only on your own devices.
