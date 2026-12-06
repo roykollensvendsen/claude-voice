@@ -346,7 +346,7 @@ async def test_another_programme_s_manager_hears_nothing_of_a_role_start(tmp_pat
 # -- builders with no record from the bridge ---------------------------------------------------
 
 
-def gap_bridge(tmp_path, made, monkeypatch, launched=False):
+def gap_bridge(tmp_path, made, monkeypatch, launched=False, **extra):
     """A bridge whose chart has builder NAME and manager LEAD, both running, and what LEAD hears."""
     monkeypatch.setattr(org, "load", lambda folders: led())
     home, _, live, table = made
@@ -374,6 +374,7 @@ def gap_bridge(tmp_path, made, monkeypatch, launched=False):
         roles_file=table,
         doctor_host=ReadyHost(),
         deliver=deliver,
+        **extra,
     )
     return server, store, heard
 
@@ -394,6 +395,20 @@ async def test_a_builder_with_no_record_from_the_bridge_is_told_to_its_manager_o
     await looked(server)
     assert [(who, line.split(" ")[0]) for who, line in heard] == [(LEAD, NAME)]
     assert "start_role" in heard[0][1]
+
+
+async def test_one_watch_pass_tells_the_manager_of_a_builder_with_no_record(
+    tmp_path,
+    world,  # noqa: F811
+    monkeypatch,
+    caplog,
+):
+    """One real pass of the watch loop (test_watch_passes.py); it lives here for this file's world."""
+    from test_watch_passes import one_pass
+
+    server, _, heard = gap_bridge(tmp_path, world, monkeypatch, watch_interval=0.05)
+    await one_pass(server, caplog, lambda: bool(heard))
+    assert [(who, line.split(" ")[0]) for who, line in heard] == [(LEAD, NAME)]
 
 
 async def test_a_builder_the_bridge_launched_is_not_told_as_one_with_no_record(
