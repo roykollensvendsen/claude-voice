@@ -92,6 +92,21 @@ def test_a_gh_repo_set_for_later_commands_names_the_builders_own_repository(home
     assert said("export GH_REPO=acme/bridge; gh pr list", home) is None
 
 
+@pytest.mark.parametrize(
+    "sets",
+    [
+        "export GIT_DIR=/elsewhere/.git",
+        "GIT_WORK_TREE=/elsewhere",
+        "declare -x GIT_DIR=/elsewhere/.git",
+        "typeset -x GIT_WORK_TREE=/elsewhere",
+        "export GIT_DIR=../other/.git",
+    ],
+)
+def test_a_git_dir_or_work_tree_set_for_later_commands_lies_inside_the_builders_folder(home, sets):
+    assert "outside" in (said(f"{sets}; git status", home) or "")
+    assert said("export GIT_DIR=.git GIT_WORK_TREE=.; git status", home) is None
+
+
 @pytest.mark.parametrize("path", ["repos/other/repo/pulls", "/repos/other/repo/contents/x"])
 def test_a_builders_gh_api_call_to_another_repositorys_path_is_refused(home, path):
     assert "other/repo" in said(f"gh api {path}", home)
