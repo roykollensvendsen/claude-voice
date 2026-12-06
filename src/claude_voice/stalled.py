@@ -17,7 +17,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from . import redact
+from . import redact, tmuxing
 
 LIMIT = 200  # characters of a question that are sent, after masking
 BORDERS = "│╭╮╰╯┃"
@@ -43,7 +43,7 @@ def same(asked: Asked) -> Asked:
 def read_pane(pane: str, run: Callable[[list[str]], str]) -> str:
     """The text of tmux pane `pane`, wrapped lines joined. Only read: nothing is typed."""
     # RULE: a pane is read with its wrapped lines joined
-    return run(["tmux", "capture-pane", "-p", "-J", "-t", pane])
+    return run(tmuxing.argv("capture-pane", "-p", "-J", "-t", pane))
 
 
 def run_tmux(command: list[str]) -> str:

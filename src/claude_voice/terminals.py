@@ -17,6 +17,8 @@ import subprocess
 from collections.abc import Callable
 from typing import Any, Protocol
 
+from . import tmuxing
+
 RAISED = (200, {"done": "raised"})
 ATTACHED = (200, {"done": "attached"})
 NO_WINDOW = (409, {"reason": "no_window"})
@@ -117,7 +119,7 @@ class Terminals:
 
     def _attached(self, tmux_session: str) -> bool:
         try:
-            out = self.run(["tmux", "list-clients", "-t", f"={tmux_session}", "-F", "#{client_tty}"])
+            out = self.run(tmuxing.argv("list-clients", "-t", f"={tmux_session}", "-F", "#{client_tty}"))
         except (OSError, subprocess.SubprocessError):
             return False
         return bool(out.strip())
@@ -132,7 +134,7 @@ class Terminals:
                 pass  # a new terminal can still be opened
         try:
             # A new terminal joins the running session; `claude` is never run again.
-            self.spawn([*NEW_TERMINAL, "tmux", "attach-session", "-t", f"={tmux_session}"])
+            self.spawn([*NEW_TERMINAL, *tmuxing.argv("attach-session", "-t", f"={tmux_session}")])
         except OSError:
             return NO_WINDOW_LIST
         return ATTACHED

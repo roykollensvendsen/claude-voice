@@ -85,6 +85,9 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Every tmux command the bridge runs is built in one place, which names the tmux server
+  for each call. Nothing changes yet: every call still goes to tmux's own default server.
+  A test fails on any tmux command built anywhere else (#627).
 - The shipped rules no longer carry Write asks on the files that steer the next
   session. Claude Code judges the Write tool by Edit rules, so the Edit asks beside
   them already ask for both. An update drops the old Write asks once (#620).
