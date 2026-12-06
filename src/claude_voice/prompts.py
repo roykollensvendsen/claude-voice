@@ -6,12 +6,18 @@ longer be answered, and it is closed rather than left on the phone for ever. The
 bridge sweeps the book every few seconds with Claude Code's registry of running
 sessions, which says why it closed: the session ended, it moved on, or the hook
 simply went away.
+
+An approval the hook hands to the screen is the exception (#628). It stays in the book as
+on the screen, so the voice can still read it out, but nothing can answer it: the hook that
+would carry an answer has gone. It leaves once its session moves on or ends, or after
+ON_SCREEN_CAP. A prompt is waiting, answered or on the screen, and only a waiting one changes.
 """
 
 from __future__ import annotations
 
 import contextlib
 import logging
+import threading
 import time
 from collections.abc import Callable, Iterator
 from datetime import datetime
@@ -19,6 +25,8 @@ from typing import Any
 
 GRACE = 30.0  # seconds a prompt may go with no hook waiting on it before it closes
 RECENT = 5.0  # seconds after a hook's wait ends that it still counts: its next wait is on its way
+ON_SCREEN_CAP = 30 * 60.0  # seconds an approval stays listed as on the screen, at most
+TO_THE_SCREEN = frozenset({"screen", "timeout"})  # how the hook says it handed a box to the screen
 
 log = logging.getLogger("claude_voice.prompts")
 
@@ -29,15 +37,34 @@ class Book:
         publish: Callable[[str, dict[str, Any]], None] = lambda kind, data: None,
         clock: Callable[[], float] = time.monotonic,
         waited_on: Callable[[dict[str, Any]], None] = lambda prompt: None,
+        wall: Callable[[], float] = time.time,
     ) -> None:
         self.items: dict[str, dict[str, Any]] = {}  # open prompts by id, answered ones until collected
-        self.publish, self.clock = publish, clock
+        self.publish, self.clock, self.wall = publish, clock, wall
         self.waited_on = waited_on  # told once per prompt, when a hook first waits on it
+        # Answers come from the event loop and from worker threads, so a state change is
+        # decided under this lock, once.
+        self.lock = threading.Lock()
 
     def add(self, prompt: dict[str, Any]) -> None:
         # "ended" is when a hook's wait last ended: None until a hook has waited at all.
         prompt["hook"] = {"waiting": 0, "last": self.clock(), "ended": None, "told": False}
+        prompt["state"] = "waiting"
         self.items[prompt["id"]] = prompt
+
+    def leave_waiting(self, prompt: dict[str, Any], to: str) -> bool:
+        """Move a waiting prompt to `to`, answered or on_screen; False when it no longer waits."""
+        with self.lock:
+            # RULE: a box on the screen is never answered
+            if prompt.get("state") != "waiting":
+                return False
+            prompt["state"] = to
+            return True
+
+    @staticmethod
+    def answerable(prompt: dict[str, Any]) -> bool:
+        """Whether a phone, page or voice answer may still be given to the prompt."""
+        return prompt.get("state") == "waiting"
 
     @contextlib.contextmanager
     def waiting(self, prompt: dict[str, Any]) -> Iterator[None]:
@@ -70,18 +97,39 @@ class Book:
         return bool(hook["waiting"]) or (ended is not None and self.clock() - ended < RECENT)
 
     def close(self, prompt_id: str, how: str) -> dict[str, Any] | None:
-        """Take a prompt out; an unanswered one is announced as closed, with how."""
+        """Take a prompt out; a waiting one is announced as closed, with how.
+
+        An approval the hook hands to the screen stays, as on the screen, for the voice to read."""
+        prompt = self.items.get(prompt_id)
+        if prompt is not None and self._stays_on_screen(prompt, how):
+            return prompt
         prompt = self.items.pop(prompt_id, None)
-        if prompt is not None and prompt.get("answer") is None:
+        if prompt is not None and self.leave_waiting(prompt, "closed") and prompt.get("answer") is None:
             self.publish("prompt_closed", {"id": prompt_id, "how": how})
         return prompt
+
+    def _stays_on_screen(self, prompt: dict[str, Any], how: str) -> bool:
+        """Whether a prompt being closed stays, as an approval the hook handed to the screen.
+        The open page hears it closed when it first goes there, as for any other close."""
+        # RULE: a box left to the timeout stays on the list as on the screen
+        if prompt["kind"] != "approval" or how not in TO_THE_SCREEN:
+            return False
+        if self.leave_waiting(prompt, "on_screen"):
+            prompt["hook"]["on_screen"] = {"at": self.clock(), "at_ms": self.wall() * 1000}
+            self.publish("prompt_closed", {"id": prompt["id"], "how": how})
+        return prompt["state"] == "on_screen"
 
     def sweep(self, live: list[dict[str, Any]]) -> list[tuple[str, str]]:
         """Close every prompt no hook waits on any more; the ids closed, each with why."""
         rows = {str(row.get("sessionId")): row for row in live}
         closed = []
         for prompt_id, prompt in list(self.items.items()):
-            how = self._why_closed(prompt, rows.get(prompt["session"]))
+            row = rows.get(prompt["session"])
+            # RULE: the sweep keeps a box on the screen past the grace time
+            if prompt.get("state") == "on_screen":
+                how = self._why_off_screen(prompt["hook"]["on_screen"], row)
+            else:
+                how = self._why_closed(prompt, row)
             # RULE: a prompt with no hook waiting on it closes
             if how:
                 self.close(prompt_id, how)
@@ -98,6 +146,16 @@ class Book:
         if row.get("status") != "waiting" and _ms(row.get("statusUpdatedAt")) > _asked_ms(prompt):
             return "moved_on"
         return "hook_gone"
+
+    def _why_off_screen(self, switched: dict[str, float], row: dict[str, Any] | None) -> str | None:
+        """Why a box on the screen leaves the list now, or None while it may still show there."""
+        if row is None:
+            return "ended"
+        if row.get("status") != "waiting" and _ms(row.get("statusUpdatedAt")) > switched["at_ms"]:
+            return "answered_on_screen"
+        if self.clock() - switched["at"] >= ON_SCREEN_CAP:
+            return "on_screen_cap"
+        return None
 
 
 def _ms(value: Any) -> float:

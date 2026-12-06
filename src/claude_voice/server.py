@@ -1436,7 +1436,7 @@ def build_server(
 
     def holds(sid: str) -> bool:
         """Whether a hook holds a prompt of this session, so it can be answered by voice."""
-        open_ones = (p for p in prompt_book.items.values() if p["session"] == sid and p["answer"] is None)
+        open_ones = (p for p in prompt_book.items.values() if p["session"] == sid and prompt_book.answerable(p))
         return any(prompt_book.hook_waits(p) for p in open_ones)
 
     def waiting_now() -> list[tuple[stalled.Waiting, list[str]]]:
@@ -3302,6 +3302,7 @@ def build_server(
         Read each one to the user; a question comes with its session's name and numbered options,
         for answer_question. A box in 'boxes' is a terminal session's tool call: read out its
         session_name, tool and input, then say it is answered on the screen or the phone page.
+        A box with on_screen true shows on the laptop's screen: read it, then its 'say'.
         Never approve or deny a box. session_id narrows every list to one session."""
         live = events.read_live(live_dir)
         questions = answers.waiting(prompt_book, live, session_id)
