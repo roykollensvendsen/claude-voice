@@ -1303,6 +1303,69 @@ def test_a_dry_run_logs_no_dropped_rule(tmp_path, caplog):
     assert not [r for r in caplog.records if "matches nothing" in r.getMessage()]
 
 
+#: The file-tool rule kinds Claude Code never checks a path against: a write is judged by Edit
+#: rules and a search by Read rules, so such a rule with a path in it never applies.
+UNCHECKED_KINDS = re.compile(r"(Write|Glob|Grep|NotebookEdit)\((.*)\)")
+#: The Write asks on guide files that shipped beside their Edit twins until #620.
+OLD_GUIDE_WRITE_ASKS = [
+    "Write(**/.claude/skills/**)",
+    "Write(//**/.claude/skills/**)",
+    "Write(**/CLAUDE.md)",
+    "Write(//**/CLAUDE.md)",
+    "Write(**/AGENTS.md)",
+    "Write(//**/AGENTS.md)",
+]
+
+
+def test_the_shipped_rules_hold_no_write_rule():
+    rules = permissions.load()
+    found = [
+        rule
+        for rule in rules.allow + rules.ask + rules.deny
+        if (kind := UNCHECKED_KINDS.fullmatch(rule)) and kind.group(2) not in ("", "*")
+    ]
+    assert found == []
+
+
+def test_a_second_update_with_the_shipped_rules_changes_nothing(tmp_path):
+    """The first update writes the rules; the next must leave the file byte for byte as it was."""
+    with_settings(tmp_path, {"permissions": {}})
+    apply(tmp_path, permissions.load())
+    before = settings_file(tmp_path).read_bytes()
+    again = apply(tmp_path, permissions.load())
+    assert settings_file(tmp_path).read_bytes() == before
+    assert again.line() == f"{tmp_path}: already has every rule"
+
+
+def test_settings_holding_the_old_guide_write_asks_lose_them_once(tmp_path):
+    with_settings(tmp_path, {"permissions": {"ask": list(OLD_GUIDE_WRITE_ASKS)}})
+    first = apply(tmp_path, permissions.load())
+    asks = read(tmp_path)["permissions"]["ask"]
+    assert [rule for rule in asks if rule in OLD_GUIDE_WRITE_ASKS] == []
+    assert first.removed_dead == len(OLD_GUIDE_WRITE_ASKS)
+    before = settings_file(tmp_path).read_bytes()
+    second = apply(tmp_path, permissions.load())
+    assert second.removed_dead == 0 and settings_file(tmp_path).read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "<the session's folder>/CLAUDE.md",
+        "<the session's folder>/docs/AGENTS.md",
+        "<the session's folder>/.claude/skills/write-commit/SKILL.md",
+        "/home/u/other-clone/CLAUDE.md",
+        "/home/u/other-clone/AGENTS.md",
+        "/home/u/other-clone/.claude/skills/x/SKILL.md",
+    ],
+)
+def test_each_guide_file_edit_ask_still_covers_a_write_to_it(path):
+    """Claude Code judges the Write tool by Edit rules, so the Edit asks alone must take in each
+    guide file, in the session's own folder and by an absolute path elsewhere."""
+    asks = [rule[len("Edit(") : -1] for rule in permissions.load().ask if rule.startswith("Edit(")]
+    assert any(_read_rule_covers(rule, path) for rule in asks), path
+
+
 def test_written_settings_hold_no_write_rule_and_every_edit_deny(tmp_path):
     shipped, _, _ = for_a_folder()
     with_settings(tmp_path, {"permissions": {}})
