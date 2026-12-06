@@ -1,0 +1,5 @@
+[[rule]]
+name = "checking a page sign in writes nothing while the mark is unchanged"
+file = "src/claude_voice/store.py"
+find = '^        if self\.get_setting\(PAGE_MARK\) == mark:$'
+replace = '        if False:'

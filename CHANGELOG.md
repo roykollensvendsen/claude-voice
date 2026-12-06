@@ -87,6 +87,9 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Checking a phone page sign-in only reads the bridge's database while the page secret is
+  unchanged. Before, each page request opened a write, which waited behind every other
+  write the bridge made (#623).
 - The shipped rules no longer carry Write asks on the files that steer the next
   session. Claude Code judges the Write tool by Edit rules, so the Edit asks beside
   them already ask for both. An update drops the old Write asks once (#620).
