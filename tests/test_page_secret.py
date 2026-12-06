@@ -164,6 +164,18 @@ def test_a_page_secret_others_may_read_is_refused(secret_file):
 
 
 @posix_only
+def test_a_page_secret_made_readable_after_it_was_read_is_refused_at_once(secret_file):
+    """A chmod changes neither the content, the time it was written, nor the size."""
+    held = page_secret.PageSecret(secret_file)
+    assert held.matches(PAGE)
+    secret_file.chmod(0o644)
+    assert not held.matches(PAGE)
+    assert "0600" in held.problem()
+    secret_file.chmod(0o600)
+    assert held.matches(PAGE)
+
+
+@posix_only
 @pytest.mark.skipif(os.name != "posix" or os.geteuid() != 0, reason="only root can give a file away")
 def test_a_page_secret_given_to_another_user_by_root_is_refused_and_named(secret_file):
     os.chown(secret_file, 65534, 65534)
