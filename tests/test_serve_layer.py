@@ -3,6 +3,10 @@
 A module in claude_voice/serve that imported server would load it twice over, or in a circle,
 and could reach names build_server binds only later. So none may import server, nor the
 command lines above it.
+
+This is a stand-in. The ratchet's layer check reads only the package's top modules, so it
+does not see serve/ yet. Branch fix/ratchet-layers-in-subpackages makes it read sub-packages,
+with serve given its own layer. Once that lands, this file stays as a second check.
 """
 
 import ast
@@ -31,7 +35,7 @@ def _package_imports(path: Path) -> set[str]:
     return found
 
 
-def test_no_serve_module_imports_server():
+def test_no_serve_module_imports_server_while_the_ratchet_cannot_see_serve():
     modules = sorted(SERVE.glob("*.py"))
     assert [m.name for m in modules if m.name != "__init__.py"], "no module in serve to check"
     reached = {m.name: _package_imports(m) & ABOVE for m in modules}
