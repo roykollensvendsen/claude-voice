@@ -1,0 +1,5 @@
+[[rule]]
+name = "a handover is kept only under a plain role name"
+file = "src/claude_voice/handover.py"
+find = '^    if not ROLE\.fullmatch\(role\):$'
+replace = '    if False:'

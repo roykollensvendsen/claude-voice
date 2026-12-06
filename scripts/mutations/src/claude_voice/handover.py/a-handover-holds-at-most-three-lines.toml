@@ -1,0 +1,5 @@
+[[rule]]
+name = "a handover holds at most three lines"
+file = "src/claude_voice/handover.py"
+find = '^    if not 1 <= len\(lines\) <= MOST_LINES:$'
+replace = '    if False:'
