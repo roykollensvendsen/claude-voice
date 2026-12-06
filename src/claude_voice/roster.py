@@ -144,6 +144,24 @@ def _settled(kept: dict[tuple[str, str], Row], running: set[tuple[str, str]], lo
     return [kept[key] for key in sorted(kept)]
 
 
+def came_back(before: Iterable[Row], after: Iterable[Row]) -> str:
+    """One line naming each session that was lost and now runs its same conversation again;
+    empty when none did. A row is lost only until it is seen running, so each is told once."""
+    back = _back(before, after)
+    if not back:
+        return ""
+    one = len(back) == 1
+    return f"{len(back)} session{'' if one else 's'} {'is' if one else 'are'} back after the crash: {', '.join(back)}."
+
+
+def _back(before: Iterable[Row], after: Iterable[Row]) -> list[str]:
+    """The roles that were lost and now run their same conversation, in their own organisation."""
+    lost = {(r.organisation, r.role): r.conversation for r in before if r.state == LOST}
+    # RULE: a lost role running another conversation is not said to be back
+    back = sorted(r.role for r in after if r.state == RUNNING and lost.get((r.organisation, r.role)) == r.conversation)
+    return back
+
+
 def _first(kept: Iterable[Row], row: Row) -> str:
     """The conversation this process, by pid and start time, was first seen running, under any
     name. A session can write its own live file, so a new name or conversation never resets it."""
