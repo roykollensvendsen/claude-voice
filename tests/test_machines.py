@@ -238,6 +238,47 @@ async def test_a_device_whose_app_is_closed_is_told_apart_from_one_that_is_offli
     assert "laptop-a is offline" in offline and "app" not in offline
 
 
+async def test_a_machine_that_turns_away_the_hub_s_key_is_said_to_need_pairing_again(tmp_path, capsys, monkeypatch):
+    """A fresh install of the app has a new pairing, and answers the hub's old key with 401."""
+    from claude_voice import invocation
+    from claude_voice.cli import main
+
+    monkeypatch.setattr(invocation, "command", lambda: "claude-voice")
+    home = tmp_path / "home"
+    folder = home / ".config/claude-voice"
+    async with Laptop(tmp_path / "first") as first:
+        await approve(first, folder)
+    pinged = []
+    async with Laptop(tmp_path / "reinstalled") as reinstalled:
+        server = MCPServer("hub")
+        machines.start_approved(
+            server, [SPEC], folder, http=reinstalled.http, whois=reinstalled.whois, ping=pinged.append
+        )
+        res = await call(server, "laptop-a_agent_info")
+    said = res.content[0].text
+    assert res.is_error and "laptop-a refused this hub's key; it was probably reinstalled" in said
+    assert "tap 'Show a pairing code', then run `claude-voice machines approve laptop-a`" in said
+    assert "did not answer" not in said and pinged == []
+    settings = home / "settings.toml"
+    settings.write_text('[machines.laptop-a]\naddress = "100.64.0.2"\n', encoding="utf-8")
+    env = {"HOME": str(home), "CLAUDE_VOICE_CONFIG": str(settings)}
+    assert main(["machines"], env=env) == 0
+    assert "laptop-a refused this hub's key" in capsys.readouterr().out
+
+
+async def test_pairing_again_clears_the_turned_away_key(tmp_path):
+    folder = tmp_path / "hub"
+    async with Laptop(tmp_path / "first") as first:
+        await approve(first, folder)
+    async with Laptop(tmp_path / "reinstalled") as reinstalled:
+        server = MCPServer("hub")
+        machines.start_approved(server, [SPEC], folder, http=reinstalled.http, whois=reinstalled.whois)
+        await call(server, "laptop-a_agent_info")
+        assert "refused this hub's key" in machines.state(SPEC, folder)
+        out, _ = await approve(reinstalled, folder)
+    assert out["approved"] and machines.state(SPEC, folder).startswith("approved, as laptop-host")
+
+
 def test_the_ping_of_a_device_has_a_short_time_limit(monkeypatch):
     seen = {}
 
