@@ -80,8 +80,9 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 - A paired machine that turns away the hub's key, such as a phone whose app was
   installed fresh, is no longer reported as asleep or offline. The voice says the
-  machine was probably reinstalled and how to pair it again, and `machines list`
-  shows it until it is approved again (#641).
+  machine was probably reinstalled and how to pair it again. `machines list`
+  shows it until it is approved again, and the voice's list of machines shows it
+  as `key_refused` with the same step (#641).
 - A step of the bridge's background loop that fails is now logged, once until
   its failure changes, instead of dropped. The reader warm-up logs its failure
   too. Ported from kelno's fork, with thanks (#286).

@@ -1,0 +1,5 @@
+[[rule]]
+name = "a machine that turns away the hub's key shows as key refused with the next step"
+file = "src/claude_voice/fleet.py"
+find = '^        if said:$'
+replace = '        if False:'

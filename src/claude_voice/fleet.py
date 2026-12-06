@@ -50,6 +50,24 @@ def _now_iso(at: float) -> str:
     return datetime.fromtimestamp(at, UTC).isoformat(timespec="seconds")
 
 
+def _not_approved(cause: Exception | None) -> dict[str, Any] | None:
+    """A machine that answered, but not as the one the owner approved; None for any other failure."""
+    refused = machines._refusal(cause) if cause is not None else None
+    if refused is None:
+        return None
+    error = "other tools than approved" if "other tools" in str(refused) else "not the machine you approved"
+    return {"state": "not_approved", "error": error}
+
+
+def _unanswered(cause: Exception | None, before: dict[str, Any], now: float) -> dict[str, Any]:
+    """A machine that did not answer: slow when it answered a moment ago, else down or offline."""
+    last = before.get("last_seen")
+    recently = last is not None and now - float(last) < SLOW_AFTER
+    refused_port = cause is not None and "refused" in str(cause).lower()
+    state = "slow" if recently else "agent_down" if refused_port else "offline"
+    return {"state": state, "error": "did not answer"}
+
+
 class Fleet:
     """What the hub knows of each machine, asked again when it is older than ten seconds."""
 
@@ -159,15 +177,12 @@ class Fleet:
 
     def _trouble(self, machine: machines.Machine, exc: Exception, before: dict[str, Any], now: float) -> dict[str, Any]:
         cause = machine.last_failure
-        refused = machines._refusal(cause) if cause is not None else None
-        if refused is not None:
-            error = "other tools than approved" if "other tools" in str(refused) else "not the machine you approved"
-            return {"state": "not_approved", "error": error}
-        last = before.get("last_seen")
-        recently = last is not None and now - float(last) < SLOW_AFTER
-        refused_port = cause is not None and "refused" in str(cause).lower()
-        state = "slow" if recently else "agent_down" if refused_port else "offline"
-        return {"state": state, "error": "did not answer"}
+        found = _not_approved(cause)
+        said = None if found else machine.turned_away()
+        # RULE: a machine that turns away the hub's key shows as key refused with the next step
+        if said:
+            found = {"state": "key_refused", "error": said}
+        return found or _unanswered(cause, before, now)
 
     async def refresh(self) -> None:
         """Ask every machine whose answer is older than ten seconds, all at once."""
