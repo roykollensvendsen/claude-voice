@@ -652,3 +652,27 @@ def test_the_copy_of_the_base_carries_its_history(monkeypatch, tmp_path):
     ratchet.copy_of("main", copy)
     assert _git(copy, "rev-parse", "--is-shallow-repository") == "false"
     assert _git(copy, "rev-parse", "HEAD~1") == _git(here, "rev-parse", "main~1")
+
+
+def test_a_fast_measure_gives_only_what_the_code_shows(monkeypatch, capsys):
+    """measure --fast used to drop the flag and run the suite and every mutation, in silence."""
+    ran = []
+    monkeypatch.setattr(ratchet, "_run", lambda *args, **kwargs: ran.append(args))
+    monkeypatch.setattr(ratchet, "stop_cleanly", lambda: None)
+    monkeypatch.setattr(ratchet, "static_measures", lambda source: {"cycles": 0, "source": str(source)})
+    monkeypatch.setattr(sys, "argv", ["ratchet.py", "measure", "--fast"])
+    assert ratchet.main() == 0
+    assert ran == []  # no suite, no lint, no types, no mutation run
+    assert json.loads(capsys.readouterr().out) == {"cycles": 0, "source": str(ratchet.SOURCE)}
+
+
+def test_a_fast_measure_never_writes_levels(monkeypatch, tmp_path):
+    """Levels from part of the measures would later read as a full record."""
+    out = tmp_path / "levels.json"
+    monkeypatch.setattr(ratchet, "_run", lambda *args, **kwargs: pytest.fail("ran " + " ".join(args)))
+    monkeypatch.setattr(ratchet, "stop_cleanly", lambda: None)
+    monkeypatch.setattr(sys, "argv", ["ratchet.py", "measure", "--fast", "--out", str(out)])
+    with pytest.raises(SystemExit) as refused:
+        ratchet.main()
+    assert refused.value.code == 2
+    assert not out.exists()
