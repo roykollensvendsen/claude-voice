@@ -252,13 +252,15 @@ def tmux_server(environ: bytes) -> str:
     return ""
 
 
-def owners_socket(path: str, uid: int | None = None) -> bool:
+def owners_socket(
+    path: str, uid: int | None = None, lstat: Callable[[str], os.stat_result] = os.lstat
+) -> bool:
     """Whether `path` is a socket the owner (`uid`, by default this process's user) owns, in a
     folder the owner owns and only the owner can use (mode 0700), as tmux lays out its own.
     Links are not followed, so neither the socket nor its folder can point elsewhere."""
     owner = os.getuid() if uid is None else uid
     try:
-        sock, folder = os.lstat(path), os.lstat(os.path.dirname(path))
+        sock, folder = lstat(path), lstat(os.path.dirname(path))
     except OSError:
         return False
     # RULE: a socket owned by another user is ignored
