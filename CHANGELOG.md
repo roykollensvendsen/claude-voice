@@ -120,6 +120,12 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- The phone page and the sign-in consent form take a secret of their own, made by the owner
+  typing `claude-voice page-secret new`. No session can read, write or make it. The bridge's
+  token, which sessions may see, no longer signs anyone in there. A new secret ends every
+  page sign-in at once, and each change is news on `whats_new`. Until the secret exists,
+  the page refuses sign-ins and its yes for a refused call stays off; `claude-voice check`
+  names the command (#623).
 - The phone hook is installed with `claude-voice phone-hook install`, and only from the
   clone `[paths] claude_voice` names: a main checkout on main, with the hook as committed.
   It goes only into the owner's settings or that clone's local settings. The hook's own

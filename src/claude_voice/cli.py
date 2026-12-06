@@ -127,6 +127,12 @@ def checks(
             "To reach it from a phone, set CLAUDE_VOICE_PUBLIC_HOSTS to the tunnel's hostname (see the README).",
             required=False,
         )
+        from . import page_secret
+
+        held = page_secret.PageSecret(Path(env.get("HOME") or Path.home()) / ".config/claude-voice/page-secret")
+        unusable = held.problem()
+        # RULE: health and check name the command that makes the page secret
+        add("page_secret", unusable is None, unusable or "the phone page has its own secret", page_secret.NEW, False)
     for problem in env_file(env):
         # RULE: a misread env file line is a warning and never stops the check
         add("env_file", False, problem.detail, problem.fix, required=False)
@@ -257,9 +263,12 @@ def main(
     phone_cmd.add_argument(
         "settings", nargs="?", help="~/.claude/settings.json (the default), or <clone>/.claude/settings.local.json"
     )
+    page_cmd = sub.add_parser("page-secret", help="make the phone page's own secret, or say whether it is in place")
+    page_cmd.add_argument("action", choices=["new", "status"])
     parsed = parser.parse_args(args)
 
     verbs: dict[str, Callable[[], int]] = {
+        "page-secret": lambda: page_secret_command(parsed.action, env),
         "phone-hook": lambda: phone_hook_command(parsed.settings),
         "boxes": lambda: _boxes(parsed.day),
         "decisions": lambda: _decisions(parsed.uuid, parsed.head),
@@ -290,6 +299,26 @@ def main(
         sys.stderr.write(f"claude-voice: {exc}\n")
         return 1
     serve(cfg)
+    return 0
+
+
+def page_secret_command(action: str, env: Mapping[str, str], terminal: str | None = None) -> int:
+    """`page-secret new` shows a fresh secret once, on the terminal itself and never on stdout,
+    so neither a pipe nor a log can take it. `page-secret status` names any problem."""
+    from . import page_secret
+
+    path = Path(env.get("HOME") or Path.home()) / ".config/claude-voice/page-secret"
+    if action == "status":
+        problem = page_secret.PageSecret(path).problem()
+        sys.stdout.write((problem or "the page secret is in place") + "\n")
+        return 1 if problem else 0
+    try:
+        out = open(terminal or TERMINAL, "w", encoding="utf-8")  # noqa: SIM115 - closed below
+    except OSError:
+        sys.stderr.write(f"claude-voice: `{page_secret.NEW}` runs only in a terminal the owner types in\n")
+        return 1
+    with out:
+        page_secret.new(path, typed=True, out=out)
     return 0
 
 
