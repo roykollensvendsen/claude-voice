@@ -1,0 +1,5 @@
+[[rule]]
+name = "a launched role record keeps the exact settings it started with"
+file = "src/claude_voice/server.py"
+find = '^        pinned\["settings"\] = start\.settings$'
+replace = '        pass'

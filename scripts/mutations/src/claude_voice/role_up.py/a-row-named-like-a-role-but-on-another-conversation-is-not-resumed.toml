@@ -1,0 +1,5 @@
+[[rule]]
+name = "a row named like a role but on another conversation is not resumed"
+file = "src/claude_voice/role_up.py"
+find = '^        if any\(h\.get\("name"\) == r\.role for h in records\):$'
+replace = '        if False:'
