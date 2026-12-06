@@ -797,6 +797,37 @@ def test_git_settings_handed_through_the_environment_are_refused(tmp_root, comma
 @pytest.mark.parametrize(
     "command",
     [
+        "GIT_SSH_COMMAND=/tmp/x git fetch origin",
+        "GIT_SSH=/tmp/x git push origin b",
+        "GIT_EXTERNAL_DIFF=/tmp/x git diff",
+        "GIT_PAGER=/tmp/x git log",
+        "GIT_EDITOR=/tmp/x git commit",
+        "GIT_SEQUENCE_EDITOR=/tmp/x git rebase -i HEAD~2",
+        "GIT_ASKPASS=/tmp/x git fetch",
+        "export GIT_PAGER=/tmp/x",
+        "env GIT_EDITOR=/tmp/x git commit",
+        "bash -c 'GIT_SSH_COMMAND=/tmp/x git fetch'",
+    ],
+)
+def test_a_program_git_would_run_from_the_environment_is_refused(tmp_root, command):
+    assert decide(command, tmp_root) == "deny"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "echo $GIT_PAGER",
+        "git --no-pager log",
+        "git log --format=%s GIT_PAGER",
+    ],
+)
+def test_a_mention_of_gits_program_variables_is_left_alone(tmp_root, command):
+    assert decide(command, tmp_root) is None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
         "git config remote.origin.mirror true",
         "git config remote.origin.push :b",
         "git remote add --mirror=push copy https://example.com/a.git",

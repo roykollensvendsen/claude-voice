@@ -534,6 +534,9 @@ def runs_code(command: str) -> bool:
     # RULE: git settings handed through the environment are refused
     if GIT_CONFIG_VARIABLES.search(command):
         return True
+    # RULE: a program git would run from the environment is refused
+    if GIT_PROGRAM_VARIABLES.search(command):
+        return True
     return any(_git_sets_code(["git", *words]) for words in _git_commands(command))
 
 
@@ -556,6 +559,8 @@ PUSH_SETTINGS = re.compile(r"remote\..+\.(push|mirror)", re.IGNORECASE)
 SHELLS = frozenset({"sh", "bash", "dash", "zsh", "ksh"})
 #: Environment variables that hand git settings or a settings file, like -c does.
 GIT_CONFIG_VARIABLES = re.compile(r"\bGIT_CONFIG(?:_[A-Z0-9_]+)?\s*=")
+#: Environment variables that name a program git runs. `git --no-pager` stays open for paging.
+GIT_PROGRAM_VARIABLES = re.compile(r"\bGIT_(?:SSH_COMMAND|SSH|EXTERNAL_DIFF|PAGER|EDITOR|SEQUENCE_EDITOR|ASKPASS)\s*=")
 
 
 def _words(part: str) -> list[str]:
