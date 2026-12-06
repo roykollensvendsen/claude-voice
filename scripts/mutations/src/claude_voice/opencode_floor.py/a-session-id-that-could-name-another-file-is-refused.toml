@@ -1,0 +1,5 @@
+[[rule]]
+name = "a session id that could name another file is refused"
+file = "src/claude_voice/opencode_floor.py"
+find = '^    if not SESSION_ID\.fullmatch\(session\):$'
+replace = "    if False:"

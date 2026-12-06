@@ -151,6 +151,7 @@ LAYERS = {
             "role_stall",
             "grants",
             "claims",
+            "opencode_floor",
         ),
         1,
     ),  # parts, each about one thing

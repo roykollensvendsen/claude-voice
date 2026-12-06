@@ -8,6 +8,9 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The bridge can write the permission floor for an OpenCode session it starts, one private
+  file per session in its own state folder. Shell commands and edits ask first, other
+  folders are refused, and so are the owner's private folders. Nothing starts OpenCode yet.
 - The bridge's log has one line when a client opens a listen stream, naming
   the changes it asks to hear about. A second line, when the stream closes,
   counts the tool list changes sent meanwhile (#405).

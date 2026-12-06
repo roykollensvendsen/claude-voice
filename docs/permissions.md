@@ -763,6 +763,21 @@ between is not caught. It is a known limit until sessions run as their own user.
 These paths are written the POSIX way, so they don't cover a session running on
 native Windows yet. The session hook's git checks are tested on Windows too.
 
+### The floor under an OpenCode session
+
+Each OpenCode session the bridge starts gets a permission file of its own. The
+bridge writes it into `~/.local/state/claude-voice/opencode`, which only the
+owner can open and sessions can't write. It is never the project's own
+`opencode.json`. In it:
+
+- a shell command and an edit each ask first;
+- a folder outside the session's own is refused;
+- reads and edits of `~/.claude`, `~/.config/gh`, `~/.ssh`, `~/.opencode`,
+  OpenCode's own folders and the bridge's are refused.
+
+The session runs as the owner, so this floor guards against slips, not intent.
+The guard plugin and sessions running as their own user are the real boundary.
+
 The bridge's settings change only through its own commands. A key that changes
 what a plugin runs is set only back to what the owner approved by typing. The
 commands change only the lines they name, so comments and order are kept.
