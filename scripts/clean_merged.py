@@ -146,85 +146,121 @@ def plan(
     shared: pathlib.Path | None = None,
 ) -> tuple[list[pathlib.Path], list[tuple[str, str]], list[str]]:
     """What to remove: worktrees, branches, and a line per decision."""
-    said: list[str] = []
     homes = [(repo / ".claude" / "worktrees").resolve()]
     if shared is not None:
         homes.append(shared.resolve())
-    base_name = base.split("/", 1)[1] if base.startswith("origin/") else base
-    cwds = [p.resolve() for p in cwds]
+    working = [p.resolve() for p in cwds]
+    gone, staying, said = _plan_worktrees(repo, base, never, homes, working)
+    going_with_tree = {t.branch for t in worktrees(repo) if t.path in gone and t.branch}
+    branches, kept = _plan_branches(repo, base, never, staying, going_with_tree)
+    return gone, branches, said + kept
 
-    def why_kept(branch: str, *, own_worktree: bool) -> str | None:
-        if branch in (base_name, "main"):
-            return "it is the base"
-        # RULE: only a name the organisation makes is cleaned
-        if not own_worktree and not ORGANISATION_NAME.match(branch):
-            return "not a name the organisation makes"
-        # RULE: a branch on the never-touch list is kept
-        if branch in never:
-            return "on the never-touch list"
-        # RULE: a branch with no commits of its own is kept
-        if not own_worktree and not int(_git(repo, "rev-list", "--count", f"{base}..{branch}")):
-            return "no commits of its own, so nothing shows who made it"
-        # RULE: a branch with a commit made by hand is kept
-        if made_by_hand(repo, base, branch):
-            return "a commit on it was made by hand"
-        missing = not_on_base(repo, base, branch)
-        # RULE: a branch with a commit not on the base is kept
-        if missing and not changes_already_on(repo, base, branch):
-            return f"{_plural(missing)} not on {base}"
-        return None
 
+def why_branch_kept(repo: pathlib.Path, base: str, never: set[str], branch: str, *, own_worktree: bool) -> str | None:
+    """Why `branch` stays, or None when it may go."""
+    if branch in (base.removeprefix("origin/"), "main"):
+        return "it is the base"
+    # RULE: only a name the organisation makes is cleaned
+    if not own_worktree and not ORGANISATION_NAME.match(branch):
+        return "not a name the organisation makes"
+    # RULE: a branch on the never-touch list is kept
+    if branch in never:
+        return "on the never-touch list"
+    # RULE: a branch with no commits of its own is kept
+    if not own_worktree and not int(_git(repo, "rev-list", "--count", f"{base}..{branch}")):
+        return "no commits of its own, so nothing shows who made it"
+    # RULE: a branch with a commit made by hand is kept
+    if made_by_hand(repo, base, branch):
+        return "a commit on it was made by hand"
+    missing = not_on_base(repo, base, branch)
+    # RULE: a branch with a commit not on the base is kept
+    if missing and not changes_already_on(repo, base, branch):
+        return f"{_plural(missing)} not on {base}"
+    return None
+
+
+def why_worktree_kept(
+    repo: pathlib.Path,
+    base: str,
+    never: set[str],
+    tree: Worktree,
+    homes: list[pathlib.Path],
+    cwds: list[pathlib.Path],
+) -> str | None:
+    """Why `tree` stays, or None when it may go. `homes` and `cwds` are resolved already."""
+    where = tree.path.resolve()
+    # RULE: only a worktree under a known worktree folder is removed
+    if not any(_inside(where, home) for home in homes):
+        return "not under .claude/worktrees or the shared worktree folder"
+    # RULE: a worktree whose folder is gone is named and skipped
+    if not tree.path.is_dir():
+        return "its folder is gone; run git worktree prune"
+    if tree.locked:
+        return "it is locked"
+    if tree.branch:
+        if reason := why_branch_kept(repo, base, never, tree.branch, own_worktree=True):
+            return reason
+    elif not_on_base(repo, base, tree.head):
+        return f"its commit is not on {base}"
+    # RULE: a worktree holding work not committed is kept
+    if _git(tree.path, "status", "--porcelain", "--untracked-files=all").strip():
+        return "it holds work not committed"
+    # RULE: a worktree holding ignored files that are not caches is kept
+    if precious := [p for p in ignored(tree.path) if not is_cache(p, tree.path)]:
+        return f"it holds ignored files that are not caches: {', '.join(precious)}"
+    # RULE: a worktree a program is working in is kept
+    if any(_inside(cwd, where) for cwd in cwds):
+        return "a program is working in it"
+    return None
+
+
+def _plan_worktrees(
+    repo: pathlib.Path,
+    base: str,
+    never: set[str],
+    homes: list[pathlib.Path],
+    cwds: list[pathlib.Path],
+) -> tuple[list[pathlib.Path], set[str], list[str]]:
+    """The worktrees that go, the branches checked out in one that stays, and a line per kept one."""
     gone: list[pathlib.Path] = []
     staying: set[str] = set()
+    said: list[str] = []
     for tree in worktrees(repo):
         if tree.path.resolve() == repo.resolve():
-            if tree.branch:
-                staying.add(tree.branch)
-            continue
-        reason = None
-        # RULE: only a worktree under a known worktree folder is removed
-        if not any(_inside(tree.path.resolve(), home) for home in homes):
-            reason = "not under .claude/worktrees or the shared worktree folder"
-        # RULE: a worktree whose folder is gone is named and skipped
-        elif not tree.path.is_dir():
-            reason = "its folder is gone; run git worktree prune"
-        elif tree.locked:
-            reason = "it is locked"
-        elif tree.branch:
-            reason = why_kept(tree.branch, own_worktree=True)
-        elif not_on_base(repo, base, tree.head):
-            reason = f"its commit is not on {base}"
-        # RULE: a worktree holding work not committed is kept
-        if reason is None and _git(tree.path, "status", "--porcelain", "--untracked-files=all").strip():
-            reason = "it holds work not committed"
-        # RULE: a worktree holding ignored files that are not caches is kept
-        if reason is None and (precious := [p for p in ignored(tree.path) if not is_cache(p, tree.path)]):
-            reason = f"it holds ignored files that are not caches: {', '.join(precious)}"
-        # RULE: a worktree a program is working in is kept
-        if reason is None and any(_inside(cwd, tree.path.resolve()) for cwd in cwds):
-            reason = "a program is working in it"
-        if reason:
-            said.append(f"keep worktree {tree.path}: {reason}")
-            if tree.branch:
-                staying.add(tree.branch)
+            reason: str | None = "the repository's own checkout"
         else:
-            gone.append(tree.path)
-    going_with_tree = {t.branch for t in worktrees(repo) if t.path in gone and t.branch}
+            reason = why_worktree_kept(repo, base, never, tree, homes, cwds)
+            if reason:
+                said.append(f"keep worktree {tree.path}: {reason}")
+            else:
+                gone.append(tree.path)
+        if reason and tree.branch:
+            staying.add(tree.branch)
+    return gone, staying, said
 
+
+def _plan_branches(
+    repo: pathlib.Path,
+    base: str,
+    never: set[str],
+    staying: set[str],
+    going_with_tree: set[str],
+) -> tuple[list[tuple[str, str]], list[str]]:
+    """The branches that go, each with the commit judged, and a line per kept one worth naming."""
     branches: list[tuple[str, str]] = []
+    said: list[str] = []
     for line in _git(repo, "branch", "--format=%(refname:short) %(objectname)").splitlines():
         branch, judged = line.split()
         if branch in staying:
             if ORGANISATION_NAME.match(branch):
                 said.append(f"keep branch {branch}: checked out in a worktree that stays")
             continue
-        reason = why_kept(branch, own_worktree=branch in going_with_tree)
-        if reason:
-            if ORGANISATION_NAME.match(branch) or reason == "not a name the organisation makes":
-                said.append(f"keep branch {branch}: {reason}")
-        else:
+        reason = why_branch_kept(repo, base, never, branch, own_worktree=branch in going_with_tree)
+        if not reason:
             branches.append((branch, judged))
-    return gone, branches, said
+        elif ORGANISATION_NAME.match(branch) or reason == "not a name the organisation makes":
+            said.append(f"keep branch {branch}: {reason}")
+    return branches, said
 
 
 def main(argv: list[str] | None = None, cwds: Callable[[], Iterable[pathlib.Path]] = session_cwds) -> int:
