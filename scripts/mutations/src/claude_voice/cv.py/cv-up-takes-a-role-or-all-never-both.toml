@@ -1,0 +1,5 @@
+[[rule]]
+name = "cv up takes a role or all never both"
+file = "src/claude_voice/cv.py"
+find = '^        if bool\(parsed\.all\) == bool\(parsed\.role\):$'
+replace = '        if False:'

@@ -1,0 +1,5 @@
+[[rule]]
+name = "when Claude Code cannot list its sessions nothing starts"
+file = "src/claude_voice/role_up.py"
+find = '^    if listed is None:$'
+replace = '    if False:'

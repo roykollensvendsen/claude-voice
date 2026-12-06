@@ -1,0 +1,5 @@
+[[rule]]
+name = "a name with a colon or dot is refused"
+file = "src/claude_voice/role_up.py"
+find = '^    if not TMUX_NAME\.fullmatch\(r\.role\):$'
+replace = '    if False:'
