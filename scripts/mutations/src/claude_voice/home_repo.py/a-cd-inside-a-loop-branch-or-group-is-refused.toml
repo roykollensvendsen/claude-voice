@@ -1,0 +1,5 @@
+[[rule]]
+name = "a cd inside a loop branch or group is refused"
+file = "src/claude_voice/home_repo.py"
+find = '^        if self\.depth:$'
+replace = "        if False:"
