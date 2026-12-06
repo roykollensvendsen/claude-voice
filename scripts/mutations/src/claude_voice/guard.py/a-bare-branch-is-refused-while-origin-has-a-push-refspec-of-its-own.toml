@@ -1,0 +1,5 @@
+[[rule]]
+name = "a bare branch is refused while origin has a push refspec of its own"
+file = "src/claude_voice/guard.py"
+find = '^    if git\("config", "--get-all", "remote\.origin\.push"\) is not None or not BRANCH_NAME\.fullmatch\(name\):$'
+replace = '    if not BRANCH_NAME.fullmatch(name):'

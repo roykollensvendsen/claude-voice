@@ -1,0 +1,5 @@
+[[rule]]
+name = "main master and batch branches are never pushed"
+file = "src/claude_voice/guard.py"
+find = '^        if name in kept or name\.startswith\(BATCH\):$'
+replace = '        if False:'

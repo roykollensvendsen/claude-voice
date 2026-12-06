@@ -176,8 +176,8 @@ def _guard_command(role: dict[str, Any], upstream: str, only_deletes: bool, deni
     # RULE: the push guard runs isolated from the sessions folder
     command = f"{shlex.quote(sys.executable)} -I -m claude_voice.guard --upstream {shlex.quote(upstream)}"
     # RULE: own-clone mode is on only when the role entry names it exactly
-    if role.get("push_mode") == "own-clone" and not only_deletes:
-        command += " --push-mode own-clone"
+    if role.get("push_mode") in ("own-clone", "branches") and not only_deletes:
+        command += f" --push-mode {role['push_mode']}"
     # RULE: a role with its own settings and no guard gets the delete check
     if only_deletes:
         command += " --push-mode no-deletes"
