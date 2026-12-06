@@ -8,6 +8,10 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A builder's role can set `push_mode = "branches"`. Its own branch then goes to `origin`
+  with no box. A push to main, master, origin's default branch or an `integration/` branch
+  is refused, never asked. So is one that is forced, deletes, pushes many refs, carries
+  another option, or goes anywhere but the role's own repository (#617).
 - The bridge's log has one line when a client opens a listen stream, naming
   the changes it asks to hear about. A second line, when the stream closes,
   counts the tool list changes sent meanwhile (#405).
