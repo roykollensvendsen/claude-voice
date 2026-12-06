@@ -250,6 +250,13 @@ async def test_a_changed_plugin_is_approved_by_voice_and_offered_at_once(tmp_pat
     assert not again["ok"]  # the token is spent
 
 
+async def test_a_voice_approval_keeps_the_commit_the_question_was_asked_at(tmp_path):
+    made, _, approvals = await changed_desk(tmp_path)
+    asked = await made.approve_request("claude_app", "garage")
+    assert (await made.approve_confirm("claude_app", asked["token"]))["ok"]
+    assert plugins.approval_of(GARAGE, approvals)["commit"] == "abc1234"
+
+
 async def test_a_tool_waiting_since_the_settings_named_it_is_read_out_and_approved_by_voice(tmp_path):
     fake, _ = stand_in()
     made, _, server, _ = desk(tmp_path, fake)
