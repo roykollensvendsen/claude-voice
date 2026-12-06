@@ -1,0 +1,5 @@
+[[rule]]
+name = "the refusal says opencode acts as the owner"
+file = "src/claude_voice/session_hook.py"
+find = '^    return OPENCODE_REFUSED if runs_opencode\(command\) else REASONS\[DENY\]$'
+replace = '    return REASONS[DENY]'
