@@ -750,8 +750,6 @@ def main() -> int:
     sweep()
     if args.files_changed_since is not None and _unnamed_removals(args.files_changed_since):
         return 1
-    # RULE: an empty rule table is not a crash
-    # A scaffolded repository starts with a table of comments and no rows.
     chosen = _chosen(args.changed_since, args.files_changed_since, args.follow_source_imports)
     rules = in_order(named_row(chosen, args.row) if args.row is not None else chosen)
     if not rules and args.files_changed_since is not None:
@@ -759,6 +757,8 @@ def main() -> int:
     if not rules and args.changed_since:
         print(f"no rows added or changed since {args.changed_since}")  # noqa: T201
         return 0
+    # RULE: an empty rule table is not a crash
+    # A scaffolded repository starts with a table of comments and no rows.
     if not rules:
         print(f"no rules in {ROWS.relative_to(ROOT).as_posix()} yet; add one file per rule the code enforces")  # noqa: T201
         return 0
