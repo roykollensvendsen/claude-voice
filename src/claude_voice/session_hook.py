@@ -561,10 +561,11 @@ SHELLS = frozenset({"sh", "bash", "dash", "zsh", "ksh"})
 #: Environment variables that hand git settings or a settings file, like -c does.
 GIT_CONFIG_VARIABLES = re.compile(r"\bGIT_CONFIG(?:_[A-Z0-9_]+)?\s*=")
 #: Environment variables that name a program, or a folder of programs, git runs. git also falls
-#: back on the general pager and editor ones. `git --no-pager` stays open for paging.
+#: back on the general pager and editor ones, and less on LESSOPEN, git help on MANPAGER.
+#: `git --no-pager` stays open for paging.
 GIT_PROGRAM_VARIABLES = re.compile(
     r"\b(?:GIT_(?:SSH_COMMAND|SSH|EXTERNAL_DIFF|PAGER|EDITOR|SEQUENCE_EDITOR|ASKPASS"
-    r"|EXEC_PATH|PROXY_COMMAND|TEMPLATE_DIR)|PAGER|EDITOR|VISUAL|SSH_ASKPASS)\s*="
+    r"|EXEC_PATH|PROXY_COMMAND|TEMPLATE_DIR)|PAGER|EDITOR|VISUAL|SSH_ASKPASS|LESSOPEN|MANPAGER)\s*="
 )
 
 
