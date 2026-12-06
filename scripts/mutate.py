@@ -121,6 +121,14 @@ def all_rows(table: pathlib.Path = TABLE, folder: pathlib.Path = ROWS) -> list[d
     return [rule for _, rule in found]
 
 
+def named_row(rows: list[dict], name: str) -> list[dict]:
+    """The one row called `name`, to prove it alone before a push."""
+    found = [rule for rule in rows if rule["name"] == name]
+    if not found:
+        raise SystemExit(f"no row is named {name!r}; a row's name is its `name =` line")
+    return found
+
+
 def new_or_changed(now: list[dict], before: list[dict]) -> list[dict]:
     """The rows in `now` that are not word for word among `before`."""
     return [rule for rule in now if rule not in before]
@@ -652,7 +660,17 @@ def _checked(parser: argparse.ArgumentParser) -> argparse.Namespace:
         parser.error("--changed-since runs only some rows, so it writes no evidence; drop --json and --write")
     if args.files_changed_since is not None and (args.changed_since or args.write):
         parser.error("--files-changed-since runs a selection: not with --changed-since, and it writes no evidence")
+    if args.row is not None:
+        _check_one_row(parser, args)
     return args
+
+
+def _check_one_row(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    """A run of one row proves that row only: it writes nothing, and takes no other selection."""
+    if args.json or args.write:
+        parser.error("--row runs one row, so it writes no evidence; drop --json and --write")
+    if args.changed_since or args.files_changed_since is not None:
+        parser.error("--row names its one row; drop --changed-since and --files-changed-since")
 
 
 def judges_removals(event: str) -> bool:
@@ -721,6 +739,9 @@ def main() -> int:
         help="with --files-changed-since, also the rules whose source imports a changed src/ module;"
         " off until two batches have measured it",
     )
+    parser.add_argument(
+        "--row", metavar="NAME", help="run only the row with this name, to prove its test before a push"
+    )
     args = _checked(parser)
 
     check_self()
@@ -731,7 +752,8 @@ def main() -> int:
         return 1
     # RULE: an empty rule table is not a crash
     # A scaffolded repository starts with a table of comments and no rows.
-    rules = in_order(_chosen(args.changed_since, args.files_changed_since, args.follow_source_imports))
+    chosen = _chosen(args.changed_since, args.files_changed_since, args.follow_source_imports)
+    rules = in_order(named_row(chosen, args.row) if args.row is not None else chosen)
     if not rules and args.files_changed_since is not None:
         return _nothing_selected(args.files_changed_since, args.json)
     if not rules and args.changed_since:
