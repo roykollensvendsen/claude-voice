@@ -1,0 +1,5 @@
+[[rule]]
+name = "the server is called only on this computer"
+file = "src/claude_voice/opencode_doctor.py"
+find = '^    if not _here\(address\):$'
+replace = '    if False:'

@@ -179,6 +179,7 @@ LAYERS = {
             "settings_edit",
             "idle",
             "role_start",
+            "opencode_doctor",
         ),
         2,
     ),
