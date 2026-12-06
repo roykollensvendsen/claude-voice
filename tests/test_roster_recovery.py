@@ -260,13 +260,12 @@ def test_a_replaced_program_fails_closed_and_says_so(place):
     assert judge(live("shop", "id-1", cwd=repo), proc, versions).why == "its program was replaced"
 
 
-@linux_proc
 def test_the_folder_trusted_for_claude_is_one_sessions_may_not_write():
     """The exe rule trusts Claude Code's versions folder. A session that could write there could
     plant a program the rule accepts, so the runs-as-owner deny list must cover it."""
     rules = json.loads(Path(roster.__file__).with_name("permissions.json").read_text(encoding="utf-8"))
-    assert roster.CLAUDE_HOME + "/**" in json.dumps(rules)
-    assert str(roster.VERSIONS).startswith(roster.CLAUDE_HOME)
+    assert roster.CLAUDE_HOME + "/**" in rules["what later runs as the owner"]["home"]
+    assert roster.VERSIONS.as_posix().startswith(roster.CLAUDE_HOME + "/")
 
 
 def test_the_tmux_server_is_read_from_the_session_s_own_environment(tmp_path):

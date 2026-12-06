@@ -179,6 +179,38 @@ def test_a_cd_in_a_pipe_or_background_part_does_not_move_the_guard(home, tmp_pat
     assert said(line.format(home=shlex.quote(str(home))), home, cwd=tmp_path)
 
 
+@pytest.mark.parametrize(
+    "line",
+    [
+        "{{ cd {away}; gh pr list; }}",
+        "if cd {away}; then gh pr list; fi",
+        "if true; then cd {away}; fi; gh pr list",
+        "if false; then :; elif true; then cd {away}; fi; gh pr list",
+        "if false; then :; else cd {away}; fi; gh pr list",
+        "while cd {away}; do gh pr list; break; done",
+        "until cd {away}; do :; done; gh pr list",
+        "! cd {away}; gh pr list",
+        "time cd {away}; gh pr list",
+    ],
+)
+def test_a_cd_behind_a_shell_keyword_is_refused(home, tmp_path, line):
+    # the shell runs such a cd in its own shell, and a loop may run it more than once
+    assert "cannot follow" in (said(line.format(away=shlex.quote(str(tmp_path))), home) or "")
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "if true; then gh pr list -R other/repo; fi",
+        "{ git fetch https://github.com/other/repo; }",
+        "! gh repo view other/repo",
+    ],
+)
+def test_a_command_behind_a_shell_keyword_is_read_as_the_command_itself(home, line):
+    assert "other/repo" in (said(line, home) or "")
+    assert said("if true; then gh pr list; fi", home) is None
+
+
 def test_one_plain_cd_inside_the_folder_still_passes(home):
     assert said("cd .worktrees/task && gh pr list", home) is None
 
@@ -223,6 +255,20 @@ def test_a_builders_clone_or_fetch_of_another_repository_is_refused(home, comman
 def test_a_builders_git_dir_or_work_tree_outside_its_own_folder_is_refused(home, command):
     assert said(command, home)
     assert said("git --git-dir=.git --work-tree=. status", home) is None
+
+
+@pytest.mark.parametrize(
+    "sets",
+    [
+        "export GIT_DIR=/elsewhere/.git",
+        "declare -x GIT_WORK_TREE=/elsewhere",
+        "typeset -x GIT_DIR=../other/.git",
+        "GIT_DIR=/elsewhere/.git",
+    ],
+)
+def test_a_git_folder_set_for_later_commands_lies_inside_the_builders_own_folder(home, sets):
+    assert said(f"{sets}; git push origin b", home)
+    assert said("export GIT_DIR=.git GIT_WORK_TREE=.; git push origin b", home) is None
 
 
 @pytest.mark.parametrize(

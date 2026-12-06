@@ -804,6 +804,9 @@ def test_git_settings_handed_through_the_environment_are_refused(tmp_root, comma
         "GIT_EDITOR=/tmp/x git commit",
         "GIT_SEQUENCE_EDITOR=/tmp/x git rebase -i HEAD~2",
         "GIT_ASKPASS=/tmp/x git fetch",
+        "GIT_PROXY_COMMAND=/tmp/x git fetch git://example.com/a",
+        "GIT_EXEC_PATH=/tmp/x git status",
+        "GIT_TEMPLATE_DIR=/tmp/x git init a",
         "export GIT_PAGER=/tmp/x",
         "env GIT_EDITOR=/tmp/x git commit",
         "bash -c 'GIT_SSH_COMMAND=/tmp/x git fetch'",
@@ -816,9 +819,27 @@ def test_a_program_git_would_run_from_the_environment_is_refused(tmp_root, comma
 @pytest.mark.parametrize(
     "command",
     [
+        "PAGER=/tmp/x git log",
+        "EDITOR=/tmp/x git commit",
+        "VISUAL=/tmp/x git commit",
+        "SSH_ASKPASS=/tmp/x git fetch",
+        "export EDITOR=/tmp/x; git commit",
+        "env VISUAL=/tmp/x git commit",
+    ],
+)
+def test_a_program_git_would_run_that_is_set_before_a_git_command_is_refused(tmp_root, command):
+    assert decide(command, tmp_root) == "deny"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
         "echo $GIT_PAGER",
         "git --no-pager log",
         "git log --format=%s GIT_PAGER",
+        "echo $EDITOR $VISUAL $PAGER $SSH_ASKPASS $GIT_EXEC_PATH",
+        "PAGER=cat journalctl --user -n 5",
+        "git log -1; EDITOR=true crontab -l",
     ],
 )
 def test_a_mention_of_gits_program_variables_is_left_alone(tmp_root, command):
