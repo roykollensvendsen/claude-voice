@@ -46,9 +46,12 @@ def boot_id() -> str | None:
 
 
 def _hz() -> float:
+    sysconf = getattr(os, "sysconf", None)  # Windows has none, and its type stubs say so
+    if sysconf is None:
+        return 100.0
     try:
-        return float(os.sysconf("SC_CLK_TCK"))
-    except (AttributeError, ValueError, OSError):
+        return float(sysconf("SC_CLK_TCK"))
+    except (ValueError, OSError):
         return 100.0
 
 
