@@ -1,12 +1,11 @@
 """How a session the bridge starts is started: with Remote Control, in a window on the desktop or in the background."""
 
-import json
-import os
 import sys
 
 import httpx
 import pytest
 from fakes import FakeClaude
+from live_files import live_session, session_pid
 from mcp.client import Client
 
 from claude_voice import api, config, launch, transcripts
@@ -16,7 +15,6 @@ from claude_voice.sessions import SessionManager
 from claude_voice.store import Store
 from claude_voice.transcripts import background_command
 
-PID = os.getpid()
 SECRET = "s3cret-token-for-the-launch-tests-x"
 BEARER = {"Authorization": f"Bearer {SECRET}"}
 HOST = "http://127.0.0.1:8811"
@@ -98,10 +96,8 @@ class Starter:
 
     async def __call__(self, cwd, name, model=None, effort=None, prompt=None, settings=None, **how):
         self.calls.append(how)
-        (self.live / f"{name}.json").write_text(
-            json.dumps({"pid": PID, "sessionId": f"sid-{name}", "cwd": cwd, "name": name, "status": "idle"}),
-            encoding="utf-8",
-        )
+        record = {"pid": session_pid(self.live, name), "sessionId": f"sid-{name}", "cwd": cwd, "name": name}
+        live_session(self.live, {**record, "status": "idle"})
 
 
 @pytest.fixture

@@ -36,11 +36,12 @@ def test_checking_whether_a_session_is_alive_never_signals_it(tmp_path, monkeypa
     refuse_signals(monkeypatch, tree)
     live = tmp_path / "live"
     live.mkdir()
-    (live / "me.json").write_text(
+    (live / f"{os.getpid()}.json").write_text(
         json.dumps({"pid": os.getpid(), "sessionId": "s-me", "cwd": str(tmp_path)}), encoding="utf-8"
     )
-    (live / "gone.json").write_text(
-        json.dumps({"pid": gone_pid(), "sessionId": "s-gone", "cwd": str(tmp_path)}), encoding="utf-8"
+    gone = gone_pid()
+    (live / f"{gone}.json").write_text(
+        json.dumps({"pid": gone, "sessionId": "s-gone", "cwd": str(tmp_path)}), encoding="utf-8"
     )
 
     assert [d["sessionId"] for d in events.read_live(live)] == ["s-me"]

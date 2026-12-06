@@ -1,17 +1,15 @@
 """Starting a background Claude Code session that the voice can talk to at once."""
 
 import json
-import os
 
 import pytest
 from fakes import FakeClaude
+from live_files import live_session, session_pid
 from mcp.client import Client
 
 from claude_voice.server import build_server
 from claude_voice.sessions import SessionManager
 from claude_voice.store import Store
-
-PID = os.getpid()
 
 
 class Starter:
@@ -25,12 +23,8 @@ class Starter:
     async def __call__(self, cwd, name, **how):
         self.calls.append((cwd, name))
         if self.register:
-            (self.live / f"{name}.json").write_text(
-                json.dumps(
-                    {"pid": PID, "sessionId": f"sid-{name}", "cwd": cwd, "name": name, "kind": "bg", "status": "idle"}
-                ),
-                encoding="utf-8",
-            )
+            record = {"pid": session_pid(self.live, name), "sessionId": f"sid-{name}", "cwd": cwd, "name": name}
+            live_session(self.live, {**record, "kind": "bg", "status": "idle"})
 
 
 @pytest.fixture
@@ -136,24 +130,14 @@ async def test_a_session_the_bridge_started_can_be_stopped_and_is_gone_after(tmp
 
 async def test_only_a_session_the_bridge_started_itself_is_ever_stopped(tmp_path, world):
     root, live = world
-    (live / "term.json").write_text(
-        json.dumps(
-            {
-                "pid": PID,
-                "sessionId": "sid-term",
-                "cwd": str(root / "billing"),
-                "name": "my-terminal",
-                "kind": "interactive",
-            }
-        ),
-        encoding="utf-8",
-    )
+    record = {"pid": session_pid(live, "my-terminal"), "sessionId": "sid-term", "cwd": str(root / "billing")}
+    term = live_session(live, {**record, "name": "my-terminal", "kind": "interactive"})
     stopper, windows = Stopper(live), Windows(live)
     async with Client(bridge_with_stop(tmp_path, world, Starter(live), stopper, windows)) as c:
         out = (await c.call_tool("stop_active_session", {"name": "my-terminal"})).structured_content
     assert out == {"name": "my-terminal", "status": "not_started_here"}
     assert stopper.calls == [] and windows.closed == []
-    assert (live / "term.json").exists()
+    assert term.exists()
 
 
 async def test_the_record_of_started_sessions_survives_a_restart_of_the_bridge(tmp_path, world):
@@ -245,10 +229,8 @@ async def test_a_window_the_bridge_opened_can_be_stopped_by_the_bridge(tmp_path,
     root, live = world
 
     async def in_a_window(cwd, name, **how):
-        (live / f"{name}.json").write_text(
-            json.dumps({"pid": PID, "sessionId": f"sid-{name}", "cwd": cwd, "name": name, "kind": "interactive"}),
-            encoding="utf-8",
-        )
+        record = {"pid": session_pid(live, name), "sessionId": f"sid-{name}", "cwd": cwd, "name": name}
+        live_session(live, {**record, "kind": "interactive"})
 
     windows, stopper = Windows(live), Stopper(live)
     m = SessionManager(Store(tmp_path / "b.db"), project_root=root, client_factory=FakeClaude())
@@ -265,7 +247,7 @@ async def test_a_window_the_bridge_opened_can_be_stopped_by_the_bridge(tmp_path,
     async with Client(server) as c:
         await c.call_tool("start_active_session", {"project": "billing", "name": "inv"})
         out = (await c.call_tool("stop_active_session", {"name": "inv"})).structured_content
-    assert out["status"] == "stopped" and windows.closed == [PID] and stopper.calls == []
+    assert out["status"] == "stopped" and windows.closed == [session_pid(live, "inv")] and stopper.calls == []
 
 
 async def test_a_new_project_folder_is_made_only_when_asked(tmp_path, world):
@@ -334,12 +316,8 @@ async def test_only_a_folder_the_bridge_just_made_is_trusted_for_claude_code(tmp
 async def test_a_name_already_taken_elsewhere_gets_a_suffix_rather_than_a_clash(tmp_path, world):
     root, live = world
     (root / "other").mkdir()
-    (live / "busy.json").write_text(
-        json.dumps(
-            {"pid": PID, "sessionId": "sid-old", "cwd": str(root / "other"), "name": "invoices", "status": "idle"}
-        ),
-        encoding="utf-8",
-    )
+    record = {"pid": session_pid(live, "busy"), "sessionId": "sid-old", "cwd": str(root / "other")}
+    live_session(live, {**record, "name": "invoices", "status": "idle"})
     starter = Starter(live)
     async with Client(bridge(tmp_path, world, starter)) as c:
         out = (await c.call_tool("start_active_session", {"project": "billing", "name": "invoices"})).structured_content

@@ -90,7 +90,7 @@ async def test_every_session_in_the_list_carries_its_folders_git_status(repos, t
     _, clone = repos
     live = tmp_path / "live"
     live.mkdir()
-    (live / "x.json").write_text(
+    (live / f"{os.getpid()}.json").write_text(
         json.dumps({"pid": os.getpid(), "sessionId": "s1", "cwd": str(clone), "name": "clone-ab", "status": "idle"}),
         encoding="utf-8",
     )
