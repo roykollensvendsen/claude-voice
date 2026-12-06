@@ -437,16 +437,17 @@ def _token() -> str:
     return ""
 
 
-def settings_entries(python: str = "python3") -> dict[str, list[dict[str, Any]]]:
+def settings_entries(python: str = "python3", hook: Path | None = None) -> dict[str, list[dict[str, Any]]]:
     """The hook entries for the owner's Claude Code settings. The hook runs as its own file,
-    with the standard library only, so no installed package or link to one is loaded."""
+    with the standard library only, so no installed package or link to one is loaded. `hook`
+    is the file to run, by default this one."""
     # RULE: the phone hook runs isolated from the sessions folder
-    command = shlex.join([python, "-I", "-S", str(Path(__file__).resolve())])
-    hook = {"type": "command", "command": command, "timeout": TIMEOUT + 30}
+    command = shlex.join([python, "-I", "-S", str(hook or Path(__file__).resolve())])
+    entry = {"type": "command", "command": command, "timeout": TIMEOUT + 30}
     return {
         # every call, so a refused one can reach the owner; a question also goes to the phone
-        "PreToolUse": [{"matcher": "*", "hooks": [hook]}],
-        "PermissionRequest": [{"matcher": "*", "hooks": [dict(hook)]}],
+        "PreToolUse": [{"matcher": "*", "hooks": [entry]}],
+        "PermissionRequest": [{"matcher": "*", "hooks": [dict(entry)]}],
     }
 
 
@@ -468,9 +469,10 @@ def _without_ours(matchers: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [m for m in kept if m["hooks"]]
 
 
-def install(settings: Path, python: str) -> None:
+def install(settings: Path, python: str, hook: Path | None = None) -> None:
     """Add the hook to a Claude Code settings file, keeping every other setting and hook.
-    Running it again changes nothing; the file as it was is kept beside it as .bak."""
+    Running it again changes nothing; the file as it was is kept beside it as .bak. The owner
+    installs it with INSTALL, which checks the clone first and names the hook file."""
     try:
         current = json.loads(settings.read_text(encoding="utf-8")) if settings.exists() else {}
     except ValueError as exc:
@@ -478,45 +480,20 @@ def install(settings: Path, python: str) -> None:
     if settings.exists():
         settings.with_name(settings.name + ".bak").write_text(settings.read_text(encoding="utf-8"), encoding="utf-8")
     hooks = current.setdefault("hooks", {})
-    for event, entries in settings_entries(python).items():
+    for event, entries in settings_entries(python, hook).items():
         hooks[event] = _without_ours(hooks.get(event, [])) + entries
     settings.parent.mkdir(parents=True, exist_ok=True)
     settings.write_text(json.dumps(current, indent=2) + "\n", encoding="utf-8")
 
 
-def _install_here() -> int:
-    """`--install [settings file]`: the hook in the owner's settings, or in the file named."""
-    target = Path(sys.argv[2]) if len(sys.argv) > 2 else Path("~/.claude/settings.json").expanduser()
-    # RULE: the phone hook is installed only from a main checkout
-    if why := _not_from_a_main_checkout(Path(__file__).resolve()):
-        raise SystemExit(why)
-    install(target, "python3")
-    print(f"Installed the phone hook in {target}")
-    return 0
-
-
-def _not_from_a_main_checkout(hook: Path) -> str | None:
-    """Why the hook may not be installed from where it lies, or None from a main checkout.
-
-    The owner's rules guard the hook in a clone's own folder, not in a linked worktree, which a
-    session may change; the hook then runs as the owner. So a linked worktree names the command
-    for its main checkout instead."""
-    root = hook.parents[2]
-    git = root / ".git"
-    if git.is_dir():
-        return None
-    if git.is_file():
-        line = git.read_text(encoding="utf-8").strip()
-        if line.startswith("gitdir:"):
-            main = Path(line.removeprefix("gitdir:").strip()).parents[2]
-            again = shlex.join(["python3", "-I", "-S", str(main / hook.relative_to(root)), "--install"])
-            return f"{hook} is in a linked worktree, which a session may change; run instead:\n  {again}"
-    return f"{hook} is not in a git checkout; install it from your clone of claude-voice"
+#: The one way to install the hook: it checks the clone the owner's settings name first.
+INSTALL = "claude-voice phone-hook install"
 
 
 def main() -> int:
+    # RULE: the hook's own file never installs itself
     if sys.argv[1:2] == ["--install"]:
-        return _install_here()
+        raise SystemExit(f"The phone hook is installed from the clone your settings name; run instead:\n  {INSTALL}")
     try:
         hook_input = json.load(sys.stdin)
     except ValueError:

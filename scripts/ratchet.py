@@ -190,6 +190,7 @@ LAYERS = {
     "workflow.core.gate": 2,
     "serve": 4,  # every module in serve/: a part taken out of server whole, given what it needs
     "server": 5,  # where it is all put together
+    "hook_install": 5,  # installs the phone hook from the clone the settings name, for the command line
     **dict.fromkeys(("cli", "cv"), 6),  # the command lines
 }
 EXCEPTION = re.compile(r"^\s*ratchet-exception:\s*([a-z_]+)", re.IGNORECASE | re.MULTILINE)

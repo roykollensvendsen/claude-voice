@@ -39,6 +39,7 @@ COMMANDS: tuple[str, ...] = (
     "tracker",
     "decisions",
     "boxes",
+    "phone-hook",
 )
 
 SIGN_IN = (
@@ -251,9 +252,15 @@ def main(
     decisions_cmd.add_argument("--head", required=True, help="the sha the item is at now")
     boxes_cmd = sub.add_parser("boxes", help="for the manager each night: why the day's boxes came, with counts")
     boxes_cmd.add_argument("--day", help="the day, as YYYY-MM-DD in local time (default: yesterday)")
+    phone_cmd = sub.add_parser("phone-hook", help="install the phone hook from the clone [paths] claude_voice names")
+    phone_cmd.add_argument("action", choices=["install"])
+    phone_cmd.add_argument(
+        "settings", nargs="?", help="~/.claude/settings.json (the default), or <clone>/.claude/settings.local.json"
+    )
     parsed = parser.parse_args(args)
 
     verbs: dict[str, Callable[[], int]] = {
+        "phone-hook": lambda: phone_hook_command(parsed.settings),
         "boxes": lambda: _boxes(parsed.day),
         "decisions": lambda: _decisions(parsed.uuid, parsed.head),
         "tracker": lambda: (
@@ -303,6 +310,19 @@ def _boxes(day: str | None) -> int:
         sys.stderr.write(f"claude-voice: {day!r} is not a day; write it as YYYY-MM-DD\n")
         return 2
     sys.stdout.write(boxes.report(boxes.LOG, wanted))
+    return 0
+
+
+def phone_hook_command(settings: str | None, home: Path | None = None) -> int:
+    """Install the phone hook from the clone the owner's settings name, or say why not."""
+    from . import hook_install
+
+    try:
+        written = hook_install.install(settings, home or hook_install.owner_home())
+    except hook_install.Refused as exc:
+        sys.stderr.write(f"claude-voice: refused: {exc}. Nothing was written.\n")
+        return 1
+    sys.stdout.write(f"Installed the phone hook in {written}\n")
     return 0
 
 

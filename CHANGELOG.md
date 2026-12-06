@@ -116,6 +116,10 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- The phone hook is installed with `claude-voice phone-hook install`, and only from the
+  clone `[paths] claude_voice` names: a main checkout on main, with the hook as committed.
+  It goes only into the owner's settings or that clone's local settings. The hook's own
+  `--install` now refuses and names the command (#618).
 - A plugin's approval now covers every word the voice reads from it: each tool's
   description and the plugin's own instructions. Before, a changed plugin could rewrite
   them and tell the voice to do something without being approved again. After upgrading,
