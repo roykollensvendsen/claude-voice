@@ -156,15 +156,11 @@ def refused(built):
     return str(stop.value)
 
 
-def test_the_merge_list_prints_one_status_line_on_the_batch_head_and_one_merge_line(made):
+def test_the_merge_list_prints_one_merge_line_for_the_batch_head(made):
     built = made()
     lines = built.merge_list()
     commands = [line for line in lines if line.startswith("gh ")]
-    assert commands == [
-        f"gh api --method POST repos/{REPO}/statuses/{built.head} -f state=success -f context=batch"
-        f" -f description={BRANCH} -f target_url={GATE_URL}",
-        f"gh pr merge {BATCH_PR} --repo {REPO} --rebase --match-head-commit {built.head}",
-    ]
+    assert commands == [f"gh pr merge {BATCH_PR} --repo {REPO} --rebase --match-head-commit {built.head}"]
     text = "\n".join(lines)
     for number, head in ((4, HEAD_4), (9, HEAD_9)):
         assert f"#{number} at {head}" in text
@@ -235,13 +231,14 @@ def test_a_batch_run_without_each_job_main_requires_passed_is_refused(made, gone
 
 def test_main_requires_of_a_batch_every_job_its_pull_request_checks_run():
     """The list in main's script follows the workflows: each job a pull request runs, the
-    weekly jobs and dependabot's own job left out, and the Python versions spelled as CI does."""
+    weekly jobs and the two status jobs left out, and the Python versions spelled as CI does.
+    The batch's own status job runs after the gate, so it posts the result and is none of it."""
     flows = pathlib.Path(__file__).parent.parent / ".github" / "workflows"
     names = set()
     for flow in ("checks.yml", "red-first.yml"):
         body = (flows / flow).read_text(encoding="utf-8").split("\njobs:\n", 1)[1]
         names |= set(re.findall(r"^  ([\w-]+):$", body, flags=re.MULTILINE))
-    names -= {"dependabot-batch", "mutation-weekly", "mutation-issues", "checks"}
+    names -= {"dependabot-batch", "batch-status", "mutation-weekly", "mutation-issues", "checks"}
     assert batch.BATCH_REQUIRED == names | {"checks (3.12)", "checks (3.13)"}
 
 

@@ -1,0 +1,5 @@
+[[rule]]
+name = "the merge list prints no command that sets the batch status"
+file = "scripts/batch.py"
+find = '^\s*return merge_list\(number, head, members, repo\)$'
+replace = '    return [f"gh api --method POST repos/{repo}/statuses/{head} -f context=batch"] + merge_list(number, head, members, repo)'

@@ -166,8 +166,9 @@ def test_the_suite_runs_in_ci_with_the_path_a_live_update_has():
 
 
 def test_the_gate_names_every_other_job_in_checks():
-    # dependabot-batch and the weekly jobs are no check of a pull request
-    others = sorted(n for n in jobs() if n not in ("gate", "dependabot-batch", "mutation-weekly", "mutation-issues"))
+    # the two status jobs and the weekly jobs are no check of a pull request
+    left_out = ("gate", "dependabot-batch", "batch-status", "mutation-weekly", "mutation-issues")
+    others = sorted(n for n in jobs() if n not in left_out)
     assert needs_of("gate") == others
     assert "always()" in job("gate")
 
@@ -211,11 +212,56 @@ def test_dependabots_run_reports_the_batch_status_itself_and_nothing_else_can():
     assert "checkout" not in batch
     assert "github.event.pull_request.head.sha" in batch
     assert "context=batch" in batch
-    # the one job that may write a status, and the whole run otherwise reads only
-    assert [n for n in jobs() if "statuses: write" in job(n)] == ["dependabot-batch"]
+    # the two jobs that may write a status, and the whole run otherwise reads only
+    assert [n for n in jobs() if "statuses: write" in job(n)] == ["dependabot-batch", "batch-status"]
     top = WORKFLOW.split("\njobs:\n", 1)[0]
     assert "permissions:\n  contents: read\n" in top
     assert "statuses" not in top
+
+
+#: The condition under which a run posts the `batch` status on its own pull request's head.
+BATCH_IF = (
+    "github.event_name == 'pull_request' && startsWith(github.head_ref, 'integration/batch')"
+    " && github.event.pull_request.head.repo.full_name == github.repository"
+    " && needs.gate.result == 'success'"
+)
+
+
+def batch_if_holds(event, head_ref, head_repo, gate):
+    """BATCH_IF worked out for one run, as GitHub reads it: every clause must hold."""
+    batch_branch = head_ref.startswith("integration/batch") and head_repo == REPO
+    return event == "pull_request" and batch_branch and gate == "success"
+
+
+def test_a_batchs_own_run_posts_the_batch_status_once_its_gate_passed():
+    batch = job("batch-status")
+    assert "    needs: gate\n" in batch
+    assert f"    if: {BATCH_IF}\n" in batch
+    assert "    permissions:\n      statuses: write\n" in batch
+    assert "checkout" not in batch
+    assert "SHA: ${{ github.event.pull_request.head.sha }}" in batch
+    assert "context=batch" in batch
+    # the branch name reaches the shell as a value, never as part of the command
+    assert "BRANCH: ${{ github.head_ref }}" in batch
+    assert "${{ github.head_ref }}" not in batch.split("run:", 1)[1]
+    assert batch_if_holds("pull_request", "integration/batch11", REPO, "success")
+
+
+def test_no_run_but_a_batchs_own_gets_the_batch_status():
+    """A member, a fork, a push to main, a failed gate: none of them may post it."""
+    assert f"    if: {BATCH_IF}\n" in job("batch-status")
+    refused = [
+        ("pull_request", "feat/x", REPO, "success"),
+        ("pull_request", "fix/integration/batch1", REPO, "success"),
+        ("pull_request", "integration/2026-12-03", REPO, "success"),
+        ("pull_request", "integration/batch11", "stranger/claude-voice", "success"),
+        ("pull_request", "integration/batch11", REPO, "failure"),
+        ("pull_request", "integration/batch11", REPO, "cancelled"),
+        ("push", "integration/batch11", REPO, "success"),
+        ("schedule", "", REPO, "success"),
+    ]
+    for case in refused:
+        assert not batch_if_holds(*case), case
 
 
 def test_a_push_to_main_stops_main_runs_still_going_and_nothing_else_does():

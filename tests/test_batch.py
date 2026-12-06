@@ -467,14 +467,6 @@ def test_the_merge_list_refuses_when_main_moved_off_the_base_or_a_member_is_no_l
     ]
 
 
-def test_the_status_lines_name_the_batch_and_its_run():
-    lines = batch.status_lines("o/r", [HEAD], "integration/2026-11-24", "https://run/1")
-    assert lines == [
-        f"gh api --method POST repos/o/r/statuses/{HEAD} -f state=success -f context=batch"
-        " -f description=integration/2026-11-24 -f target_url=https://run/1"
-    ]
-
-
 def run(sha, status="completed", conclusion="success"):
     return {"headSha": sha, "status": status, "conclusion": conclusion, "url": f"https://run/{sha[:2]}"}
 
