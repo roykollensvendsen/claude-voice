@@ -615,7 +615,8 @@ def test_a_process_whose_name_holds_a_space_and_a_bracket_still_shows_its_state(
 def _state(pid):
     try:
         # A process's name sits in this line as raw bytes, in whatever encoding it was given.
+        # It is bracketed and may hold spaces or a ")" of its own, so the state is read after the last ")".
         with open(f"/proc/{pid}/stat", encoding="utf-8", errors="replace") as stat:
-            return stat.read().split()[2]
+            return stat.read().rpartition(")")[2].split()[0]
     except OSError:
         return "Z"
