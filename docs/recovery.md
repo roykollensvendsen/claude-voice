@@ -155,6 +155,10 @@ home = false         # whether a session in the home folder may be checked
 `cv up --all` runs only when the owner types it. Nothing brings sessions back
 by itself.
 
+When lost sessions run their same conversation again, however they were
+brought back, the voice hears it once on `whats_new` as `sessions_back`, in
+one line naming them.
+
 ## Holding an issue: `cv claim` and `cv release`
 
 ```
