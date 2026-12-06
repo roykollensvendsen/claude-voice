@@ -1,0 +1,5 @@
+[[rule]]
+name = "an approval newer than the running plugin is flagged with a restart"
+file = "src/claude_voice/plugin_status.py"
+find = '^    return bool\(commit and running and commit != running and at is not None and started is not None and at > started\)$'
+replace = '    return False'

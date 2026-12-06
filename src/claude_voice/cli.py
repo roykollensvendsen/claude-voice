@@ -680,7 +680,10 @@ def _approve(spec: PluginSpec) -> int:
     if not listing:
         sys.stdout.write(f"{spec.name} did not start, so nothing was approved. Check its command and folder.\n")
         return 1
-    plugins.approve(spec, listing)
+    from . import gitstatus
+
+    # RULE: a typed approval keeps the commit its checkout is at
+    plugins.approve(spec, listing, commit=((gitstatus.read(spec.cwd) or {}).get("commit") or {}).get("hash"))
     _show_approved(spec, listing)
     sys.stdout.write(f"Approved. A running bridge offers {spec.name}'s tools within a few seconds.\n")
     return 0
