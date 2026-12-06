@@ -1,5 +1,5 @@
 [[rule]]
 name = "the claims door looks for woken roles before it names the caller"
 file = "src/claude_voice/server.py"
-find = '^        look\(\)$'
-replace = '        pass'
+find = '^            look\(\)$'
+replace = '            pass'
