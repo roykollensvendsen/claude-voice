@@ -1,5 +1,5 @@
 [[rule]]
 name = "an option's value with a glob is judged by the names it holds"
 file = "src/claude_voice/steering.py"
-find = '^    if word\.startswith\("-"\) and EXPANDS\.search\(value\):$'
+find = '^    if word\.startswith\("-"\) and EXPANDS\.search\(value\) and not BUILDS\.search\(value\):$'
 replace = '    if False:'

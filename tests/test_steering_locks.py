@@ -269,6 +269,8 @@ def test_an_option_s_value_with_a_glob_is_judged_by_the_names_it_holds(repo, hom
     # a pipe makes it no plain read, so only the value's own names let it through
     assert judge("grep -r a x --include=*.md -l | cat", repo, home) is None
     assert judge("cp y --target-directory=.claude/hoo*", repo, home) == "deny"
+    # only a glob's value is judged by its names alone: braces still make every name they spell
+    assert judge("cp y --target-directory=.cla{u,}de/hooks", repo, home) == "deny"
     assert judge("grep -r a x --include=CLAUDE.md -l | cat", repo, home) == "ask"
     assert judge("X=.cl* cp y z", repo, home) == "deny"
 

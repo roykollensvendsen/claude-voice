@@ -50,6 +50,8 @@ ASKED_NAMES = frozenset({"CLAUDE.md", "AGENTS.md"})
 MARKERS: tuple[tuple[str, int], ...] = ((".claude", LOCKED), (".mcp.json", LOCKED), ("CLAUDE.local.md", LOCKED))
 MARKERS += (("CLAUDE.md", ASKED), ("AGENTS.md", ASKED))
 EXPANDS = re.compile(r"[*?\[\]{}$`]")
+#: What builds new text in a word, and not only matches names: braces, parameters, commands.
+BUILDS = re.compile(r"[{}$`]")
 #: `${X:-default}` and the like, whose value the hook can't know: `${X:-.cla}ude` is `.claude`.
 PARAMETER = re.compile(r"\$\{[^}]*[:#%/^,@!+=?-]")
 #: Bash's brace expansion: `{a,b}`, and `{1..9}` or `{a..z}` with an optional step.
@@ -125,8 +127,9 @@ def _level_of_word(word: str, cwd: str, home: str) -> int:
         return level
     value = word.split("=", 1)[1]
     # Bash globs `--include=*.md` as one word, so `*.md` alone never reaches a file in the folder.
+    # Braces, a parameter or a command build names the markers can't see, so those are judged in full.
     # RULE: an option's value with a glob is judged by the names it holds
-    if word.startswith("-") and EXPANDS.search(value):
+    if word.startswith("-") and EXPANDS.search(value) and not BUILDS.search(value):
         return max([level] + [found for marker, found in MARKERS if marker in value])
     return max(level, _level_of_text(value, cwd, home))
 
