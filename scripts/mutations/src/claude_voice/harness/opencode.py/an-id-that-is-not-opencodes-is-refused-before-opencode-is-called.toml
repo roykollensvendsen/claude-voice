@@ -1,0 +1,5 @@
+[[rule]]
+name = "an id that is not opencodes is refused before opencode is called"
+file = "src/claude_voice/harness/opencode.py"
+find = '^    if not SESSION_ID\.fullmatch\(session\):$'
+replace = "    if False:"

@@ -1,0 +1,5 @@
+[[rule]]
+name = "opencode runs with only path home xdg and lang"
+file = "src/claude_voice/harness/opencode.py"
+find = '^    return \{k: v for k, v in env\.items\(\) if k in KEPT or k\.startswith\("XDG_"\)\}$'
+replace = "    return dict(env)"

@@ -8,6 +8,10 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The bridge can list the owner's OpenCode sessions, read their turns and tell which are
+  active, through `opencode api` and without changing anything. It runs OpenCode with a bare
+  environment and checks each session id first. Nothing in the voice uses it yet.
+
 - The bridge's log has one line when a client opens a listen stream, naming
   the changes it asks to hear about. A second line, when the stream closes,
   counts the tool list changes sent meanwhile (#405).
