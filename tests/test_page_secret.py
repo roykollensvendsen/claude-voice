@@ -9,6 +9,7 @@ from __future__ import annotations
 import io
 import logging
 import os
+import sqlite3
 import string
 import sys
 from pathlib import Path
@@ -87,6 +88,56 @@ async def test_without_a_page_secret_the_page_says_which_command_makes_one(bridg
     async with client(bridge) as c:
         tried = await c.post("/api/v1/signin", json={"secret": TOKEN})
     assert tried.status_code == 503 and NEW in tried.json()["error"]
+
+
+# -- page sign-ins and the stored mark (p8) ----------------------------------------------
+
+
+def test_the_mark_a_page_sign_in_was_made_with_is_kept_in_the_bridges_database(tmp_path):
+    """p8a: a restart still knows which secret the sign-ins were made with."""
+    store = Store(tmp_path / "b.db")
+    store.add_web_session("h1", 3600)
+    assert store.web_session_valid("h1", "mark-one")
+    assert Store(tmp_path / "b.db").get_setting(page_secret.MARK_SETTING) == "mark-one"
+
+
+def test_a_changed_mark_ends_every_page_sign_in_at_once(tmp_path):
+    """p8b and p8c: the first check under a new mark drops every row and keeps the new mark."""
+    store = Store(tmp_path / "b.db")
+    store.add_web_session("h1", 3600)
+    assert store.web_session_valid("h1", "mark-one")
+    store.add_web_session("h2", 3600)
+    assert not store.web_session_valid("h1", "mark-two") and not store.web_session_valid("h2", "mark-two")
+    assert store.get_setting(page_secret.MARK_SETTING) == "mark-two"
+    rows = sqlite3.connect(tmp_path / "b.db").execute("SELECT count(*) FROM web_sessions").fetchone()
+    assert rows == (0,)
+
+
+def test_the_first_start_with_a_page_secret_drops_sign_ins_the_token_made(tmp_path):
+    """p8d: a sign-in from before the page secret was made with the bridge's token."""
+    store = Store(tmp_path / "b.db")
+    store.add_web_session("made-with-the-token", 3600)
+    assert store.get_setting(page_secret.MARK_SETTING) is None
+    assert not store.web_session_valid("made-with-the-token", "mark-one")
+
+
+def test_a_sign_in_racing_a_rotation_leaves_no_row(tmp_path):
+    """f3: the secret was typed against mark-one, but the rotation stored mark-two first."""
+    store = Store(tmp_path / "b.db")
+    assert not store.web_session_valid("nobody", "mark-two")  # the rotation is seen and stored
+    assert store.add_web_session("late", 3600, mark="mark-one") is False
+    assert store.add_web_session("fresh", 3600, mark="mark-two") is True
+    rows = sqlite3.connect(tmp_path / "b.db").execute("SELECT token_hash FROM web_sessions").fetchall()
+    assert rows == [("fresh",)]
+
+
+def test_no_page_sign_in_is_valid_while_the_page_secret_is_missing_or_refused(tmp_path):
+    """p8d: no mark means no usable secret, so no cookie passes, and none is dropped for it."""
+    store = Store(tmp_path / "b.db")
+    store.add_web_session("h1", 3600)
+    assert store.web_session_valid("h1", "mark-one")
+    assert not store.web_session_valid("h1", None)
+    assert store.web_session_valid("h1", "mark-one")
 
 
 # -- the file itself ------------------------------------------------------------------
