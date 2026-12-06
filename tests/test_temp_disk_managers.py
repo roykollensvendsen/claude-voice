@@ -56,9 +56,9 @@ def pids():
         p.wait()
 
 
-def bridge(tmp_path, pids, percent, deliver):
+def bridge(tmp_path, pids, percent, deliver, **extra):
     """A bridge whose disk reads `percent`, with acme's manager and one lane running: the lane
-    in a folder of its own, so its folder differs from the manager's."""
+    in a folder of its own, so its folder differs from the manager's. `extra` goes to build_server."""
     root = tmp_path / "src"
     (root / "acme" / ".claude").mkdir(parents=True)
     (root / "acme" / ".claude" / "org.toml").write_text(ORG, encoding="utf-8")
@@ -86,6 +86,7 @@ def bridge(tmp_path, pids, percent, deliver):
         temp_watch=watch,
         manager_delivery_seconds=0.05,
         proof=True,  # starts no plugins, whatever settings it finds
+        **extra,
     )
 
 
