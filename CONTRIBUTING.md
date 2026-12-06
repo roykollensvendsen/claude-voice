@@ -216,14 +216,29 @@ Only the manager merges, and only after both reviews. Approved pull requests
 land together, in a batch: `scripts/batch.py` builds the batch and prints the
 merge list, and the manager runs it (ADR-CV-023). The batch lands as one pull
 request, rebased, so each member's commits keep their author. The `batch`
-status goes on the batch's head only, so no member can be merged alone. Each
-member is then closed with where it landed.
+status goes on the batch's head only, so no member can be merged alone.
 The script itself never merges, and never sets a check result.
 
 When the batch's full run needs a fix, the fix goes on the member's own branch,
 by its own builder, never on the batch branch. The member is stamped again, and
 the batch is built again from main that day. If the fix cannot land that day,
 the member leaves the batch.
+
+What the batches have taught us:
+
+- A batch member is a branch, never a pull request of its own. Its commit, tier
+  and red-first lines go to the batch's list, and the batch is the only pull
+  request.
+- A rebuilt batch gets a new branch name, such as `integration/batch12b`, never
+  a forced push over the old one. The old pull request is closed with a line
+  naming the new one.
+- The `batch` status is a manager step after the merge list. CI never posts it
+  because of a branch's name, since a name proves nothing about who pushed.
+- Before each batch push, run the cheap checks with the same tool versions as
+  CI. These are the commit lint, ruff and its format check, and the encoding and
+  doc tests.
+- When members are waiting, the next batch is built right after a merge, not at
+  a fixed hour.
 
 A session the bridge starts for a role on this repository cannot merge either.
 Before each shell command, the guard refuses `gh pr merge` in any spelling, and
