@@ -18,6 +18,9 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   checkout's commit. A plugin is flagged when its checkout has moved past the
   code it runs, or when its rules name one of its tools the bridge has not
   loaded. Each flag says what to do (#626).
+- A plugin's approval keeps the commit it was given at, and when. `plugins_status`
+  flags a plugin approved at newer code than it runs. Nothing that decides whether a
+  plugin runs reads the commit (#626).
 - The bridge's log has one line when a client opens a listen stream, naming
   the changes it asks to hear about. A second line, when the stream closes,
   counts the tool list changes sent meanwhile (#405).
