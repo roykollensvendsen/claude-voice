@@ -93,7 +93,14 @@ def machines(host: Host) -> dict[str, Any]:
     if not host.which("opencode"):
         return check("opencode_machines", title, True, "OpenCode is not installed", affects=affects)
     code, out = host.run("opencode", "machine", "list")
-    listed = [line for line in out.splitlines() if line.strip()] if code == 0 else []
+    if code != 0 and "disabled" in out.lower():
+        return check("opencode_machines", title, True, "OpenCode's machines are switched off", affects=affects)
+    if code != 0:
+        # RULE: a machine list that fails is named as unchecked
+        detail = f"could not check: `opencode machine list` ended with {code}"
+        fix = "Run `opencode machine list` yourself and remove any machine it names"
+        return check("opencode_machines", title, False, detail, affects=affects, fix=fix)
+    listed = [line for line in out.splitlines() if line.strip()]
     # RULE: a machine of opencodes own is named as a second way in
     detail = f"OpenCode lists {len(listed)} machines of its own" if listed else "OpenCode lists no machines"
     fix = "Remove each with `opencode machine remove <name>`; the hub pairs devices itself"

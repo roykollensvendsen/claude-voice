@@ -1,0 +1,5 @@
+[[rule]]
+name = "a machine list that fails is named as unchecked"
+file = "src/claude_voice/opencode_doctor.py"
+find = '^        return check\("opencode_machines", title, False, detail, affects=affects, fix=fix\)$'
+replace = '        return check("opencode_machines", title, True, detail, affects=affects, fix=fix)'

@@ -130,6 +130,9 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The doctor no longer passes OpenCode's machine check when `opencode machine list` fails.
+  It says it could not check, and how to look. OpenCode's own word that machines are
+  switched off still passes.
 - The session hook's opencode refusal judges only the program a launcher runs.
   `timeout 60 uv run pytest -k opencode` and `xargs grep opencode` pass again, while
   `timeout 5 opencode` and `xargs opencode` are still refused.
