@@ -94,7 +94,7 @@ def bridge(tmp_path, pids):
     return make_bridge(tmp_path, pids, Delivered())
 
 
-def make_bridge(tmp_path, pids, deliver, org_text=ORG, waiting_for="permission prompt", approvals=None):
+def make_bridge(tmp_path, pids, deliver, org_text=ORG, waiting_for="permission prompt", approvals=None, **extra):
     root = tmp_path / "src"
     (root / "acme" / ".claude").mkdir(parents=True)
     (root / "acme" / ".claude" / "org.toml").write_text(org_text, encoding="utf-8")
@@ -120,7 +120,7 @@ def make_bridge(tmp_path, pids, deliver, org_text=ORG, waiting_for="permission p
         presence=Presence(desktop=lambda: Desktop(locked=True, idle_seconds=None)),
         stalled_watch=stalled.Watch(5, clock=clock, hour=lambda t: 12),
         stalled_tmux=tmux,
-        manager_delivery_seconds=0.05,
+        **{"manager_delivery_seconds": 0.05, **extra},
     )
     return server, deliver, tmux, clock
 
@@ -185,7 +185,8 @@ class Stuck:
 async def test_a_line_to_a_manager_about_a_waiting_question_never_holds_up_the_watch(tmp_path, pids):
     import asyncio
 
-    server, _, _, _ = make_bridge(tmp_path, pids, Stuck())
+    # The line may take a minute; the watch must not wait for it.
+    server, _, _, _ = make_bridge(tmp_path, pids, Stuck(), manager_delivery_seconds=60)
     await asyncio.wait_for(server.stalled_check(), 5)
 
 
