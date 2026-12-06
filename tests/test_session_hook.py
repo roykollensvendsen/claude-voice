@@ -78,6 +78,10 @@ def decide(command: str, root: Path, terms: Path | None = None, cwd: Path | None
         "pnpm dlx opencode-ai api session.list",
         "/home/x/proj/node_modules/.bin/opencode api session.list",
         "xargs -n1 opencode run < tasks.txt",
+        "timeout -s KILL 5 opencode run x",
+        "flock /tmp/lock opencode run x",
+        "npm exec -- opencode-ai run x",
+        "sudo -u x env A=1 timeout 9 opencode run x",
     ],
 )
 def test_a_command_whose_program_is_opencode_is_refused_however_it_is_reached(tmp_root, command):
@@ -95,6 +99,19 @@ def test_a_command_whose_program_is_opencode_is_refused_however_it_is_reached(tm
     ],
 )
 def test_a_command_that_only_names_opencode_is_left_to_the_rules(tmp_root, command):
+    assert decide(command, tmp_root) is None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "timeout 60 uv run pytest -k opencode",
+        "xargs grep opencode",
+        "git ls-files | xargs grep -l opencode",
+        "nice -n 5 grep -n opencode src",
+    ],
+)
+def test_after_a_launcher_only_the_program_it_runs_is_judged(tmp_root, command):
     assert decide(command, tmp_root) is None
 
 
