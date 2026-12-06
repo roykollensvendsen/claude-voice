@@ -30,6 +30,7 @@ from . import (
     role_up,
     roles,
     roster,
+    transcript_files,
     worker_cap,
 )
 
@@ -161,24 +162,25 @@ def org_folders(repos: config.Config) -> list[Path]:
     return org.known_folders(root, [repos.paths.claude_voice])
 
 
+def _counted() -> list[int]:
+    return worker_cap.running(hook_records.claude_check(procs.claude_copies()))
+
+
+def _live(home: Path) -> Callable[[], list[dict[str, Any]]]:
+    return lambda: events.read_live(home / ".claude" / "sessions")
+
+
 def machine(home: Path) -> role_up.Machine:
     """The real computer, as `cv up` reads and runs it."""
     repos = config.load(config.FILE, own_clone=roles.own_clone())
-
-    def live() -> list[dict[str, Any]]:
-        return events.read_live(home / ".claude" / "sessions")
-
-    def counted() -> list[int]:
-        return worker_cap.running(hook_records.claude_check(procs.claude_copies()))
-
     return role_up.Machine(
         home=home,
         table=role_start.table(repos, roles.USER_FILE),
         host=doctor.RealHost(),
         cli=procs.claude_or_fail(),
-        live=live,
+        live=_live(home),
         model=repos.sessions.model,
-        cap=capped(repos.sessions.max_workers, counted, live, builds=builds_in(org_folders(repos))),
+        cap=capped(repos.sessions.max_workers, _counted, _live(home), builds=builds_in(org_folders(repos))),
     )
 
 
@@ -191,6 +193,43 @@ def up(role: str, home: Path, make: Callable[[Path], role_up.Machine] = machine)
         return 1
     for line in out:
         sys.stdout.write(line + "\n")
+    return 0
+
+
+def recovery_box(home: Path) -> role_up.Box:
+    """The real computer, as `cv up --all` reads and runs it."""
+    cfg = config.load(config.FILE, own_clone=roles.own_clone())
+    root = Path(os.environ.get("CLAUDE_VOICE_ROOT", "~/src")).expanduser()
+    chart = org.load(org.known_folders(root, [cfg.paths.claude_voice, *(p.cwd for p in cfg.plugins)]))
+    cli = procs.claude_or_fail()
+
+    def manager(r: roster.Row) -> bool:
+        found = chart.programme(r.organisation)
+        return found is not None and any(x.code == "manager" and r.role in x.sessions for x in found.roles)
+
+    cap = capped(cfg.sessions.max_workers, _counted, _live(home))
+    return role_up.Box(
+        cli=cli,
+        model=cfg.sessions.model,
+        skip=cfg.recovery.skip,
+        projects=transcript_files.PROJECTS_DIR,
+        live=_live(home),
+        agents=role_up.listed_agents(cli),
+        run=role_up.tmux,
+        cap=lambda: cap(role_up.Record("", "", "")),  # the count is the same for every session
+        manager=manager,
+    )
+
+
+def up_all(home: Path, make: Callable[[Path], role_up.Box] = recovery_box) -> int:
+    """`cv up --all`: bring back every session a crash took, and say so on one line."""
+    path = home / roster.FILE.relative_to("~")
+    try:
+        said = role_up.up_all(roster.read(path), make(home))
+    except (roster.Unreadable, config.ConfigError, RuntimeError) as exc:
+        sys.stderr.write(f"cv: {str(exc).rstrip('.')}.\n")
+        return 1
+    sys.stdout.write(said + "\n")
     return 0
 
 
@@ -232,6 +271,7 @@ def main(
     env: Mapping[str, str] | None = None,
     run: Run = _tmux,
     make: Callable[[Path], role_up.Machine] = machine,
+    make_all: Callable[[Path], role_up.Box] = recovery_box,
 ) -> int:
     """Parse arguments and answer. Returns a process exit code."""
     home = _home(os.environ if env is None else env)
@@ -240,12 +280,16 @@ def main(
     sub.add_parser("ls", help="list every role and what it is doing")
     peek_cmd = sub.add_parser("peek", help="show the last lines of a role's tmux pane")
     peek_cmd.add_argument("role", help="a role, or <organisation>/<role>")
-    up_cmd = sub.add_parser("up", help="bring back a role the bridge started, whose session ended")
-    up_cmd.add_argument("role", help="a role from the roles file, such as builder")
+    up_cmd = sub.add_parser("up", help="bring back a role the bridge started, or with --all every lost session")
+    up_cmd.add_argument("role", nargs="?", help="a role from the roles file, such as builder")
+    up_cmd.add_argument("--all", action="store_true", help="every session a crash took, that the bridge checked")
     _door_commands(sub)
     parsed = parser.parse_args(sys.argv[1:] if argv is None else argv)
     if parsed.command == "up":
-        return up(parsed.role, home, make)
+        # RULE: cv up takes a role or all never both
+        if bool(parsed.all) == bool(parsed.role):
+            parser.error("cv up takes a role, or --all")
+        return up_all(home, make_all) if parsed.all else up(parsed.role, home, make)
     if parsed.command in ("claim", "release", "free"):
         return claim(
             parsed.command, parsed.repo, parsed.issue, getattr(parsed, "file", []), getattr(parsed, "reason", None)

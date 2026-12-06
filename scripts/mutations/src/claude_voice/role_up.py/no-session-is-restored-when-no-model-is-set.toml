@@ -1,0 +1,5 @@
+[[rule]]
+name = "no session is restored when no model is set"
+file = "src/claude_voice/role_up.py"
+find = '^    if not box\.model:$'
+replace = '    if False:'

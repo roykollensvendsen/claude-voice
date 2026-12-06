@@ -326,6 +326,27 @@ class Config:
     stuck: Stuck = field(default_factory=Stuck)
     voice: Voice = field(default_factory=Voice)
     refused_yes: bool = False  # [refused] yes_from_phone: whether the page's yes is taken
+    recovery: Recovery = field(default_factory=lambda: Recovery())  # [recovery]: cv up --all (#627)
+
+
+@dataclass(frozen=True)
+class Recovery:
+    """[recovery]: what `cv up --all` may bring back after a crash."""
+
+    skip: tuple[str, ...] = ()  # sessions the owner retired, by name; never brought back
+    home: bool = False  # whether a session working in the home folder may be brought back
+
+
+def _recovery(raw: Any) -> Recovery:
+    if raw is None:
+        return Recovery()
+    skip, home = (raw.get("skip", []), raw.get("home", False)) if isinstance(raw, dict) else (None, None)
+    # RULE: a recovery skip list that is not a list of names is refused
+    if not isinstance(skip, list) or not all(isinstance(s, str) for s in skip):
+        raise ConfigError(f"[recovery] skip = {skip!r} is not a list of session names")
+    if not isinstance(home, bool):
+        raise ConfigError(f"[recovery] home = {home!r} is not true or false")
+    return Recovery(tuple(skip), home)
 
 
 def _repo(value: Any, key: str) -> str:
@@ -373,6 +394,7 @@ def load(path: Path | None = FILE, own_clone: Path | None = None, env: Mapping[s
         _stuck(raw.get("stuck")),
         _voice(raw.get("voice")),
         _refused_yes(raw.get("refused")),
+        _recovery(raw.get("recovery")),
     )
 
 
