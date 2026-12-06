@@ -287,7 +287,7 @@ def test_the_voice_is_told_to_ask_the_org_chart_who_handles_what():
 class NoTmux:
     """No session runs in a tmux pane, so a rename is never typed anywhere."""
 
-    def pane(self, pid):
+    def pane(self, pid, socket=None):
         return None
 
 

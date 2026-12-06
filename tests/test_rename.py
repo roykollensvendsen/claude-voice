@@ -148,10 +148,10 @@ def test_the_pane_finder_aims_every_call_at_the_server_it_is_given():
     assert panes.pane(4242, socket=voice) == ("work", "%3")
     panes.type("%3", "/rename x", socket=voice)
     panes.rename("work", "x", socket=voice)
-    assert [command[:3] for command in ran] == [["tmux", "-S", voice]] * 5
+    assert [command[:3] for command in ran] == [["tmux", "-S", voice]] * 4  # list, two keys, rename
 
 
-@pytest.mark.parametrize("bad",["", "word garden", "-flag", "wg/x", "æøå", "a" * 65, "wg;rm"])
+@pytest.mark.parametrize("bad", ["", "word garden", "-flag", "wg/x", "æøå", "a" * 65, "wg;rm"])
 async def test_a_session_name_is_letters_digits_dots_underscores_and_dashes(tmp_path, root, live, bad):
     async with Client(server(tmp_path, root, live)) as c:
         res = await c.call_tool("rename_session", {"session": "word-garden", "new_name": bad})
