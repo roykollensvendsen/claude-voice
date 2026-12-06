@@ -74,7 +74,7 @@ def pids():
         p.wait()
 
 
-def make_bridge(tmp_path, pids, mark, claimed=()):
+def make_bridge(tmp_path, pids, mark, claimed=(), **extra):
     root = tmp_path / "src"
     for code, text in (("acme", ACME), ("beta", BETA)):
         (root / code / ".claude").mkdir(parents=True)
@@ -108,6 +108,7 @@ def make_bridge(tmp_path, pids, mark, claimed=()):
         idle_watch=idle.Watch(state, clock=clock, hour=lambda t: 12),
         manager_delivery_seconds=0.05,
         proof=True,
+        **extra,
     )
     return server, deliver, clock
 

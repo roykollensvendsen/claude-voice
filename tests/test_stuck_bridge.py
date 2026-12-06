@@ -60,7 +60,7 @@ def pids():
         p.wait()
 
 
-def make_bridge(tmp_path, pids, mode='permission_mode = "dontAsk"', launch=("fix-gripper-id", 1), away=False):
+def make_bridge(tmp_path, pids, mode='permission_mode = "dontAsk"', launch=("fix-gripper-id", 1), away=False, **extra):
     root = tmp_path / "src"
     (root / "acme" / ".claude").mkdir(parents=True)
     (root / "acme" / ".claude" / "org.toml").write_text(ORG, encoding="utf-8")
@@ -91,6 +91,7 @@ def make_bridge(tmp_path, pids, mode='permission_mode = "dontAsk"', launch=("fix
         stuck_watch=stuck.Watch(stuck.Limits(), clock=clock),
         manager_delivery_seconds=0.05,
         proof=True,
+        **extra,
     )
     return server, deliver, clock
 

@@ -9,15 +9,20 @@ logged a failure. They guard the moves that take each watch out of build_server.
 import asyncio
 import json
 import logging
+import subprocess
+import sys
 
+import pytest
 from claude_agent_sdk import project_key_for_directory
 from fakes import FakeClaude
 from mcp.client import Client
 from test_fleet import running, says, transcript, world  # noqa: F401  (fixtures)
 from test_idle_bridge import bridge_with  # noqa: F401  (fixture)
+from test_role_stall_bridge import make_bridge as role_stall_bridge
 from test_stalled_bridge import LINE as STALLED_LINE
 from test_stalled_bridge import make_bridge as stalled_bridge
 from test_state import slow_looks
+from test_stuck_bridge import make_bridge as stuck_bridge
 from test_temp_disk_managers import Delivered, pids  # noqa: F401  (fixture)
 from test_temp_disk_managers import bridge as temp_disk_bridge
 
@@ -101,3 +106,41 @@ async def test_one_watch_pass_tells_the_manager_of_a_question_left_waiting(tmp_p
     async with Client(bridge) as c:
         news = (await c.call_tool("whats_new", {"cursor": "b0.f0"})).structured_content["events"]  # from the start
     assert [e["text"] for e in news if e["kind"] == "stalled_prompt"] == [STALLED_LINE]
+
+
+@pytest.fixture
+def three_pids():
+    """Three running processes, for the bridges that place three sessions."""
+    started = [subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"]) for _ in range(3)]
+    yield [p.pid for p in started]
+    for p in started:
+        p.kill()
+        p.wait()
+
+
+def ticking(clock, seconds, done):
+    """`done()`, after moving the fake clock on, so the next pass sees that much time gone."""
+
+    def until():
+        clock.now += seconds
+        return done()
+
+    return until
+
+
+async def test_one_watch_pass_tells_the_peers_of_a_stuck_session(tmp_path, three_pids, caplog):
+    bridge, deliver, clock = stuck_bridge(tmp_path, three_pids, watch_interval=0.05)
+    # The other watches run too; only this watch's lines count here.
+    stuck_lines = lambda: [sent for sent in deliver.sent if "is stuck" in sent[1]]  # noqa: E731
+    await one_pass(bridge, caplog, ticking(clock, 91, lambda: len(stuck_lines()) >= 2))
+    assert sorted(stuck_lines()) == [
+        ("acme-boss", "gripper is stuck; don't wait on it."),
+        ("fix-wrist", "gripper is stuck; don't wait on it."),
+    ]
+
+
+async def test_one_watch_pass_tells_the_manager_of_a_role_with_no_movement(tmp_path, three_pids, caplog):
+    bridge, deliver, clock = role_stall_bridge(tmp_path, three_pids, "b6", watch_interval=0.05)
+    still_lines = lambda: [sent for sent in deliver.sent if "no movement" in sent[1]]  # noqa: E731
+    await one_pass(bridge, caplog, ticking(clock, 30 * 60, lambda: bool(still_lines())))
+    assert still_lines() == [("acme-boss", "Builder B6 has shown no movement for 30 min on a taken item.")]
