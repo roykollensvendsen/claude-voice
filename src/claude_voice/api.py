@@ -29,8 +29,11 @@ from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from . import answers, boxes, calllog, prompts
+from .page_secret import PageSecret
 
 COOKIE = "cv_ui"
+#: The mark a bridge built without a page secret signs in under: a test bridge only.
+TOKEN_MARK = "the-bridges-token"
 SIGN_IN_SECONDS = 30 * 24 * 3600
 MAX_FAILURES = 5
 FAILURE_WINDOW = 600.0
@@ -294,10 +297,13 @@ class EventApi:
         local_port: int = LOCAL_PORT,
         refused: Callable[[str, bool, str], tuple[int, dict[str, Any]]] | None = None,
         offers: Callable[[], list[dict[str, Any]]] | None = None,
+        page_secret: PageSecret | None = None,
     ) -> None:
         self.store = store
         self.local_port = local_port  # the only port a request may count as from here on
         self.login_secret = login_secret
+        # The page's own secret (#623); without one, only a test bridge signs in with the token.
+        self.page_secret = page_secret
         self.public_url = public_url.rstrip("/")
         self.check_token = check_token
         self.sessions, self.get_active, self.set_active = sessions, get_active, set_active
@@ -386,9 +392,18 @@ class EventApi:
         auth = request.headers.get("authorization", "")
         return auth.startswith("Bearer ") and await self.check_token(auth[len("Bearer ") :])
 
+    def _mark(self) -> str | None:
+        """Which page secret a sign-in is made and checked under; a test bridge has a fixed one."""
+        return self.page_secret.mark() if self.page_secret is not None else TOKEN_MARK
+
     def _cookie(self, request: Request) -> bool:
         token = request.cookies.get(COOKIE)
-        return token is not None and self.store.web_session_valid(_hash(token))
+        return token is not None and self.store.web_session_valid(_hash(token), self._mark())
+
+    def _secret_ok(self, secret: str) -> bool:
+        if self.page_secret is not None:
+            return self.page_secret.matches(secret)
+        return hmac.compare_digest(secret.encode(), self.login_secret.encode())
 
     async def _allowed(self, request: Request) -> bool:
         return await self._bearer(request) or self._cookie(request)
@@ -423,11 +438,16 @@ class EventApi:
         except ValueError:
             body = {}
         secret = str(body.get("secret", "")) if isinstance(body, dict) else ""
-        if not hmac.compare_digest(secret.encode(), self.login_secret.encode()):
+        problem = self.page_secret.problem() if self.page_secret is not None else None
+        if problem:
+            return JSONResponse({"error": problem}, 503)
+        mark = self._mark()
+        if not self._secret_ok(secret):
             self._failures.append(now)
             return JSONResponse({"error": "wrong secret"}, 401)
         token = secrets.token_urlsafe(32)
-        self.store.add_web_session(_hash(token), SIGN_IN_SECONDS)
+        if not self.store.add_web_session(_hash(token), SIGN_IN_SECONDS, mark=mark):
+            return JSONResponse({"error": "the page secret changed meanwhile; sign in again"}, 409)
         response = Response(status_code=204)
         response.set_cookie(
             COOKIE,
