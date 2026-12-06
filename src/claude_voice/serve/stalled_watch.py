@@ -67,7 +67,7 @@ def register(
 
     def holds(sid: str) -> bool:
         """Whether a hook holds a prompt of this session, so it can be answered by voice."""
-        open_ones = (p for p in prompt_book.items.values() if p["session"] == sid and p["answer"] is None)
+        open_ones = (p for p in prompt_book.items.values() if p["session"] == sid and prompt_book.answerable(p))
         return any(prompt_book.hook_waits(p) for p in open_ones)
 
     def waiting_now() -> list[tuple[stalled.Waiting, list[str]]]:
