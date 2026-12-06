@@ -1,0 +1,5 @@
+[[rule]]
+name = "a redirect from the server is never followed"
+file = "src/claude_voice/opencode_doctor.py"
+find = '^    handlers \+= \[urllib\.request\.HTTPErrorProcessor\(\)\]$'
+replace = '    handlers += [urllib.request.HTTPErrorProcessor(), urllib.request.HTTPRedirectHandler()]'

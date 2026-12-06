@@ -130,6 +130,8 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The doctor's call to the owner's OpenCode server never follows a redirect or a proxy.
+  A redirect comes back as its own status, so the call stays on this computer.
 - The doctor no longer passes OpenCode's machine check when `opencode machine list` fails.
   It says it could not check, and how to look. OpenCode's own word that machines are
   switched off still passes.
