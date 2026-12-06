@@ -124,6 +124,15 @@ def _tool(host: Host, name: str, title: str, affects: str, fix: str, url: str) -
     )
 
 
+def _git(host: Host, affects: str) -> dict[str, Any]:
+    return _tool(host, "git", "Git", affects, "Install git with your package manager", "https://git-scm.com/downloads")
+
+
+def _uv(host: Host, affects: str) -> dict[str, Any]:
+    fix = "curl -LsSf https://astral.sh/uv/install.sh | sh"
+    return _tool(host, "uv", "uv", affects, fix, "https://docs.astral.sh/uv/")
+
+
 def _gh(host: Host) -> dict[str, Any]:
     affects = "pull requests on the cards, and the contribute session"
     if not host.which("gh"):
@@ -422,23 +431,9 @@ def examine(
             fix="Run `claude`, type /login and sign in with your Claude account",
             fix_url="https://code.claude.com/docs/en/setup",
         ),
-        _tool(
-            host,
-            "git",
-            "Git",
-            "git status on the cards, and the contribute session",
-            "Install git with your package manager",
-            "https://git-scm.com/downloads",
-        ),
+        _git(host, "git status on the cards, and the contribute session"),
         _gh(host),
-        _tool(
-            host,
-            "uv",
-            "uv",
-            "updating claude-voice, and running its tests",
-            "curl -LsSf https://astral.sh/uv/install.sh | sh",
-            "https://docs.astral.sh/uv/",
-        ),
+        _uv(host, "updating claude-voice, and running its tests"),
         _tailscale(host),
         _tailnet_port(host, port),
         _statusline(state_dir),
@@ -460,25 +455,7 @@ def examine(
 
 def before_role(host: Host, role: dict[str, Any]) -> list[dict[str, Any]]:
     """What stops a contribute session from working: nothing means it may start."""
-    needed = [
-        _tool(
-            host,
-            "git",
-            "Git",
-            "the contribute session",
-            "Install git with your package manager",
-            "https://git-scm.com/downloads",
-        ),
-        _gh(host),
-        _tool(
-            host,
-            "uv",
-            "uv",
-            "the contribute session's tests",
-            "curl -LsSf https://astral.sh/uv/install.sh | sh",
-            "https://docs.astral.sh/uv/",
-        ),
-    ]
+    needed = [_git(host, "the contribute session"), _gh(host), _uv(host, "the contribute session's tests")]
     folder, clone = _role_clone(role)
     needed.append(clone)
     if folder is not None and clone["ok"]:
