@@ -1093,6 +1093,11 @@ def build_server(
                     with background_step("work board", failures):
                         if api.HUB.listening() and (changed := await asyncio.to_thread(board.changed)):
                             api.HUB.publish("work", changed)  # the phone page updates at once
+                    with background_step("plugin versions", failures):
+                        # Each plugin's checkout is read again here, on a thread, so health never runs git.
+                        await asyncio.to_thread(
+                            plugin_status.refresh_versions, list(active_plugins), commit_of, time.monotonic()
+                        )
                     await asyncio.sleep(watch_interval)
 
             task = asyncio.create_task(watch())
@@ -3265,7 +3270,7 @@ def build_server(
         errors, and the state of the courier and the watcher."""
         snap = METRICS.snapshot()
         courier = transcripts.shared_courier()
-        offered = [p.status() for p in active_plugins]
+        offered = [{**p.status(), **plugin_status.version_entry(p)} for p in active_plugins]  # as last read
         # A plugin offered since, by a restart, no longer shows as one that could not be offered.
         # RULE: a plugin offered after it failed is no longer listed as failed
         failed = [f for f in plugin_failures if f["name"] not in {p["name"] for p in offered}]
@@ -3295,9 +3300,12 @@ def build_server(
     async def plugins_status() -> dict[str, Any]:
         """How every running plugin is, asked all at once: read 'say' aloud.
         Each plugin's own status tool gets a few seconds. `answered` holds one line each,
-        `failed` the reason, and `too_slow` those that did not answer in time."""
+        `failed` the reason, and `too_slow` those that did not answer in time. `versions` holds
+        each plugin's running and on-disk commit, with a flag and what to do when it is behind."""
+        running = list(active_plugins)
+        await asyncio.to_thread(plugin_status.refresh_versions, running, commit_of, time.monotonic(), True)
         # RULE: the plugin check asks the plugins that are running
-        return await plugin_status.check(list(active_plugins))
+        return plugin_status.with_versions(await plugin_status.check(running), running)
 
     offer_read_tool(tool, mcp, active_plugins, repos.voice.dispatcher)
 

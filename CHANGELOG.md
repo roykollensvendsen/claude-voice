@@ -8,6 +8,10 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `health` and `plugins_status` show each plugin's running commit and its
+  checkout's commit. A plugin is flagged when its checkout has moved past the
+  code it runs, or when its rules name one of its tools the bridge has not
+  loaded. Each flag says what to do (#626).
 - The bridge's log has one line when a client opens a listen stream, naming
   the changes it asks to hear about. A second line, when the stream closes,
   counts the tool list changes sent meanwhile (#405).

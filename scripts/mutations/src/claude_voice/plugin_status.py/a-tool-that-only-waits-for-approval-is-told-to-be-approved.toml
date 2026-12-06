@@ -1,0 +1,5 @@
+[[rule]]
+name = "a tool that only waits for approval is told to be approved"
+file = "src/claude_voice/plugin_status.py"
+find = '^    fix = "Approve it\." if set\(tools\) <= waiting else'
+replace = '''    fix = "Add it to the plugin's tools in the settings, or approve it."'''
