@@ -234,6 +234,9 @@ class Fleet:
             return []
         out = []
         for ask in seen.get("approvals", []):
+            # RULE: another bridges box on the screen is never offered as answerable
+            if ask.get("on_screen"):
+                continue
             pid = f"{name}/{ask.get('id')}"
             asked_at = self._asked_at.setdefault(pid, _now_iso(self.clock()))
             out.append(

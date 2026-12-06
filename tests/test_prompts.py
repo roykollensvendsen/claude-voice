@@ -187,7 +187,9 @@ async def test_a_prompt_answered_at_the_screen_or_timed_out_is_gone_from_the_pho
         made = (await c.post("/api/v1/prompts", json=APPROVAL, headers=BEARER)).json()
         await c.post(f"/api/v1/prompts/{made['id']}/close", json={"how": "timeout"}, headers=BEARER)
         late = await c.post(f"/api/v1/prompts/{made['id']}", json={"decision": "allow"}, headers=BEARER)
-    assert late.status_code == 404
+        listed = (await c.get("/api/v1/prompts", headers=BEARER)).json()["prompts"]
+    # The box now shows on the screen: still read to the voice (#628), never answered from here.
+    assert late.status_code == 410 and listed == []
 
 
 # -- the hook, as Claude Code runs it ----------------------------------------------------
