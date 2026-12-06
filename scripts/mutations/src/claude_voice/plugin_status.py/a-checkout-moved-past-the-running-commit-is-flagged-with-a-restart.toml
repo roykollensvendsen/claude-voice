@@ -1,0 +1,5 @@
+[[rule]]
+name = "a checkout moved past the running commit is flagged with a restart"
+file = "src/claude_voice/plugin_status.py"
+find = '^    if running and on_disk and running != on_disk:$'
+replace = '    if False:'

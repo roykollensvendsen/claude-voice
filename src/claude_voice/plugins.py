@@ -424,6 +424,11 @@ class Plugin:
         self.waiting_since: str | None = None  # when it was checked with tools waiting
         self.unlisted: str | None = None  # why the latest listing got no answer, or None
         self.refused: str | None = None  # why its start was refused, with what fixes it, or None
+        self.commit: str | None = None  # its checkout's HEAD when it was accepted: the code it runs
+        self.on_disk: str | None = None  # its checkout's HEAD as last read (plugin_status)
+        self.on_disk_at: float | None = None  # when that was read, on the monotonic clock
+        self.all_tools: list[str] = []  # every tool its listing named, offered or not
+        self.rules: str | None = None  # its own instructions, as its listing gave them
         self._failure: Exception | None = None
         self._down = False  # its latest start failed, and that was logged once
         self.last_failure: Exception | None = None  # what made the latest call fail, for a caller to tell apart
@@ -448,8 +453,10 @@ class Plugin:
 
         async def read() -> None:
             async with self.open() as client:  # no encoding: the plugin's client, not a file
-                rules = getattr(client, "instructions", None) or None
-                for tool in (await client.list_tools()).tools:
+                rules = self.rules = getattr(client, "instructions", None) or None
+                listed = (await client.list_tools()).tools
+                self.all_tools = [tool.name for tool in listed]
+                for tool in listed:
                     if tool.name in self.spec.tools:
                         marks = getattr(tool, "annotations", None)
                         found[tool.name] = {
@@ -883,6 +890,7 @@ def _changed(spec: PluginSpec, listing: dict[str, dict[str, Any]]) -> Checked:
 def present(server: Any, plugin: Plugin, listing: dict[str, dict[str, Any]], commit: str | None) -> None:
     """Offer a checked plugin's tools to the voice, and log at which commit it was accepted."""
     plugin.offered = offer(server, plugin, listing)
+    plugin.commit = plugin.on_disk = commit  # read once just now; a refresh reads it again later
     log.info("plugin %s accepted again unchanged at %s", plugin.spec.name, commit or "an unknown commit")
     log.info("plugin %s offers %s", plugin.spec.name, ", ".join(plugin.offered))
 
