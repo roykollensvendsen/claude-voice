@@ -208,6 +208,8 @@ def recovery_box(home: Path) -> role_up.Box:
         return found is not None and any(x.code == "manager" and r.role in x.sessions for x in found.roles)
 
     cap = capped(cfg.sessions.max_workers, _counted, _live(home))
+    table = role_start.table(cfg, roles.USER_FILE)
+    store = role_up._Settings(home / role_up.RECORD_DB)  # read-only: cv up never writes the store
     return role_up.Box(
         cli=cli,
         model=cfg.sessions.model,
@@ -218,6 +220,7 @@ def recovery_box(home: Path) -> role_up.Box:
         run=role_up.tmux,
         cap=lambda: cap(role_up.Record("", "", "")),  # the count is the same for every session
         manager=manager,
+        records=lambda: role_up.role_records(store, table),
     )
 
 

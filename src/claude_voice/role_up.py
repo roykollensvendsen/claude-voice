@@ -10,6 +10,7 @@ runs twice.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -37,6 +38,8 @@ START_SECONDS = 60.0
 #: Paths of the bridge's records; the role's folder must refuse writes to them first.
 RECORDS = ("claude-voice/bridge.db", "claude-voice/sessions.toml")
 STATE = Path(".local/state/claude-voice")
+#: The bridge's store, under the home folder: each role's record, and the settings it started with.
+RECORD_DB = STATE / "bridge.db"
 
 Run = Callable[[list[str], str, float], tuple[int, str, str]]
 
@@ -333,7 +336,7 @@ def up(role: str, machine: Machine, store: Any = None) -> list[str]:
 def wake(role: str, machine: Machine, store: Any = None) -> tuple[list[str], Record]:
     """As `up`, and also the record of the conversation that was woken, so a task can be sent to
     that conversation's id alone."""
-    store = store if store is not None else _Settings(machine.home / STATE / "bridge.db")
+    store = store if store is not None else _Settings(machine.home / RECORD_DB)
     try:
         start = role_start.checked(role, machine.table, machine.host, model=machine.model)
     except (LookupError, role_start.Refused) as exc:
@@ -383,6 +386,7 @@ class Box:
     run: Tmux
     cap: Callable[[], str | None]
     manager: Callable[[roster.Row], bool]
+    records: Callable[[], list[dict[str, Any]]]  # the bridge's record of each role it started
     sleep: Callable[[float], None] = time.sleep
     clock: Callable[[], float] = time.monotonic
 
@@ -392,11 +396,39 @@ def order(rows: list[roster.Row], manager: Callable[[roster.Row], bool]) -> list
     return sorted(rows, key=lambda r: (not manager(r), r.last_seen))
 
 
-def restore_command(cli: str, r: roster.Row, model: str) -> list[str]:
+def restore_command(cli: str, r: roster.Row, model: str, settings: str | None = None) -> list[str]:
     """Resume the row's conversation in a new tmux session, in its folder, under its name, on the
-    owner's model. A list, never a shell line. No permission mode is given."""
+    owner's model, with the settings its role started with, if any. A list, never a shell line.
+    No permission mode is given."""
     tail = [cli, "--resume", r.conversation, "-n", r.role, "--model", model]
+    tail += ["--settings", settings] if settings is not None else []
     return ["tmux", "new-session", "-d", "-s", r.role, "-c", r.folder, "--", *tail]
+
+
+def role_records(store: Any, table: dict[str, Any]) -> list[dict[str, Any]]:
+    """The bridge's record of each role in `table` that it started."""
+    found = (store.get_setting(f"role:{role}") for role in table)
+    return [held for held in found if isinstance(held, dict)]
+
+
+def started_settings(r: roster.Row, records: list[dict[str, Any]]) -> str | None:
+    """The exact settings text the row's role started with, checked against the fingerprint the
+    bridge recorded beside it; None for a session the bridge did not start as a role. Both come
+    from the bridge's own record, which no session may write."""
+    held = next((h for h in records if h.get("id") == r.conversation), None)
+    if held is None:
+        # RULE: a row named like a role but on another conversation is not resumed
+        if any(h.get("name") == r.role for h in records):
+            raise Refused("its record is for another conversation; start it again with start_role")
+        return None
+    text = held.get("settings")
+    # RULE: a role recorded with settings never comes back without them
+    if not isinstance(text, str):
+        raise Refused("its record keeps no settings; start it again with start_role")
+    # RULE: a resume passes settings only when they match the recorded fingerprint
+    if hashlib.sha256(text.encode("utf-8")).hexdigest() != held.get("settings_sha256"):
+        raise Refused("its settings changed; start it again with start_role")
+    return text
 
 
 def _refusal(r: roster.Row, box: Box) -> str | None:
@@ -457,7 +489,12 @@ def _one(r: roster.Row, box: Box) -> str | None:
     why = _refusal(r, box) or _busy(r, box)
     if why:
         return why
-    if box.run(restore_command(box.cli, r, box.model or ""))[0]:
+    try:
+        # RULE: a role comes back with the exact settings it was started with
+        settings = started_settings(r, box.records())
+    except Refused as exc:
+        return str(exc)
+    if box.run(restore_command(box.cli, r, box.model or "", settings))[0]:
         return "tmux did not start it"
     return _back(r, box)
 
