@@ -6,13 +6,13 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from claude_agent_sdk import project_key_for_directory
+from live_files import live_session, session_pid
 
 from claude_voice import tree as tree_module
 from claude_voice.store import Store
 from claude_voice.tree import BRIDGE_NODE, SessionTree, _Transcript
 
 NOW = datetime(2026, 10, 6, 12, 0, tzinfo=UTC)
-PID = os.getpid()
 
 
 def stamp(minutes_ago=1):
@@ -45,19 +45,19 @@ class World:
             d.mkdir()
         self.store = Store(tmp_path / "b.db", clock=lambda: NOW.timestamp())
         self.subagents = {}
-        self.next_pid = PID
 
-    def session(self, name, project="app", kind="interactive", status="idle", pid=None):
+    def session(self, name, project="app", kind="interactive", status="idle"):
+        """A running session, in a process of its own that keeps its pid while its status changes."""
         cwd = self.root / project
         cwd.mkdir(exist_ok=True)
-        pid = pid or self.next_pid
-        self.next_pid += 1_000_000  # only the first is a live pid; the others are faked alive below
         sid = f"sid-{name}"
-        (self.live / f"{name}.json").write_text(
-            json.dumps({"pid": pid, "sessionId": sid, "cwd": str(cwd), "name": name, "kind": kind, "status": status}),
-            encoding="utf-8",
-        )
+        record = {"pid": session_pid(self.live, name), "sessionId": sid, "cwd": str(cwd), "name": name}
+        live_session(self.live, {**record, "kind": kind, "status": status})
         return sid, cwd
+
+    def socket(self, name):
+        """The address a session's peers see its messages come from, named after its process."""
+        return f"uds:/run/user/1000/cc-socks/{session_pid(self.live, name)}.sock"
 
     def transcript(self, sid, cwd, entries, append=False):
         key = project_key_for_directory(cwd)
@@ -120,10 +120,8 @@ def test_running_sessions_become_nodes_and_couriers_do_not(world):
 
 
 def test_sessions_outside_the_root_are_left_out(world, tmp_path):
-    (world.live / "x.json").write_text(
-        json.dumps({"pid": PID, "sessionId": "sid-x", "cwd": str(tmp_path), "name": "x", "kind": "interactive"}),
-        encoding="utf-8",
-    )
+    record = {"pid": session_pid(world.live, "x"), "sessionId": "sid-x", "cwd": str(tmp_path), "name": "x"}
+    live_session(world.live, {**record, "kind": "interactive"})
     assert "sid-x" not in by_id(world.tree().build())
 
 
@@ -146,19 +144,19 @@ def test_closed_bridge_sessions_are_left_out(world):
 
 
 def test_who_talks_to_whom_comes_from_the_transcripts(world):
-    a, a_cwd = world.session("alpha", pid=PID)
+    a, a_cwd = world.session("alpha")
     b, b_cwd = world.session("beta")
     world.transcript(a, a_cwd, [send("beta")])
-    world.transcript(b, b_cwd, [peer_message("alpha", f"uds:/run/user/1000/cc-socks/{PID}.sock")])
+    world.transcript(b, b_cwd, [peer_message("alpha", world.socket("alpha"))])
     nodes = by_id(world.tree().build())
     assert nodes[a]["talks_to"] == [b]
     assert nodes[b]["talks_to"] == []
 
 
 def test_a_sender_known_only_by_its_socket_address_is_still_found(world):
-    a, _ = world.session("alpha", pid=PID)
+    a, _ = world.session("alpha")
     b, b_cwd = world.session("beta")
-    world.transcript(b, b_cwd, [peer_message("renamed-meanwhile", f"uds:/run/user/1000/cc-socks/{PID}.sock")])
+    world.transcript(b, b_cwd, [peer_message("renamed-meanwhile", world.socket("alpha"))])
     assert by_id(world.tree().build())[a]["talks_to"] == [b]
 
 
@@ -225,14 +223,14 @@ async def test_the_bridge_offers_the_tree_and_says_when_its_shape_changes(world)
     from claude_voice.server import build_server
     from claude_voice.sessions import SessionManager
 
-    world.session("alpha", pid=PID)
+    world.session("alpha")
     m = SessionManager(world.store, project_root=world.root, client_factory=FakeClaude())
     srv = build_server(m, conversations=lambda **k: [], live_dir=world.live, projects_dir=world.projects)
     async with Client(srv) as c:
         tree = (await c.call_tool("session_tree", {})).structured_content
         assert "sid-alpha" in {n["id"] for n in tree["nodes"]}
         start = (await c.call_tool("whats_new", {})).structured_content
-        world.session("beta", pid=PID)
+        world.session("beta")
         news = (await c.call_tool("whats_new", {"cursor": start["cursor"]})).structured_content
     changed = [e for e in news["events"] if e["kind"] == "tree_changed"]
     assert len(changed) == 1
@@ -270,10 +268,7 @@ def test_the_tree_and_the_bridge_read_a_hand_over_in_one_place(world, monkeypatc
 def test_a_courier_with_a_friendly_name_is_still_the_bridge(world, tmp_path):
     courier_dir = tmp_path / "claude-voice-msg-abc"
     courier_dir.mkdir()
-    (world.live / "courier.json").write_text(
-        json.dumps({"pid": 4242, "sessionId": "sid-c", "cwd": str(courier_dir), "name": "Owner via stemmen"}),
-        encoding="utf-8",
-    )
+    live_session(world.live, {"pid": 4242, "sessionId": "sid-c", "cwd": str(courier_dir), "name": "Owner via stemmen"})
     b, b_cwd = world.session("beta")
     world.transcript(b, b_cwd, [peer_message("Owner via stemmen", "uds:/run/user/1000/cc-socks/4242.sock")])
     nodes = by_id(world.tree().build())
@@ -297,10 +292,7 @@ def test_a_courier_counts_as_the_bridge_even_after_its_process_ended(world, tmp_
     """A courier lives for one message; its messages stay the bridge's once it has gone."""
     courier_dir = tmp_path / "claude-voice-msg-abc"
     courier_dir.mkdir()
-    (world.live / "courier.json").write_text(
-        json.dumps({"pid": 4242, "sessionId": "sid-c", "cwd": str(courier_dir), "name": "Owner via stemmen"}),
-        encoding="utf-8",
-    )
+    live_session(world.live, {"pid": 4242, "sessionId": "sid-c", "cwd": str(courier_dir), "name": "Owner via stemmen"})
     b, b_cwd = world.session("beta")
     world.transcript(b, b_cwd, [peer_message("Owner via stemmen", "uds:/run/user/1000/cc-socks/4242.sock")])
     tree = world.tree()
@@ -373,7 +365,7 @@ def test_the_tree_is_built_by_one_caller_at_a_time(world):
 
 
 def test_a_message_is_counted_once_where_it_was_read(world):
-    a, a_cwd = world.session("alpha", pid=PID)
+    a, a_cwd = world.session("alpha")
     b, b_cwd = world.session("beta")
     world.transcript(a, a_cwd, [send("beta"), send("beta")])
     world.transcript(b, b_cwd, [peer_message("alpha", "uds:/x.sock"), peer_message("alpha", "uds:/x.sock")])

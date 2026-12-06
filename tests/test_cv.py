@@ -1,12 +1,11 @@
 """cv: the sessions file read from a terminal, the same locally and over SSH."""
 
-import json
-import os
 import subprocess
 import tomllib
 from pathlib import Path
 
 import pytest
+from live_files import live_session, session_pid
 
 from claude_voice import cv, roster
 
@@ -29,9 +28,10 @@ def keep(home, *rows):
 
 
 def running(home, conversation, status="idle", tmux=None):
-    """A running session's record, as Claude Code writes it; this test's own process keeps it alive."""
-    record = {"pid": os.getpid(), "sessionId": conversation, "status": status, "tmux": tmux, "kind": "interactive"}
-    (home / ".claude" / "sessions" / f"{conversation}.json").write_text(json.dumps(record), encoding="utf-8")
+    """A running session's record, as Claude Code writes it, kept alive by a process of its own."""
+    live = home / ".claude" / "sessions"
+    record = {"pid": session_pid(live, conversation), "sessionId": conversation, "status": status, "tmux": tmux}
+    live_session(live, {**record, "kind": "interactive"})
 
 
 class Tmux:

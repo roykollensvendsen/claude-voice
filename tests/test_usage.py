@@ -147,7 +147,7 @@ async def test_a_session_in_the_list_carries_its_context(tmp_path):
     live = tmp_path / "live"
     live.mkdir()
     (tmp_path / "home" / "app").mkdir(parents=True)
-    (live / "x.json").write_text(
+    (live / f"{os.getpid()}.json").write_text(
         json.dumps(
             {
                 "pid": os.getpid(),
