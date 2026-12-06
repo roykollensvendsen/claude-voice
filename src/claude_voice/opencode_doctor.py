@@ -31,12 +31,25 @@ class Host(Protocol):
     def run(self, *command: str) -> tuple[int, str]: ...
 
 
+def _open(request: urllib.request.Request, timeout: float) -> Any:
+    """Open `request` with no proxy and no redirect handler, so a redirect comes back as its
+    own status and the call never leaves the address it was given."""
+    opener = urllib.request.OpenerDirector()
+    handlers: list[urllib.request.BaseHandler] = [urllib.request.ProxyHandler({}), urllib.request.HTTPHandler()]
+    handlers += [urllib.request.HTTPSHandler(), urllib.request.HTTPDefaultErrorHandler()]
+    # RULE: a redirect from the server is never followed
+    handlers += [urllib.request.HTTPErrorProcessor()]
+    for handler in handlers:
+        opener.add_handler(handler)
+    return opener.open(request, timeout=timeout)
+
+
 def http_status(url: str) -> int | None:
     """The HTTP status a GET of `url` gets with no credentials, or None when nothing answers.
     The body is never read."""
     request = urllib.request.Request(url, method="GET")  # noqa: S310 - a loopback address, checked by the caller
     try:
-        with urllib.request.urlopen(request, timeout=PROBE_SECONDS) as answer:  # noqa: S310
+        with _open(request, timeout=PROBE_SECONDS) as answer:
             return int(answer.status)
     except urllib.error.HTTPError as refused:
         refused.close()
