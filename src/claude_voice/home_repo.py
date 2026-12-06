@@ -170,7 +170,7 @@ def _why(upstream: str, what: str) -> str:
 def _elsewhere(words: list[str], upstream: str, folder: str, here: str) -> str | None:
     env, words = _environment(words)
     if not words or words[0] in DECLARERS:
-        return _later(env, words, upstream)
+        return _later(env, words, upstream, folder, here)
     tool = os.path.basename(words[0])
     if tool == "gh":
         return _gh(env, words[1:], upstream, folder, here)
@@ -179,12 +179,16 @@ def _elsewhere(words: list[str], upstream: str, folder: str, here: str) -> str |
     return None
 
 
-def _later(env: dict[str, str], words: list[str], upstream: str) -> str | None:
+def _later(env: dict[str, str], words: list[str], upstream: str, folder: str, here: str) -> str | None:
     """Why a part that only sets variables, alone or by export or declare, is refused, or None."""
     env = env | _environment([word for word in words[1:] if not word.startswith("-")])[0]
     # RULE: a gh repo set for later commands names the builders own repository
     if "GH_REPO" in env and repo_name(env["GH_REPO"]) != repo_name(upstream):
         return f"it sets GH_REPO to {env['GH_REPO'] or 'nothing'} for the commands after it"
+    for later in _git_places(env, [], here):
+        # RULE: a git dir or work tree set for later commands lies inside the builders folder
+        if not inside(later, folder):
+            return f"it sets git to use {later}, outside {folder}, for the commands after it"
     return None
 
 
