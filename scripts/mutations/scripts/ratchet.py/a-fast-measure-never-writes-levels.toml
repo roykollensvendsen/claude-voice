@@ -1,0 +1,5 @@
+[[rule]]
+name = "a fast measure never writes levels"
+file = "scripts/ratchet.py"
+find = '^    if args\.action == "measure" and args\.fast and args\.out:$'
+replace = 'if False:'

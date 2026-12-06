@@ -171,6 +171,8 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   builds. The other is a glob in an option's value, such as grep's `--include=*.md`, which
   was matched against CLAUDE.md in the folder. Every spelling rm reads as recursive still
   asks, and a value or an assignment that names a steering file is judged as before.
+- `ratchet.py measure --fast` gives only the code-only measures in seconds. It used to drop the
+  flag and run the suite and every mutation, in silence. With `--out` it is refused (#645).
 - A step of the bridge's background loop that fails is now logged, once until
   its failure changes, instead of dropped. The reader warm-up logs its failure
   too. Ported from kelno's fork, with thanks (#286).
