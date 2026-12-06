@@ -1,0 +1,5 @@
+[[rule]]
+name = "a fast measure gives only what the code shows"
+file = "scripts/ratchet.py"
+find = '^    if args\.action == "measure" and args\.fast:$'
+replace = 'if False:'
