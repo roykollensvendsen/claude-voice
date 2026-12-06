@@ -15,6 +15,8 @@ from fakes import FakeClaude
 from mcp.client import Client
 from test_fleet import running, says, transcript, world  # noqa: F401  (fixtures)
 from test_state import slow_looks
+from test_temp_disk_managers import Delivered, pids  # noqa: F401  (fixture)
+from test_temp_disk_managers import bridge as temp_disk_bridge
 
 from claude_voice import api, server
 from claude_voice.server import build_server
@@ -70,3 +72,11 @@ async def test_one_watch_pass_announces_a_session_that_wrote_a_new_turn(world, m
 
     with api.HUB.subscribe() as events:
         await one_pass(bridge, caplog, announced)
+
+
+async def test_one_watch_pass_tells_each_manager_its_share_of_a_full_temporary_disk(tmp_path, pids, caplog):  # noqa: F811
+    deliver = Delivered()
+    bridge = temp_disk_bridge(tmp_path, pids, 92, deliver, watch_interval=0.05)
+    disk_lines = lambda: [name for name, text in deliver.sent if "92 %" in text]  # noqa: E731
+    await one_pass(bridge, caplog, lambda: bool(disk_lines()))
+    assert disk_lines() == ["acme-boss"], deliver.sent
