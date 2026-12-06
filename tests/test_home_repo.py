@@ -194,8 +194,25 @@ def test_a_cd_in_a_pipe_or_background_part_does_not_move_the_guard(home, tmp_pat
     ],
 )
 def test_a_cd_behind_a_shell_keyword_is_refused(home, tmp_path, line):
-    # the shell runs such a cd in its own shell, and a loop may run it more than once
+    # a branch may skip such a cd, and a loop may run it more than once
     assert "cannot follow" in (said(line.format(away=shlex.quote(str(tmp_path))), home) or "")
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "for i in 1 2; do true; cd {away}; done; gh pr list",
+        "while true; do true; cd {away}; break; done; gh pr list",
+        "if false; then true; cd {away}; fi; gh pr list",
+        "case x in x) true; cd {away};; esac; gh pr list",
+        "{{ true; cd {away}; }}; gh pr list",
+        "f() {{ true; cd {away}; }}; f; f; gh pr list",
+    ],
+)
+def test_a_cd_inside_a_loop_branch_or_group_is_refused(home, tmp_path, line):
+    # the shell may run such a cd more than once, or not at all, so the guard cannot tell where it ends
+    assert "cannot follow" in (said(line.format(away=shlex.quote(str(tmp_path))), home) or "")
+    assert said("for i in 1 2; do git status; done; cd .worktrees/task && gh pr list", home) is None
 
 
 @pytest.mark.parametrize(
