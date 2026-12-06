@@ -227,6 +227,29 @@ def test_a_cycle_through_a_sub_package_is_counted(tmp_path):
     assert ratchet.cycles(pkg) == 1
 
 
+def test_a_tracker_or_workflow_module_that_imports_server_is_a_breach(tmp_path):
+    """The sub-package entries sit low, so none of them lets a module reach up to server."""
+    pkg = tmp_path / "claude_voice"
+    for folder in (pkg, pkg / "tracker", pkg / "workflow", pkg / "workflow" / "core"):
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "__init__.py").write_text("", encoding="utf-8")
+    (pkg / "server.py").write_text("", encoding="utf-8")
+    inner = [name for name in ratchet.LAYERS if "." in name]
+    for name in inner:
+        (pkg / (name.replace(".", "/") + ".py")).write_text("from claude_voice import server\n", encoding="utf-8")
+    found = ratchet.layer_breaches(pkg, ratchet.LAYERS)
+    server = ratchet.LAYERS["server"]
+    assert sorted(found) == sorted(f"{n} (layer {ratchet.LAYERS[n]}) imports server (layer {server})" for n in inner)
+
+
+def test_each_sub_package_entry_sits_below_every_module_that_loads_it():
+    """A new entry may not let a module import higher than today's tree does: each sits
+    below the lowest layer of what loads it from outside its sub-package, the command line."""
+    inner = {name: layer for name, layer in ratchet.LAYERS.items() if "." in name}
+    assert inner and all(layer < ratchet.LAYERS["cli"] for layer in inner.values())
+    assert all(layer < ratchet.LAYERS["server"] for layer in inner.values())
+
+
 def test_the_bridge_keeps_to_its_layers():
     assert ratchet.layer_breaches(ratchet.PACKAGE, ratchet.LAYERS) == []
 
