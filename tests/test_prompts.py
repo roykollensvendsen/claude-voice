@@ -539,43 +539,7 @@ def test_installing_the_hook_again_drops_the_retired_approver_entry(tmp_path):
     assert [m["matcher"] for m in pre] == ["*"]
 
 
-def _checkout(root, linked_from=None):
-    """A planted clone holding the hook: a main checkout, or one linked to `linked_from`'s."""
-    hook = root / "src" / "claude_voice" / "phone_hook.py"
-    hook.parent.mkdir(parents=True)
-    hook.write_text("", encoding="utf-8")
-    if linked_from is None:
-        (root / ".git").mkdir()
-    else:
-        (root / ".git").write_text(f"gitdir: {linked_from}/.git/worktrees/{root.name}\n", encoding="utf-8")
-    return hook
-
-
-def test_the_phone_hook_is_installed_only_from_a_main_checkout(tmp_path, monkeypatch):
-    """A linked worktree is the copy a session may change, and the hook would run from it as the owner."""
-    main = tmp_path / "claude-voice"
-    _checkout(main)
-    linked = _checkout(tmp_path / "w", linked_from=main)
-    settings = tmp_path / "settings.json"
-    monkeypatch.setattr(phone_hook, "__file__", str(linked))
-    monkeypatch.setattr("sys.argv", ["phone_hook", "--install", str(settings)])
-    with pytest.raises(SystemExit) as refused:
-        phone_hook.main()
-    assert not settings.exists()
-    said = str(refused.value)
-    assert shlex.join(["python3", "-I", "-S", str(main / "src" / "claude_voice" / "phone_hook.py")]) in said
-
-
-def test_the_hook_installs_from_a_main_checkout(tmp_path, monkeypatch):
-    hook = _checkout(tmp_path / "claude-voice")
-    settings = tmp_path / "settings.json"
-    monkeypatch.setattr(phone_hook, "__file__", str(hook))
-    monkeypatch.setattr("sys.argv", ["phone_hook", "--install", str(settings)])
-    assert phone_hook.main() == 0
-    # Read the command out of the JSON: on Windows the file escapes the path's backslashes.
-    installed = json.loads(settings.read_text(encoding="utf-8"))
-    commands = [h["command"] for entry in installed["hooks"]["PreToolUse"] for h in entry["hooks"]]
-    assert any(str(hook) in command for command in commands)
+# Installing the hook from the clone the settings name, and every refusal: test_hook_install.py.
 
 
 # -- prompts nobody waits on any more ----------------------------------------------------
