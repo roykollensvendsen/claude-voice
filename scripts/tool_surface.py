@@ -190,7 +190,7 @@ def sum_at(sha: str) -> str:
     """The surface sum of the code at `sha`, built by this script with this checkout's fixtures."""
     with tempfile.TemporaryDirectory(prefix="tool-surface-src-") as tmp:
         archive = subprocess.run(["git", "archive", sha, "src"], cwd=ROOT, check=True, capture_output=True).stdout
-        with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+        with tarfile.open(fileobj=io.BytesIO(archive)) as tar:  # no encoding: a tar archive, read as bytes
             tar.extractall(tmp, filter="data")
         out = subprocess.run(
             [sys.executable, __file__, "dump", "--fixtures", str(FIXTURES), "--src", str(Path(tmp) / "src")],
