@@ -1,5 +1,5 @@
 [[rule]]
 name = "a line to a manager about a waiting question never holds up the watch"
-file = "src/claude_voice/server.py"
+file = "src/claude_voice/serve/stalled_watch.py"
 find = 'sent = asyncio.ensure_future\(tell_one\(name, line\)\)'
-replace = 'await deliver(name, line); sent = asyncio.ensure_future(asyncio.sleep(0))'
+replace = 'await tell_one(name, line); sent = asyncio.ensure_future(asyncio.sleep(0))'
