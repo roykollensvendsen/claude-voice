@@ -1,0 +1,5 @@
+[[rule]]
+name = "a handover is never written through a link"
+file = "src/claude_voice/handover.py"
+find = '^    if path\.is_symlink\(\) or \(path\.exists\(\) and not path\.is_file\(\)\):$'
+replace = '    if path.exists() and not path.is_file():'

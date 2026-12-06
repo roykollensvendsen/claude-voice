@@ -1,0 +1,5 @@
+[[rule]]
+name = "a handover that is not a plain file is not read"
+file = "src/claude_voice/handover.py"
+find = '^        if not stat\.S_ISREG\(path\.lstat\(\)\.st_mode\):$'
+replace = '        if not stat.S_ISREG(path.stat().st_mode):'

@@ -151,6 +151,8 @@ LAYERS = {
             "role_stall",
             # how often a role's conversation was compacted, and how old it is
             "conversation_wear",
+            # the short private note a role's old conversation leaves for its fresh start
+            "handover",
             "grants",
             "claims",
         ),
