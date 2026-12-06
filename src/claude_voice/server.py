@@ -1096,7 +1096,11 @@ def build_server(
                     with background_step("plugin versions", failures):
                         # Each plugin's checkout is read again here, on a thread, so health never runs git.
                         await asyncio.to_thread(
-                            plugin_status.refresh_versions, list(active_plugins), commit_of, time.monotonic()
+                            plugin_status.refresh_versions,
+                            list(active_plugins),
+                            commit_of,
+                            time.monotonic(),
+                            approval=approval_of,
                         )
                     await asyncio.sleep(watch_interval)
 
@@ -1348,6 +1352,9 @@ def build_server(
 
     def commit_of(folder: str) -> str | None:
         return ((gitstatus.read(folder) or {}).get("commit") or {}).get("hash")
+
+    def approval_of(spec: config.PluginSpec) -> dict[str, Any]:
+        return plugins.approval_of(spec, plugin_approvals)
 
     def plugin_specs() -> list[config.PluginSpec]:
         """The plugins as the settings file names them now, so a tool added there is seen
@@ -3303,7 +3310,7 @@ def build_server(
         `failed` the reason, and `too_slow` those that did not answer in time. `versions` holds
         each plugin's running and on-disk commit, with a flag and what to do when it is behind."""
         running = list(active_plugins)
-        await asyncio.to_thread(plugin_status.refresh_versions, running, commit_of, time.monotonic(), True)
+        await asyncio.to_thread(plugin_status.refresh_versions, running, commit_of, time.monotonic(), True, approval_of)
         # RULE: the plugin check asks the plugins that are running
         return plugin_status.with_versions(await plugin_status.check(running), running)
 

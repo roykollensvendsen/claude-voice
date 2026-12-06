@@ -1,0 +1,5 @@
+[[rule]]
+name = "an approval keeps the commit it was given at"
+file = "src/claude_voice/plugins.py"
+find = '^    if commit:$'
+replace = '    if False:'
