@@ -1,0 +1,5 @@
+[[rule]]
+name = "the batch branch is numbered one past the highest batch and never reuses a name"
+file = "scripts/batch.py"
+find = '^\s*highest = max\(numbers, default=0\)$'
+replace = 'highest = 0'
