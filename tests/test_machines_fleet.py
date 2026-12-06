@@ -87,6 +87,24 @@ async def test_a_machine_that_does_not_answer_is_reported_with_its_state(tmp_pat
     assert health["machines"][0]["name"] == "laptop-a"
 
 
+async def test_a_machine_that_turns_away_the_hub_s_key_shows_as_key_refused_with_the_next_step(
+    tmp_path, patient, monkeypatch
+):
+    """A fresh install answers the old key with 401: not offline, not agent_down."""
+    from claude_voice import invocation
+
+    monkeypatch.setattr(invocation, "command", lambda: "claude-voice")
+    async with Laptop(tmp_path / "first") as first:
+        await approve(first, tmp_path / "hub")
+    async with Laptop(tmp_path / "reinstalled") as reinstalled:
+        hub = the_hub(tmp_path, reinstalled)
+        listed = (await call(hub, "list_active_sessions")).structured_content
+    row = listed["machines"][0]
+    assert row["state"] == "key_refused" and row["reachable"] is False
+    assert "laptop-a refused this hub's key" in row["error"]
+    assert "run `claude-voice machines approve laptop-a`" in row["error"]
+
+
 class Hanging:
     """A machine that connected, then never answers."""
 
@@ -96,6 +114,9 @@ class Hanging:
         self.machine = MachineSpec(name=name, address="100.64.0.2")
         self.approval, self.last_failure = {"seen_as": name}, None
         self.spec = type("Spec", (), {"tools": ["list_active_sessions"]})()
+
+    def turned_away(self):
+        return None
 
     async def call(self, tool, arguments):
         import asyncio

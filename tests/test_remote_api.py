@@ -29,6 +29,9 @@ class FakeMachine:
         self.asked: list[tuple[str, dict]] = []
         self.down = False
 
+    def turned_away(self):
+        return None
+
     async def call(self, tool, arguments):
         self.asked.append((tool, arguments))
         if self.down:
