@@ -206,5 +206,9 @@ class Rebinder:
     def _bind(self, role: str, held: dict[str, Any], s: Seen) -> None:
         # RULE: a rebind writes only the pid, start ticks, boot and rebound time
         moved = {"pid": s.pid, "started": s.ticks, "boot": self.kernel.boot(), "boot_id": self.kernel.boot_id()}
-        self.store.set_setting(f"role:{role}", {**held, **moved, "rebound_at": self.clock()})
+        # RULE: a rebind writes nothing when the record changed since the look
+        bound = self.store.replace_setting(f"role:{role}", held, {**held, **moved, "rebound_at": self.clock()})
+        if not bound:
+            log.info("%s's record changed while the bridge looked; it is left as written", role)
+            return
         log.info("%s was woken again; the claims door now knows it as process %d", role, s.pid)
