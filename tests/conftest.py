@@ -172,6 +172,19 @@ def no_real_tailscale_forwards(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_real_opencode(monkeypatch):
+    """The bridge's doctor report asks the owner's OpenCode for its server and calls that server.
+    A bridge in the suite gets a stand-in, so no test runs OpenCode or reaches its server. The
+    checks themselves are tested with fakes of their own."""
+    import types
+
+    from claude_voice import doctor, server
+
+    found = doctor.check("opencode_login", "OpenCode asks for its password", True, "not asked in the suite")
+    monkeypatch.setattr(server, "opencode_doctor", types.SimpleNamespace(checks=lambda host: [found]))
+
+
+@pytest.fixture(autouse=True)
 def no_owner_developer_mode(tmp_path_factory, monkeypatch):
     """Keep the owner's own developer mode out of the suite: a test never reads it or ends it."""
     from claude_voice import devmode
