@@ -360,7 +360,9 @@ def test_a_socket_owned_by_another_user_is_ignored(tmux_folder):
         found = os.lstat(path)
         if os.path.basename(path) != "default":
             return found
-        return os.stat_result((found.st_mode, found.st_ino, found.st_dev, found.st_nlink, found.st_uid + 1, *found[5:10]))
+        return os.stat_result(
+            (found.st_mode, found.st_ino, found.st_dev, found.st_nlink, found.st_uid + 1, *found[5:10])
+        )
 
     assert roster.owners_socket(str(tmux_folder / "default"), lstat=lstat) is False
 
