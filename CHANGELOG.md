@@ -121,6 +121,9 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   as `key_refused` with the same step (#641).
 - A builder's change of folder inside a loop, an if branch, a `case` or a `{ }` group
   is refused, since the shell may run it many times or not at all (#642).
+- The session hook refuses a command that sets LESSOPEN or MANPAGER, as it already
+  did for PAGER and EDITOR. less runs LESSOPEN's program on each file, and git help
+  opens its pages through MANPAGER.
 - A step of the bridge's background loop that fails is now logged, once until
   its failure changes, instead of dropped. The reader warm-up logs its failure
   too. Ported from kelno's fork, with thanks (#286).
