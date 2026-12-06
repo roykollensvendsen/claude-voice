@@ -2,7 +2,7 @@
 """Approved pull requests, tested together once before they reach main (ADR-CV-023).
 
 A batch is main with each cleared pull request's commits applied on top, in the order they
-were cleared, on a branch named integration/<date>[-n]. A member's own run holds the quick
+were cleared, on a branch named integration/batch<N>. A member's own run holds the quick
 checks only; continuous integration runs every job once, on the batch, and the batch lands
 as one pull request, rebased (batch-only-checks v1).
 
@@ -99,6 +99,8 @@ RISKY_NEEDS = ("quality-claude-voice", "voice-architect")
 #: The shortest patch-id a stamp may record and still be compared.
 SHORT = 8
 BATCH = "integration/"
+#: A batch branch's number, with an optional dash before it and any rebuild letters after.
+NUMBERED = re.compile(rf"{BATCH}batch-?(\d+)[a-z]*")
 
 
 def full_sha(value: str) -> str:
@@ -297,14 +299,14 @@ def pinned(members: Iterable[Member]) -> list[str]:
     return out
 
 
-def branch_name(day: str, taken: set[str]) -> str:
-    """integration/<day>, or with -2, -3 ... when that name was used before."""
-    name, n = f"{BATCH}{day}", 1
-    # RULE: the batch branch is named after the day and never reuses a name
-    while name in taken:
-        n += 1
-        name = f"{BATCH}{day}-{n}"
-    return name
+def branch_name(taken: set[str]) -> str:
+    """integration/batch<N>, one past the highest batch number among the names `taken`.
+
+    batch11c, a rebuild of batch 11, counts as 11; a name with no batch number counts as none."""
+    numbers = [int(m.group(1)) for name in taken if (m := NUMBERED.fullmatch(name))]
+    # RULE: the batch branch is numbered one past the highest batch and never reuses a name
+    highest = max(numbers, default=0)
+    return f"{BATCH}batch{highest + 1}"
 
 
 def culprit(order: Sequence[int], fails: Callable[[Sequence[int]], bool]) -> int | None:
@@ -800,7 +802,7 @@ class Where:
 
 
 def build(
-    gh: Gh, repo: str, url: str, work: Path, body_file: Path, where: Where, owner_yes: Sequence[str], day: str
+    gh: Gh, repo: str, url: str, work: Path, body_file: Path, where: Where, owner_yes: Sequence[str]
 ) -> list[str]:
     """Build the batch in `work`, a new clone of `url`, and return the two commands that publish it."""
     vouched = attested(owner_yes)
@@ -842,7 +844,7 @@ def build(
             "the batch would fail the quality job: " + "; ".join(found) + "; split it in the member that adds it"
         )
     heads = git(work, "ls-remote", "--heads", "origin", f"{BATCH}*")
-    branch = branch_name(day, {line.split("refs/heads/")[-1] for line in heads.splitlines()})
+    branch = branch_name({line.split("refs/heads/")[-1] for line in heads.splitlines()})
     git(work, "branch", branch, tip)
     record = Recorded(branch, base, entries)
     kept = local_record(where.state, branch)
@@ -1081,9 +1083,8 @@ def main(argv: Sequence[str] | None = None, gh: Gh = real_gh) -> int:
     where = Where(args.reviews, args.state)
     try:
         if args.step == "build":
-            day = datetime.now().astimezone().date().isoformat()
             url = args.origin or json.loads(gh(["repo", "view", args.repo, "--json", "sshUrl"]))["sshUrl"]
-            lines = build(gh, args.repo, url, args.work, args.body, where, args.owner_yes, day)
+            lines = build(gh, args.repo, url, args.work, args.body, where, args.owner_yes)
         elif args.step == "bisect":
             lines = [bisect(gh, args.repo, args.pr, args.work, args.copy, args.command, _run)]
         elif args.step == "merge-list":
