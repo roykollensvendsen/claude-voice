@@ -71,6 +71,8 @@ LAYERS = {
     "shell_text": -1,
     # the phone page's own secret, whose mark the store keeps
     "page_secret": -1,
+    # how the bridge builds every tmux command, so each one names its server
+    "tmuxing": -1,
     # foundations
     **dict.fromkeys(
         (

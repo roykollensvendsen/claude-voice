@@ -1,0 +1,5 @@
+[[rule]]
+name = "a tmux socket tmux could read as an option is refused"
+file = "src/claude_voice/tmuxing.py"
+find = '    if not socket or socket\.startswith\("-"\):'
+replace = '    if False:'
