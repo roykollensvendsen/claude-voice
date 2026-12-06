@@ -712,18 +712,46 @@ def _page_secret(command: str) -> str | None:
 LAUNCHERS = WRAPPERS | {"timeout", "stdbuf", "setsid", "ionice", "flock", "xargs", "chrt", "taskset", "unbuffer"}
 #: Package runners that fetch and run a program named after them.
 RUNNERS = frozenset({"npx", "bunx", "pnpx", "pnpm", "npm", "yarn", "bun"})
+#: A runner's own step before the program it fetches: `npm exec`, `pnpm dlx`, `bun x`.
+RUNNER_STEPS = frozenset({"exec", "dlx", "x", "run"})
+#: Launchers' options that take the next word as their value.
+LAUNCH_VALUES = WRAPPER_VALUES | {"-I", "-L", "-P", "-s", "-d", "-E", "-a", "-k", "-o", "-e"}
+#: A launcher's own value: a time, a count, a priority or a CPU mask.
+LAUNCH_VALUE = re.compile(r"(\d[\d.]*[smhd]?|0x[0-9a-fA-F]+)\Z")
+
+
+def _past_options(words: list[str], at: int) -> int:
+    """Where the next word that is no option, value or NAME=value stands, from `at` on."""
+    while at < len(words):
+        word = words[at]
+        if ASSIGNMENT.match(word) or LAUNCH_VALUE.match(word):
+            at += 1
+        elif word.startswith("-"):
+            at += 2 if word in LAUNCH_VALUES else 1
+        else:
+            return at
+    return at
+
+
+def _launched_at(words: list[str], at: int) -> int | None:
+    """Where the program that the launcher or runner at `at` runs stands, if it names one."""
+    name = os.path.basename(words[at])
+    at = _past_options(words, at + 1)
+    if name == "flock" and at < len(words):  # flock takes its lock file first
+        at = _past_options(words, at + 1)
+    if name in RUNNERS and at < len(words) and words[at] in RUNNER_STEPS:
+        at = _past_options(words, at + 1)
+    return at if at < len(words) else None
 
 
 def _program_is_opencode(words: list[str]) -> bool:
-    """Whether a command's program is OpenCode: its own name, or a name after a launcher or a
-    package runner, whose base name starts with `opencode`, so `opencode2` and `opencode-ai` too."""
-    names = [os.path.basename(w) for w in words]
-    at = next((i for i, w in enumerate(words) if not ASSIGNMENT.match(w) and w not in KEYWORDS), len(words))
-    if at == len(words):
-        return False
-    if names[at] not in LAUNCHERS | RUNNERS:
-        return names[at].startswith("opencode")
-    return any(name.startswith("opencode") for name in names[at + 1 :])
+    """Whether a command's program is OpenCode: its own name, or the program a launcher or a
+    package runner runs, whose base name starts with `opencode`, so `opencode2` and `opencode-ai` too."""
+    at: int | None = next((i for i, w in enumerate(words) if not ASSIGNMENT.match(w) and w not in KEYWORDS), None)
+    while at is not None and os.path.basename(words[at]) in LAUNCHERS | RUNNERS:
+        # RULE: after a launcher only the program it runs is judged
+        at = _launched_at(words, at)
+    return at is not None and os.path.basename(words[at]).startswith("opencode")
 
 
 def _part_runs_opencode(part: str, depth: int) -> bool:
