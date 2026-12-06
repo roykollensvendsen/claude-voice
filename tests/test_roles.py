@@ -12,7 +12,7 @@ import pytest
 from fakes import FakeClaude
 from mcp.client import Client
 
-from claude_voice import guard, lineage, roles
+from claude_voice import guard, lineage, rebind, roles
 from claude_voice.oauth import OAuthProvider
 from claude_voice.server import build_app, build_server
 from claude_voice.sessions import SessionManager
@@ -187,6 +187,15 @@ async def test_a_launched_role_keeps_the_process_it_started_as(tmp_path, world):
     held = Store(tmp_path / "b.db").get_setting("role:contribute")
     assert held["id"] == out["claude_session_id"]
     assert held["pid"] == PID and held["started"] == lineage.start_ticks(PID)
+
+
+async def test_a_launched_role_record_keeps_the_boot_it_started_under(tmp_path, world):
+    """Its boot id says which boot; its boot time turns start ticks into a wall-clock time."""
+    ready_clone(world)
+    async with Client(bridge(tmp_path, world, Starter(world[2]))) as c:
+        await c.call_tool("start_role", {"role": "contribute"})
+    held = Store(tmp_path / "b.db").get_setting("role:contribute")
+    assert held["boot_id"] == rebind.boot_id() and held["boot"] == rebind.boot_time()
 
 
 async def test_a_roles_own_settings_file_reaches_its_session(tmp_path, world):
