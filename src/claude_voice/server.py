@@ -105,7 +105,7 @@ from .grants import Grants
 from .metrics import METRICS
 from .oauth import ACCESS_TTL, MIN_ACCESS_TTL, SCOPE, OAuthProvider, PublicClientMetadata
 from .presence import Presence
-from .serve import news_watch
+from .serve import news_watch, refusal_watch
 from .sessions import SessionBusy, SessionClosed, SessionManager
 from .store import SessionNotFound, Store
 from .terminals import NOT_LOCAL, Terminals
@@ -963,24 +963,6 @@ def build_server(
     # the phone hook's open questions and approvals
     prompt_book = prompts.Book(api.HUB.publish, waited_on=question_is_news)
 
-    def check_temp_disk() -> list[tuple[str, str]]:
-        """Measure the shared temporary disk, read-only, and tell whats_new when it passes a level.
-        Returns what each programme's running manager is to hear then, as (address, text)."""
-        said = temp_watch.look()
-        # RULE: a temporary disk past a level is news for the voice
-        if said:
-            with looking:  # a look writes the same database; wait for it rather than share it
-                watcher.record("claude-voice", "temp_disk", said)
-        return temp_disk.to_managers(temp_watch, reachable(), org_now().placer(), address) if said else []
-
-    async def tell_temp_disk() -> None:
-        """Measure the disk, and send each manager its own folders on a task of its own. A level
-        is said once, so a message that fails is only logged."""
-        for name, text in await asyncio.to_thread(check_temp_disk):
-            sent = asyncio.ensure_future(tell_one(name, text, what="the temporary disk"))
-            in_flight.add(sent)
-            sent.add_done_callback(in_flight.discard)
-
     def launched_roles() -> dict[str, tuple[str, denials.Proc]]:
         """The roles the bridge started, by session: each one's name and claude process."""
         out = {}
@@ -1002,24 +984,6 @@ def build_server(
     refusals = _refusals(
         projects_dir, refusals_state, launched_roles, manager.store, count_refusal, told, repos.refused_yes
     )
-
-    def queue_refusals() -> list[tuple[str, str]]:
-        """Read new refusals from the transcripts; each new row is news the voice reads. Returns
-        what each refused session, still running, is to hear: (address, text)."""
-        queued = refusals.scan() if refusals else []
-        # RULE: a refused call that matches its record is news for the voice
-        for row in queued:
-            with looking:  # a look writes the same database; wait for it rather than share it
-                watcher.record(row.session, "refused", hook_records.said(row))
-        return hook_records.messages(queued, reachable(), address) if queued else []
-
-    async def tell_refusals() -> None:
-        """Queue new refusals, and tell each refused session on a task of its own that its call
-        waits for the owner. A line that fails is only logged: the row still waits."""
-        for name, text in await asyncio.to_thread(queue_refusals):
-            sent = asyncio.ensure_future(tell_one(name, text, what="a queued refusal"))
-            in_flight.add(sent)
-            sent.add_done_callback(in_flight.discard)
 
     @contextlib.asynccontextmanager
     async def lifespan(_server):
@@ -3032,6 +2996,17 @@ def build_server(
         update_state=update_state,
         live_sessions=live_sessions,
         numbered_turns=numbered_turns,
+    )
+    check_temp_disk, tell_temp_disk, queue_refusals, tell_refusals = refusal_watch.register(
+        watcher=watcher,
+        temp_watch=temp_watch,
+        looking=looking,
+        in_flight=in_flight,
+        refusals=refusals,
+        org_now=org_now,
+        tell_one=tell_one,
+        reachable=reachable,
+        address=address,
     )
 
     @tool(annotations=READ_ONLY)
