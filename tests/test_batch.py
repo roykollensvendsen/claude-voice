@@ -179,10 +179,14 @@ def test_a_stamp_that_does_not_record_its_exceptions_leaves_the_pull_request_out
     ]
 
 
-def test_the_batch_branch_is_named_after_the_day_and_never_reuses_a_name():
-    assert batch.branch_name("2026-11-24", set()) == "integration/2026-11-24"
-    taken = {"integration/2026-11-24", "integration/2026-11-24-2"}
-    assert batch.branch_name("2026-11-24", taken) == "integration/2026-11-24-3"
+def test_the_batch_branch_is_numbered_one_past_the_highest_batch_and_never_reuses_a_name():
+    assert batch.branch_name(set()) == "integration/batch1"
+    # a letter after the number marks a rebuild of that batch; a dated or other name has no number
+    taken = {"integration/2026-11-24", "integration/604-full", "integration/batch-1", "integration/batch11c"}
+    assert batch.branch_name(taken) == "integration/batch12"
+    assert batch.branch_name({"integration/batch9", "integration/batch10b", "integration/batchx"}) == (
+        "integration/batch11"
+    )
 
 
 def test_a_failing_prefix_is_run_again_before_a_culprit_is_named():

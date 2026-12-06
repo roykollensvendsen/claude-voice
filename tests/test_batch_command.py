@@ -124,9 +124,7 @@ def world(tmp_path):
 
 def build(world, gh, owner_yes=(), work="work"):
     where = world.where()
-    return batch.build(
-        gh, REPO, str(world.origin), world.root / work, world.root / "body.md", where, owner_yes, "2026-11-24"
-    )
+    return batch.build(gh, REPO, str(world.origin), world.root / work, world.root / "body.md", where, owner_yes)
 
 
 def test_build_applies_the_cleared_pull_requests_in_order_and_leaves_out_the_rest(world):
@@ -140,7 +138,7 @@ def test_build_applies_the_cleared_pull_requests_in_order_and_leaves_out_the_res
     world.pull_request(14, "fourteen.txt", "14\n", stamped=False)
     commands = build(world, FakeGh(world))
     record = batch.parse_body((world.root / "body.md").read_text(encoding="utf-8"))
-    assert record.branch == "integration/2026-11-24"
+    assert record.branch == "integration/batch1"
     assert record.base == world.base
     assert [e.number for e in record.members] == [4, 9]
     work = world.root / "work"
@@ -151,9 +149,9 @@ def test_build_applies_the_cleared_pull_requests_in_order_and_leaves_out_the_res
     assert "#13: quality-claude-voice stamped patch 00000000, and as applied it is" in body
     assert "#14" not in body
     assert commands == [
-        f"git -C {work} push origin integration/2026-11-24",
-        f"gh pr create --repo {REPO} --draft --base main --head integration/2026-11-24"
-        f" --title 'batch: integration/2026-11-24' --body-file {world.root / 'body.md'}",
+        f"git -C {work} push origin integration/batch1",
+        f"gh pr create --repo {REPO} --draft --base main --head integration/batch1"
+        f" --title 'batch: integration/batch1' --body-file {world.root / 'body.md'}",
     ]
 
 
@@ -187,10 +185,10 @@ def test_build_leaves_out_a_pull_request_that_does_not_apply_on_the_batch(world)
 
 def test_build_takes_the_next_free_branch_name(world):
     world.pull_request(4, "four.txt", "4\n")
-    git(world.seed, "push", "--quiet", "origin", "HEAD:refs/heads/integration/2026-11-24")
+    git(world.seed, "push", "--quiet", "origin", "HEAD:refs/heads/integration/batch1")
     build(world, FakeGh(world))
     body = (world.root / "body.md").read_text(encoding="utf-8")
-    assert batch.parse_body(body).branch == "integration/2026-11-24-2"
+    assert batch.parse_body(body).branch == "integration/batch2"
 
 
 def test_build_stops_when_nothing_is_cleared(world):
