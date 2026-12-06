@@ -12,6 +12,8 @@ from pathlib import Path
 from types import TracebackType
 from typing import Any, Literal
 
+from .page_secret import MARK_SETTING as PAGE_MARK
+
 QUIET = 600.0  # seconds a freed session number rests before another session gets it
 
 SCHEMA = """
@@ -157,13 +159,45 @@ class Store:
             self.update_session(row["id"], status="interrupted")
             self.add_event(row["id"], "interrupted", {"reason": "bridge restarted"})
 
-    def add_web_session(self, token_hash: str, seconds: float) -> None:
+    def add_web_session(self, token_hash: str, seconds: float, *, mark: str | None = None) -> bool:
+        """Keep a page sign-in. With `mark`, the page secret's mark the typed secret was compared
+        against, it is kept only while the stored mark is still that one (#623 f3)."""
         now = self.clock()
         with self.db:
             self.db.execute("DELETE FROM web_sessions WHERE expires_at < ?", (now,))
+            if mark is not None:
+                stored = self.get_setting(PAGE_MARK)
+                # RULE: a sign-in racing a rotation leaves no row
+                if stored is not None and stored != mark:
+                    return False
+                if stored is None:  # the first sign-in under a page secret: older rows go
+                    self.db.execute("DELETE FROM web_sessions")
+                    self.db.execute(
+                        "INSERT OR REPLACE INTO settings VALUES (?, ?, ?)", (PAGE_MARK, json.dumps(mark), now)
+                    )
             self.db.execute("INSERT INTO web_sessions VALUES (?, ?, ?)", (token_hash, now, now + seconds))
+        return True
 
-    def web_session_valid(self, token_hash: str) -> bool:
+    def _page_mark(self, mark: str) -> None:
+        """Store the page secret's mark; when it differs from the stored one, end every page
+        sign-in in the same transaction. One guarded statement, so two checks can't both drop."""
+        with self.db:
+            changed = self.db.execute(
+                "INSERT INTO settings VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,"
+                " updated_at=excluded.updated_at WHERE settings.value IS NOT excluded.value",
+                (PAGE_MARK, json.dumps(mark), self.clock()),
+            ).rowcount
+            # RULE: a changed page secret mark ends every page sign in at once
+            if changed:
+                self.db.execute("DELETE FROM web_sessions")
+
+    def web_session_valid(self, token_hash: str, mark: str | None) -> bool:
+        """Whether a page cookie is good under the page secret's current mark (#623 p8).
+        Without a mark, no secret is usable and no cookie passes."""
+        # RULE: no page sign in is valid while the page secret is missing or refused
+        if mark is None:
+            return False
+        self._page_mark(mark)
         row = self.db.execute(
             "SELECT 1 FROM web_sessions WHERE token_hash = ? AND expires_at >= ?", (token_hash, self.clock())
         ).fetchone()
