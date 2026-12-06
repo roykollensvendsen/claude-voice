@@ -1,0 +1,5 @@
+[[rule]]
+name = "a program git would run that is set before a git command is refused"
+file = "src/claude_voice/session_hook.py"
+find = '^    if PROGRAM_VARIABLES\.search\(command\):$'
+replace = "    if False:"

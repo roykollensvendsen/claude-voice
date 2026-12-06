@@ -537,6 +537,9 @@ def runs_code(command: str) -> bool:
     # RULE: a program git would run from the environment is refused
     if GIT_PROGRAM_VARIABLES.search(command):
         return True
+    # RULE: a program git would run that is set before a git command is refused
+    if PROGRAM_VARIABLES.search(command):
+        return True
     return any(_git_sets_code(["git", *words]) for words in _git_commands(command))
 
 
@@ -560,7 +563,12 @@ SHELLS = frozenset({"sh", "bash", "dash", "zsh", "ksh"})
 #: Environment variables that hand git settings or a settings file, like -c does.
 GIT_CONFIG_VARIABLES = re.compile(r"\bGIT_CONFIG(?:_[A-Z0-9_]+)?\s*=")
 #: Environment variables that name a program git runs. `git --no-pager` stays open for paging.
-GIT_PROGRAM_VARIABLES = re.compile(r"\bGIT_(?:SSH_COMMAND|SSH|EXTERNAL_DIFF|PAGER|EDITOR|SEQUENCE_EDITOR|ASKPASS)\s*=")
+GIT_PROGRAM_VARIABLES = re.compile(
+    r"\bGIT_(?:SSH_COMMAND|SSH|EXTERNAL_DIFF|PAGER|EDITOR|SEQUENCE_EDITOR|ASKPASS|PROXY_COMMAND|EXEC_PATH|TEMPLATE_DIR)\s*="
+)
+#: Variables other programs read too, which git also runs. They count only before a git command,
+#: so `PAGER=cat journalctl` stays open.
+PROGRAM_VARIABLES = re.compile(r"\b(?:PAGER|EDITOR|VISUAL|SSH_ASKPASS)\s*=(?=.*\bgit\b)", re.DOTALL)
 
 
 def _words(part: str) -> list[str]:

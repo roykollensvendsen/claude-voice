@@ -109,3 +109,10 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   every plugin is approved once more, typed or by voice in developer mode.
 - `claude-voice plugins list` checks a plugin the way a restart does, so it no longer
   says a plugin is approved while the bridge refuses its changed tools.
+- A builder that exports git's folder or work tree to somewhere outside its own folder is
+  refused, as it already was when the setting stood in front of one git command. A change
+  of folder behind a shell word such as `if`, `then`, `do` or `{` is refused too, and the
+  command behind such a word is checked as itself.
+- The session hook refuses `PAGER`, `EDITOR`, `VISUAL` and `SSH_ASKPASS` set before a git
+  command, and `GIT_PROXY_COMMAND`, `GIT_EXEC_PATH` and `GIT_TEMPLATE_DIR` anywhere: git
+  runs the program each one names.
