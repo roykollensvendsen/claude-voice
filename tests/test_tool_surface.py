@@ -17,6 +17,10 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import tool_surface  # noqa: E402
 
+#: The surface check runs in its own CI job on Linux only, and its home-folder guard compares
+#: paths as they appear in JSON text, where Windows doubles every backslash.
+pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="the tool-surface check runs on Linux only")
+
 
 def dumped() -> tuple[dict, str]:
     """The surface and its sum, from a process of its own, as CI runs it."""
