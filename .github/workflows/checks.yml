@@ -218,6 +218,29 @@ jobs:
           -f state=success -f context=batch -f target_url="$RUN"
           -f description="dependabot's own full run passed"
 
+  # A batch's own pull request gets the "batch" status from its own run, once the gate passed:
+  # the whole run, quality included, on the batch's head. Only a branch named integration/batch
+  # in this repository qualifies; a fork, or any other branch, never gets it. Like the job above,
+  # it runs no code from the pull request and checks nothing out, and its token may write
+  # statuses only. The merge still waits for the manager, and for the owner on a risky member.
+  batch-status:
+    needs: gate
+    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'integration/batch') && github.event.pull_request.head.repo.full_name == github.repository && needs.gate.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      statuses: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          BRANCH: ${{ github.head_ref }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: >-
+          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$SHA"
+          -f state=success -f context=batch -f target_url="$RUN"
+          -f description="$BRANCH: the batch's whole run passed"
+
   # The plugin template, rendered under a made-up name into a temporary folder and put through
   # its own gates there, offline: its suite, its mutation run and its ratchet.
   template:
@@ -262,7 +285,8 @@ jobs:
         run: >-
           uv run voice-checks ci-limits --root ../..
           --no-tests checks.yml:scope --no-tests checks.yml:commits
-          --no-tests checks.yml:dependabot-batch --no-tests checks.yml:gate
+          --no-tests checks.yml:dependabot-batch --no-tests checks.yml:batch-status
+          --no-tests checks.yml:gate
       - name: No rule left switched off, in the bridge and in this package
         run: uv run voice-checks left-behind --root ../.. && uv run voice-checks left-behind --root .
 

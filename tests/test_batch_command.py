@@ -349,16 +349,18 @@ def merge_commands(world, gh):
     return batch.merge_commands(gh, REPO, 500, world.where(), [], world.root / "work")
 
 
-def test_merge_list_prints_the_status_and_merge_lines_for_a_green_batch(world):
+def test_the_merge_list_prints_no_command_that_sets_the_batch_status(world):
+    """The batch's own CI run posts the status, so the one command left is the merge."""
     body, record = built(world)
     gh = FakeGh(world)
     tip = record.members[-1].tip
     gh.answers["pr view 500"] = batch_view(body, tip)
     gh.answers[f"api repos/{REPO}/commits/main"] = {"sha": record.base}
     lines = merge_commands(world, gh)
-    assert lines[:1] == batch.status_lines(REPO, [tip], record.branch, "https://run/7")
-    assert lines[1] == f"gh pr merge 500 --repo {REPO} --rebase --match-head-commit {tip}"
-    assert sum(line.startswith("gh ") for line in lines) == 2
+    assert [line for line in lines if line.startswith("gh ")] == [
+        f"gh pr merge 500 --repo {REPO} --rebase --match-head-commit {tip}"
+    ]
+    assert not [line for line in lines if "statuses" in line or "context=batch" in line]
 
 
 def merge_list(world, body, record):
@@ -422,7 +424,7 @@ def test_merge_list_reads_the_latest_gate_run_of_the_batch(world):
         *others,
     ]
     gh.answers["pr view 500"] = view
-    assert "target_url=https://run/new" in merge_commands(world, gh)[0]
+    assert merge_commands(world, gh)[0].startswith("gh pr merge 500 ")
     view["statusCheckRollup"] = [
         check_run("gate", "SUCCESS", "https://run/old", old),
         check_run("gate", "FAILURE", "https://run/new", new),

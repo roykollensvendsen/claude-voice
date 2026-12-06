@@ -46,8 +46,8 @@ The steps, each run by the batch owner except where it says otherwise:
         dependencies and builds the project: a member that changes the build system runs
         its build there, with the network
     batch.py --repo O/R merge-list --pr N [--owner-yes N:SHA ...] [--clone DIR]
-        prints the status line on the batch head and the batch's one merge line; the
-        manager runs them
+        prints the batch's one merge line, which the manager runs. The batch's own CI
+        run posts the `batch` status on its head once its gate passed
     batch.py --repo O/R verify --pr N [--clone DIR]
         after the merge: main's tree, and main's own run there
     batch.py --repo O/R close --pr N [--clone DIR]
@@ -506,15 +506,6 @@ def merge_refusals(base: str, main_now: str, reasons: dict[int, list[str]]) -> l
     return out
 
 
-def status_lines(repo: str, heads: Sequence[str], branch: str, run_url: str) -> list[str]:
-    """The commands that set the `batch` status on each member head, for the manager to run."""
-    return [
-        f"gh api --method POST repos/{repo}/statuses/{full_sha(head)} -f state=success -f context=batch"
-        f" -f description={branch} -f target_url={run_url}"
-        for head in heads
-    ]
-
-
 def main_run(since: Sequence[str], runs: Sequence[dict[str, Any]]) -> dict[str, Any] | None:
     """The newest complete main run at the batch's tree or after it; None while there is none.
 
@@ -969,8 +960,9 @@ def _from_git(clone: Path, record: Recorded, head: str) -> tuple[list[str], dict
 
 
 def merge_commands(gh: Gh, repo: str, number: int, where: Where, owner_yes: Sequence[str], clone: Path) -> list[str]:
-    """The status and merge lines for a green batch, after checking it against git and every
-    member again. All or none: one refusal prints nothing to run."""
+    """The merge line for a green batch, after checking it against git and every member again.
+    All or none: one refusal prints nothing to run. The batch's own run posts the `batch`
+    status, so no line here sets it."""
     record, batch_pr = _record(gh, repo, number)
     main_now = json.loads(gh(["api", f"repos/{repo}/commits/main"]))["sha"]
     trusted(ROOT, main_now)
@@ -984,8 +976,8 @@ def merge_commands(gh: Gh, repo: str, number: int, where: Where, owner_yes: Sequ
     heads = status_targets(head, record.members[-1].tip, not refusals)
     if refusals or not heads:
         raise Stop("\n".join(refusals))
-    run_url = str(_latest(rollup, "gate").get("detailsUrl"))
-    return status_lines(repo, heads, record.branch, run_url) + merge_list(number, head, members, repo)
+    # RULE: the merge list prints no command that sets the batch status
+    return merge_list(number, head, members, repo)
 
 
 def _landed(batch_pr: dict[str, Any], number: int) -> None:
