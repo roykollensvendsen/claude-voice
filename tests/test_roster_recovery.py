@@ -299,8 +299,9 @@ def test_the_folder_trusted_for_claude_is_one_sessions_may_not_write():
     """The exe rule trusts Claude Code's versions folder. A session that could write there could
     plant a program the rule accepts, so the runs-as-owner deny list must cover it."""
     rules = json.loads(Path(roster.__file__).with_name("permissions.json").read_text(encoding="utf-8"))
-    assert roster.CLAUDE_HOME + "/**" in json.dumps(rules)
-    assert str(roster.VERSIONS).startswith(roster.CLAUDE_HOME)
+    # the list itself, so the same text elsewhere in the file, such as under an ask, never counts
+    assert roster.CLAUDE_HOME + "/**" in rules["what later runs as the owner"]["home"]
+    assert str(roster.VERSIONS).startswith(roster.CLAUDE_HOME + "/")
 
 
 def test_the_tmux_server_is_read_from_the_session_s_own_environment(tmp_path):
