@@ -1,0 +1,5 @@
+[[rule]]
+name = "a row the bridge did not check is not restored"
+file = "src/claude_voice/role_up.py"
+find = '^    if r\.checked != "yes":$'
+replace = '    if False:'

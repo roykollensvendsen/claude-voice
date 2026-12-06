@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import doctor, permissions, role_lock, role_start, transcript_files, transcripts
+from . import doctor, permissions, role_lock, role_start, roster, transcript_files, transcripts
 
 #: A conversation id as Claude Code writes it.
 CONVERSATION = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
@@ -229,8 +229,16 @@ def _listed(machine: Machine, more: list[str]) -> list[dict[str, Any]] | None:
     fails or answers anything else."""
     try:
         code, out, _ = machine.run([machine.cli, "agents", "--json", *more], str(machine.home), AGENTS_SECONDS)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return _agents_from(code, out)
+
+
+def _agents_from(code: int, out: str) -> list[dict[str, Any]] | None:
+    """What `claude agents --json` answered, as a list of entries that each carry a sessionId."""
+    try:
         found = json.loads(out)
-    except (OSError, subprocess.SubprocessError, ValueError):
+    except ValueError:
         return None
     # RULE: cv up refuses when Claude Code's session list cannot be read
     if code or not isinstance(found, list):
@@ -348,3 +356,138 @@ def wake(role: str, machine: Machine, store: Any = None) -> tuple[list[str], Rec
             return wait(role, record, machine), record
     except role_lock.Busy as exc:
         raise Refused(str(exc)) from None
+
+
+# -- cv up --all: every session a crash took (#627) ------------------------------------------
+
+#: A name tmux takes as a session name, and that a target can't read as something else:
+#: no ':' or '.', which tmux reads as a window or pane, and no leading '-'.
+TMUX_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
+#: Words on a screen that waits for the owner before a resumed session can work.
+SCREENS = ("Do you trust", "Enter to confirm")
+PROMPT = "❯"
+
+Tmux = Callable[[list[str]], tuple[int, str]]
+
+
+@dataclass(frozen=True)
+class Box:
+    """What `cv up --all` reads and runs. The command line passes the real ones; tests pass fakes."""
+
+    cli: str
+    model: str | None
+    skip: tuple[str, ...]
+    projects: Path
+    live: Callable[[], list[dict[str, Any]]]
+    agents: Callable[[], list[dict[str, Any]] | None]
+    run: Tmux
+    cap: Callable[[], str | None]
+    manager: Callable[[roster.Row], bool]
+    sleep: Callable[[float], None] = time.sleep
+    clock: Callable[[], float] = time.monotonic
+
+
+def order(rows: list[roster.Row], manager: Callable[[roster.Row], bool]) -> list[roster.Row]:
+    """Managers first, so they can pick up the rest; then the oldest first."""
+    return sorted(rows, key=lambda r: (not manager(r), r.last_seen))
+
+
+def restore_command(cli: str, r: roster.Row, model: str) -> list[str]:
+    """Resume the row's conversation in a new tmux session, in its folder, under its name, on the
+    owner's model. A list, never a shell line. No permission mode is given."""
+    tail = [cli, "--resume", r.conversation, "-n", r.role, "--model", model]
+    return ["tmux", "new-session", "-d", "-s", r.role, "-c", r.folder, "--", *tail]
+
+
+def _refusal(r: roster.Row, box: Box) -> str | None:
+    """Why the row may not be brought back, from what the row and the settings say."""
+    if r.role in box.skip:
+        return "the owner skips it"
+    # RULE: a name with a colon or dot is refused
+    if not TMUX_NAME.fullmatch(r.role):
+        return "tmux cannot take its name"
+    # RULE: no session is restored when no model is set
+    if not box.model:
+        return "no model is set"
+    # RULE: a row the bridge did not check is not restored
+    if r.checked != "yes":
+        return f"not checked: {r.why}" if r.why else "not checked"
+    try:
+        conversation_is_there(Record(r.role, r.conversation, r.folder), box.projects)
+    except Refused:
+        return "its conversation is gone"
+    return None
+
+
+def _busy(r: roster.Row, box: Box) -> str | None:
+    """Why starting the row now would clash with what runs."""
+    listed = box.agents()
+    # RULE: when Claude Code cannot list its sessions nothing starts
+    if listed is None:
+        return "cannot tell whether it runs"
+    if any(e.get("sessionId") == r.conversation or e.get("name") == r.role for e in [*box.live(), *listed]):
+        return "it is already running"
+    # RULE: a taken tmux name starts nothing
+    if box.run(["tmux", "has-session", "-t", f"={r.role}"])[0] == 0:
+        return "the name is taken in tmux"
+    return box.cap()
+
+
+def _back(r: roster.Row, box: Box) -> str | None:
+    """Wait until the session runs the same conversation under the same name, at its prompt.
+    None when it is back; otherwise why it is not reported back."""
+    deadline = box.clock() + WAIT_SECONDS
+    while box.clock() < deadline:
+        if any(e.get("sessionId") == r.conversation and e.get("name") == r.role for e in box.live()):
+            return _screen(r, box)
+        box.sleep(POLL_SECONDS)
+    return f"started, but not seen running; look with cv peek {r.role}"
+
+
+def _screen(r: roster.Row, box: Box) -> str | None:
+    code, screen = box.run(["tmux", "capture-pane", "-p", "-t", f"={r.role}:"])
+    # RULE: a resumed session on a trust screen is reported as waiting
+    if code or any(words in screen for words in SCREENS) or PROMPT not in screen:
+        return f"waiting on a screen; look with cv peek {r.role}"
+    return None
+
+
+def _one(r: roster.Row, box: Box) -> str | None:
+    """Bring one row back. None when it is back; otherwise why not."""
+    why = _refusal(r, box) or _busy(r, box)
+    if why:
+        return why
+    if box.run(restore_command(box.cli, r, box.model or ""))[0]:
+        return "tmux did not start it"
+    return _back(r, box)
+
+
+def up_all(rows: list[roster.Row], box: Box) -> str:
+    """Bring back every lost row, and say on one line what came back and what did not."""
+    lost = order([r for r in rows if r.state == roster.LOST], box.manager)
+    if not lost:
+        return "No session was lost."
+    nots = [(r.role, why) for r in lost if (why := _one(r, box))]
+    return _report(len(lost) - len(nots), nots)
+
+
+def _report(done: int, nots: list[tuple[str, str]]) -> str:
+    """One line: how many came back, then each one that did not, with its reason."""
+    said = f"{done} session{'' if done == 1 else 's'} back."
+    if nots:
+        said += f" {len(nots)} not: " + ", ".join(f"{name} ({why})" for name, why in nots) + "."
+    return said
+
+
+def tmux(argv: list[str]) -> tuple[int, str]:
+    """Run tmux, or Claude Code's session list, from the home folder; its exit code and output."""
+    try:
+        code, out, _ = _run(argv, str(Path.home()), AGENTS_SECONDS)
+    except (OSError, subprocess.SubprocessError):
+        return 1, ""
+    return code, out
+
+
+def listed_agents(cli: str, run: Tmux = tmux) -> Callable[[], list[dict[str, Any]] | None]:
+    """Claude Code's own list of running sessions, read when asked; None when it can't be read."""
+    return lambda: _agents_from(*run([cli, "agents", "--json"]))
