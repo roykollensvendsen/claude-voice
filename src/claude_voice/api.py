@@ -400,6 +400,10 @@ class EventApi:
         token = request.cookies.get(COOKIE)
         return token is not None and self.store.web_session_valid(_hash(token), self._mark())
 
+    def _page_problem(self) -> str | None:
+        """Why no page sign-in can pass now; a test bridge without a page secret has none."""
+        return self.page_secret.problem() if self.page_secret is not None else None
+
     def _secret_ok(self, secret: str) -> bool:
         if self.page_secret is not None:
             return self.page_secret.matches(secret)
@@ -438,7 +442,7 @@ class EventApi:
         except ValueError:
             body = {}
         secret = str(body.get("secret", "")) if isinstance(body, dict) else ""
-        problem = self.page_secret.problem() if self.page_secret is not None else None
+        problem = self._page_problem()
         if problem:
             return JSONResponse({"error": problem}, 503)
         mark = self._mark()

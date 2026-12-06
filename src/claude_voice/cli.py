@@ -129,10 +129,9 @@ def checks(
         )
         from . import page_secret
 
-        held = page_secret.PageSecret(Path(env.get("HOME") or Path.home()) / ".config/claude-voice/page-secret")
-        unusable = held.problem()
+        unusable, said = _page_secret_state(env)
         # RULE: health and check name the command that makes the page secret
-        add("page_secret", unusable is None, unusable or "the phone page has its own secret", page_secret.NEW, False)
+        add("page_secret", unusable is None, said, page_secret.NEW, False)
     for problem in env_file(env):
         # RULE: a misread env file line is a warning and never stops the check
         add("env_file", False, problem.detail, problem.fix, required=False)
@@ -302,12 +301,25 @@ def main(
     return 0
 
 
+def _page_secret_path(env: Mapping[str, str]) -> Path:
+    """Where the page secret lives for the home `env` names."""
+    return Path(env.get("HOME") or Path.home()) / ".config/claude-voice/page-secret"
+
+
+def _page_secret_state(env: Mapping[str, str]) -> tuple[str | None, str]:
+    """Why the page secret can't be used, or None, and the line `check` shows for it."""
+    from . import page_secret
+
+    unusable = page_secret.PageSecret(_page_secret_path(env)).problem()
+    return unusable, unusable or "the phone page has its own secret"
+
+
 def page_secret_command(action: str, env: Mapping[str, str], terminal: str | None = None) -> int:
     """`page-secret new` shows a fresh secret once, on the terminal itself and never on stdout,
     so neither a pipe nor a log can take it. `page-secret status` names any problem."""
     from . import page_secret
 
-    path = Path(env.get("HOME") or Path.home()) / ".config/claude-voice/page-secret"
+    path = _page_secret_path(env)
     if action == "status":
         problem = page_secret.PageSecret(path).problem()
         sys.stdout.write((problem or "the page secret is in place") + "\n")

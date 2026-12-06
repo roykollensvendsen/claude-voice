@@ -981,11 +981,7 @@ def build_server(
     in_flight: set[asyncio.Future[Any]] = set()  # the bridge's own deliveries still under way
     # the session a yes is for hears it; reachable is defined further down, and read at each yes
     told = _session_teller(lambda: reachable(), deliver, manager_delivery_seconds, in_flight)
-    page = oauth.page_secret if oauth is not None else None
-    if page is not None:  # each change the bridge sees is news for the voice, never naming it (#623 k1)
-        page.on_change = lambda said: watcher.record("claude-voice", "page_secret", said)
-    # A served bridge without a usable page secret never takes the page's yes (#623 p2).
-    yes_on = repos.refused_yes if page is None else page_secret.phone_yes(repos.refused_yes, page)
+    yes_on = _page_yes(oauth, watcher, repos.refused_yes)
     refusals = _refusals(projects_dir, refusals_state, launched_roles, manager.store, count_refusal, told, yes_on)
 
     @contextlib.asynccontextmanager
@@ -3513,6 +3509,17 @@ def _refusals(
         tell=tell,
         yes_on=yes_on,
     )
+
+
+def _page_yes(oauth: OAuthProvider | None, watcher: events.LiveWatcher, yes_on: bool) -> bool:
+    """Whether the page's yes is taken, wired to the page secret a served bridge holds."""
+    page = oauth.page_secret if oauth is not None else None
+    if page is None:
+        return yes_on
+    # each change the bridge sees is news for the voice, never naming it (#623 k1)
+    page.on_change = lambda said: watcher.record("claude-voice", "page_secret", said)
+    # A served bridge without a usable page secret never takes the page's yes (#623 p2).
+    return page_secret.phone_yes(yes_on, page)
 
 
 def _session_teller(
