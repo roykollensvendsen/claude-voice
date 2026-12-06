@@ -16,7 +16,7 @@ from test_permissions import apply, decision, read
 from test_session_hook import imports_beyond_the_standard_library
 
 import claude_voice
-from claude_voice import permissions
+from claude_voice import permissions, role_up
 
 HOME = Path("/home/someone")
 REPO = HOME / "code" / "some-repo"
@@ -152,6 +152,15 @@ def test_the_bridges_records_of_each_role_are_refused_to_edits_and_writing_comma
     assert any(_covers(rule, f"Edit(/{HOME}/{name})") for rule in rules.deny), name
     for command in (f"tee ~/{name}", f"cp x {HOME}/{name}", f"sed -i s/a/b/ $HOME/{name}"):
         assert decision(rules, command) == "refused", command
+
+
+def test_the_record_cv_up_trusts_for_a_role_s_settings_is_refused_to_every_session(rules):
+    """cv up --all hands a role the settings text this record keeps, checked against the hash
+    beside it. A session that could write the record could change both, so no session may."""
+    name = role_up.RECORD_DB.as_posix()
+    assert name in RECORDS
+    assert any(_covers(rule, f"Edit(~/{name})") for rule in rules.deny), name
+    assert decision(rules, f"tee ~/{name}") == "refused"
 
 
 def test_the_bridges_records_can_still_be_read(rules):
