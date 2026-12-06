@@ -1,0 +1,5 @@
+[[rule]]
+name = "a git dir or work tree set for later commands lies inside the builders folder"
+file = "src/claude_voice/home_repo.py"
+find = '^        if not inside\(later, folder\):$'
+replace = "        if False:"
