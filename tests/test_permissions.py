@@ -257,6 +257,7 @@ def test_every_command_allowed_to_read_a_file_is_refused_every_secret_file():
 SECRET_EXAMPLES = {
     "*.config/claude-voice/env*": "~/.config/claude-voice/env",
     "*.config/claude-voice/machines/*": "~/.config/claude-voice/machines/laptop.json",
+    "*.config/claude-voice/page-secret*": "~/.config/claude-voice/page-secret",
     "*.config/dreame*": "~/.config/dreame/session.json",
     "*.config/tv-mcp*": "~/.config/tv-mcp/keys.json",
     "*.config/heatpump-mcp*": "~/.config/heatpump-mcp/config.toml",
