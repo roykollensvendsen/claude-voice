@@ -127,7 +127,13 @@ tmux new-session -d -s <name> -c <folder> -- claude --resume <id> -n <name> --mo
 ```
 
 It gives no permission mode, so Claude Code's own settings for that folder
-decide. Managers come back first, then the oldest. It prints one line: how
+decide. A role the bridge started also gets `--settings` with the exact
+settings it started with, so it never comes back with wider rights. They come
+from the bridge's record of the role, which no session may write, and must
+match the hash kept beside them. A role whose record has no settings, whose
+settings changed, or that was started again on another conversation is not
+brought back; start it again with `start_role`. Managers come back first, then
+the oldest. It prints one line: how
 many came back, and each one that did not, with the reason.
 
 It brings back only a row that:

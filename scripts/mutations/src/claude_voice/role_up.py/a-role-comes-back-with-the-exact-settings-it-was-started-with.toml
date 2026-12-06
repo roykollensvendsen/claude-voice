@@ -1,0 +1,5 @@
+[[rule]]
+name = "a role comes back with the exact settings it was started with"
+file = "src/claude_voice/role_up.py"
+find = '^        settings = started_settings\(r, box\.records\(\)\)$'
+replace = '        settings = None'
