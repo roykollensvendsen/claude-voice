@@ -96,17 +96,19 @@ async def test_without_a_page_secret_the_page_says_which_command_makes_one(bridg
 def test_the_mark_a_page_sign_in_was_made_with_is_kept_in_the_bridges_database(tmp_path):
     """p8a: a restart still knows which secret the sign-ins were made with."""
     store = Store(tmp_path / "b.db")
-    store.add_web_session("h1", 3600)
-    assert store.web_session_valid("h1", "mark-one")
+    assert not store.web_session_valid("nobody", "mark-one")
+    store.add_web_session("h1", 3600, mark="mark-one")
     assert Store(tmp_path / "b.db").get_setting(page_secret.MARK_SETTING) == "mark-one"
+    assert Store(tmp_path / "b.db").web_session_valid("h1", "mark-one")
 
 
 def test_a_changed_mark_ends_every_page_sign_in_at_once(tmp_path):
     """p8b and p8c: the first check under a new mark drops every row and keeps the new mark."""
     store = Store(tmp_path / "b.db")
-    store.add_web_session("h1", 3600)
+    assert not store.web_session_valid("nobody", "mark-one")
+    store.add_web_session("h1", 3600, mark="mark-one")
+    store.add_web_session("h2", 3600, mark="mark-one")
     assert store.web_session_valid("h1", "mark-one")
-    store.add_web_session("h2", 3600)
     assert not store.web_session_valid("h1", "mark-two") and not store.web_session_valid("h2", "mark-two")
     assert store.get_setting(page_secret.MARK_SETTING) == "mark-two"
     rows = sqlite3.connect(tmp_path / "b.db").execute("SELECT count(*) FROM web_sessions").fetchone()
@@ -134,7 +136,8 @@ def test_a_sign_in_racing_a_rotation_leaves_no_row(tmp_path):
 def test_no_page_sign_in_is_valid_while_the_page_secret_is_missing_or_refused(tmp_path):
     """p8d: no mark means no usable secret, so no cookie passes, and none is dropped for it."""
     store = Store(tmp_path / "b.db")
-    store.add_web_session("h1", 3600)
+    assert not store.web_session_valid("nobody", "mark-one")
+    store.add_web_session("h1", 3600, mark="mark-one")
     assert store.web_session_valid("h1", "mark-one")
     assert not store.web_session_valid("h1", None)
     assert store.web_session_valid("h1", "mark-one")
@@ -164,6 +167,15 @@ def test_a_page_secret_others_may_read_is_refused_and_named(secret_file):
 @pytest.mark.skipif(os.name != "posix" or os.geteuid() != 0, reason="only root can give a file away")
 def test_a_page_secret_owned_by_someone_else_is_refused_and_named(secret_file):
     os.chown(secret_file, 65534, 65534)
+    held = page_secret.PageSecret(secret_file)
+    assert not held.matches(PAGE)
+    assert "owner" in held.problem()
+
+
+@posix_only
+def test_a_page_secret_not_owned_by_the_bridges_user_is_refused(secret_file, monkeypatch):
+    other = os.geteuid() + 1
+    monkeypatch.setattr(os, "geteuid", lambda: other)  # the bridge runs as someone else
     held = page_secret.PageSecret(secret_file)
     assert not held.matches(PAGE)
     assert "owner" in held.problem()
@@ -262,6 +274,34 @@ def test_a_new_page_secret_never_reaches_the_log(tmp_path, caplog):
     caplog.set_level(logging.DEBUG)
     made = page_secret.new(tmp_path / "page-secret", typed=True, out=io.StringIO())
     assert made not in caplog.text
+
+
+def test_the_command_refuses_to_make_a_secret_without_a_terminal(tmp_path, capsys):
+    from claude_voice import cli
+
+    code = cli.page_secret_command("new", {"HOME": str(tmp_path)}, terminal=str(tmp_path / "no" / "tty"))
+    assert code == 1 and NEW in capsys.readouterr().err
+    assert not (tmp_path / ".config/claude-voice/page-secret").exists()
+
+
+@posix_only
+def test_the_command_shows_the_new_secret_on_the_terminal_only(tmp_path, capsys):
+    from claude_voice import cli
+
+    shown = tmp_path / "tty"
+    assert cli.page_secret_command("new", {"HOME": str(tmp_path)}, terminal=str(shown)) == 0
+    made = (tmp_path / ".config/claude-voice/page-secret").read_text(encoding="utf-8").rstrip("\n")
+    printed = capsys.readouterr()
+    assert made in shown.read_text(encoding="utf-8") and made not in printed.out + printed.err
+
+
+def test_check_names_the_command_while_the_page_has_no_secret(tmp_path):
+    from claude_voice import cli
+
+    env = {"HOME": str(tmp_path), "CLAUDE_VOICE_TOKEN": "x" * 40, "CLAUDE_VOICE_ROOT": str(tmp_path)}
+    _, found = cli.checks(env, "http", lambda: (True, "signed in"), env_file=lambda e: [])
+    line = next(c for c in found if c["name"] == "page_secret")
+    assert not line["ok"] and not line["required"] and line["fix"] == NEW
 
 
 # -- the page's yes for a refused call -------------------------------------------------
