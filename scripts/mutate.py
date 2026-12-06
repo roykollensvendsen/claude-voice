@@ -717,8 +717,8 @@ def _chosen(changed_since_ref: str | None, files_since: str | None, follow_sourc
     return changed_since(changed_since_ref) if changed_since_ref else all_rows()
 
 
-def main() -> int:
-    """Mutate every rule in turn, restore the tree, and report."""
+def _parser() -> argparse.ArgumentParser:
+    """The command line this script takes."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--write", type=pathlib.Path, help="write the evidence table here")
     parser.add_argument("--json", type=pathlib.Path, help="write the run's figures here, for the checks to keep")
@@ -742,27 +742,32 @@ def main() -> int:
     parser.add_argument(
         "--row", metavar="NAME", help="run only the row with this name, to prove its test before a push"
     )
-    args = _checked(parser)
+    return parser
 
-    check_self()
-    stop_cleanly()
-    repair()
-    sweep()
-    if args.files_changed_since is not None and _unnamed_removals(args.files_changed_since):
-        return 1
-    # RULE: an empty rule table is not a crash
-    # A scaffolded repository starts with a table of comments and no rows.
-    chosen = _chosen(args.changed_since, args.files_changed_since, args.follow_source_imports)
-    rules = in_order(named_row(chosen, args.row) if args.row is not None else chosen)
-    if not rules and args.files_changed_since is not None:
+
+def _no_rules(args: argparse.Namespace) -> int:
+    """What a run that reaches no rule says, and its exit code."""
+    if args.files_changed_since is not None:
         return _nothing_selected(args.files_changed_since, args.json)
-    if not rules and args.changed_since:
+    if args.changed_since:
         print(f"no rows added or changed since {args.changed_since}")  # noqa: T201
         return 0
-    if not rules:
-        print(f"no rules in {ROWS.relative_to(ROOT).as_posix()} yet; add one file per rule the code enforces")  # noqa: T201
-        return 0
-    results = []
+    print(f"no rules in {ROWS.relative_to(ROOT).as_posix()} yet; add one file per rule the code enforces")  # noqa: T201
+    return 0
+
+
+def _unusable(text: str, rule: dict) -> str | None:
+    """Why this row cannot be run on `text`, said as the run's log says it, or None when it can."""
+    unclear = ambiguous(text, rule)
+    if unclear:
+        return unclear
+    why = broken(rule["file"], switched_off(text, rule))
+    return f"the replacement is not valid code ({why})" if why else None
+
+
+def _mutate_each(rules: list[dict]) -> tuple[list[Result], list[str], list[str]]:
+    """Turn each rule off in turn and run its tests: the results, the files lost, and the broken rows."""
+    results: list[Result] = []
     lost: list[str] = []
     bad_rows: list[str] = []
     standing: tuple[pathlib.Path, str, str] | None = None
@@ -773,17 +778,12 @@ def main() -> int:
             # bulk snapshot taken up front is restored over anything edited
             # since, and losing an edit that way costs more than the run.
             text = path.read_text(encoding="utf-8")
-            unclear = ambiguous(text, rule)
-            if unclear:
+            unusable = _unusable(text, rule)
+            if unusable:
                 bad_rows.append(rule["name"])
-                print(f"BROKEN   {rule['name']}: {unclear}")  # noqa: T201
+                print(f"BROKEN   {rule['name']}: {unusable}")  # noqa: T201
                 continue
             mutated = switched_off(text, rule)
-            why = broken(rule["file"], mutated)
-            if why:
-                bad_rows.append(rule["name"])
-                print(f"BROKEN   {rule['name']}: the replacement is not valid code ({why})")  # noqa: T201
-                continue
             RECOVERY.write_text(
                 json.dumps({"file": rule["file"], "original": text, "mutated": mutated}), encoding="utf-8"
             )
@@ -806,7 +806,11 @@ def main() -> int:
         if standing is not None:
             restore(*standing)
         RECOVERY.unlink(missing_ok=True)
+    return results, lost, bad_rows
 
+
+def _told(args: argparse.Namespace, results: list[Result], lost: list[str], bad_rows: list[str]) -> int:
+    """Say how the run went, write what was asked for, and give its exit code."""
     survived, lucky = _weak(results)
     proven = len(results) - len(survived) - len(lucky)
     print(f"\n{proven}/{len(results)} rules turned off the test that names them")  # noqa: T201
@@ -827,6 +831,25 @@ def main() -> int:
         args.write.write_text(report(results, survived, lucky), encoding="utf-8")
     publish(args.json, results)
     return 1 if survived or lucky or lost or bad_rows else 0
+
+
+def main() -> int:
+    """Mutate every rule in turn, restore the tree, and report."""
+    args = _checked(_parser())
+
+    check_self()
+    stop_cleanly()
+    repair()
+    sweep()
+    if args.files_changed_since is not None and _unnamed_removals(args.files_changed_since):
+        return 1
+    # RULE: an empty rule table is not a crash
+    # A scaffolded repository starts with a table of comments and no rows.
+    chosen = _chosen(args.changed_since, args.files_changed_since, args.follow_source_imports)
+    rules = in_order(named_row(chosen, args.row) if args.row is not None else chosen)
+    if not rules:
+        return _no_rules(args)
+    return _told(args, *_mutate_each(rules))
 
 
 #: One rule's run: its name, its file, the tests gone red, its own test's name, and whether that one went red.
