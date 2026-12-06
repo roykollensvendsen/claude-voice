@@ -180,7 +180,12 @@ class Store:
 
     def _page_mark(self, mark: str) -> None:
         """Store the page secret's mark; when it differs from the stored one, end every page
-        sign-in in the same transaction. One guarded statement, so two checks can't both drop."""
+        sign-in in the same transaction. One guarded statement, so two checks can't both drop.
+        Each page request checks its cookie, so the usual case, an unchanged mark, is a read
+        alone: a write would take the write lock and wait behind every other write."""
+        # RULE: checking a page sign in writes nothing while the mark is unchanged
+        if self.get_setting(PAGE_MARK) == mark:
+            return
         with self.db:
             changed = self.db.execute(
                 "INSERT INTO settings VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,"
