@@ -584,6 +584,34 @@ def test_a_shipped_rules_step_that_runs_too_long_is_stopped_with_everything_it_s
     assert not os.path.exists(f"/proc/{child}") or "Z" in _state(child)
 
 
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="reads /proc and names a process with prctl")
+def test_a_process_whose_name_holds_a_space_and_a_bracket_still_shows_its_state(tmp_path):
+    """The name sits in brackets in the status line, and may hold either; the state follows it."""
+    ready = tmp_path / "ready"
+    name = "a) b c"
+    child = subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            "import ctypes, sys, time\n"
+            f"ctypes.CDLL(None).prctl(15, {name.encode()!r}, 0, 0, 0)\n"
+            "open(sys.argv[1], 'w', encoding='utf-8').close()\n"
+            "time.sleep(30)\n",
+            str(ready),
+        ]
+    )
+    try:
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline and not ready.exists():
+            time.sleep(0.05)
+        with open(f"/proc/{child.pid}/comm", encoding="utf-8") as comm:
+            assert comm.read().strip() == name
+        assert _state(child.pid) in {"S", "R"}
+    finally:
+        child.kill()
+        child.wait()
+
+
 def _state(pid):
     try:
         # A process's name sits in this line as raw bytes, in whatever encoding it was given.
