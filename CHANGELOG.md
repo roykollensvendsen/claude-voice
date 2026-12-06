@@ -35,6 +35,10 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   it never comes back with wider rights. The bridge keeps them in the role's record,
   beside their hash. If they are missing or changed, the role is not brought back,
   and the line says to start it again with `start_role` (#627).
+- A builder's role can set `push_mode = "branches"`. Its own branch then goes to `origin`
+  with no box. A push to main, master, origin's default branch or an `integration/` branch
+  is refused, never asked. So is one that is forced, deletes, pushes many refs, carries
+  another option, or goes anywhere but the role's own repository (#617).
 - The bridge's log has one line when a client opens a listen stream, naming
   the changes it asks to hear about. A second line, when the stream closes,
   counts the tool list changes sent meanwhile (#405).

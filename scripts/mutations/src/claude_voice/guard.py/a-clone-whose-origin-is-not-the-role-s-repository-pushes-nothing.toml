@@ -1,0 +1,5 @@
+[[rule]]
+name = "a clone whose origin is not the role's repository pushes nothing"
+file = "src/claude_voice/guard.py"
+find = '^    if not urls or not all\(same_repository\(url, upstream\) for url in urls\):$'
+replace = '    if not urls:'
