@@ -14,6 +14,7 @@ from claude_agent_sdk import project_key_for_directory
 from fakes import FakeClaude
 from mcp.client import Client
 from test_fleet import running, says, transcript, world  # noqa: F401  (fixtures)
+from test_idle_bridge import bridge_with  # noqa: F401  (fixture)
 from test_state import slow_looks
 from test_temp_disk_managers import Delivered, pids  # noqa: F401  (fixture)
 from test_temp_disk_managers import bridge as temp_disk_bridge
@@ -80,3 +81,11 @@ async def test_one_watch_pass_tells_each_manager_its_share_of_a_full_temporary_d
     disk_lines = lambda: [name for name, text in deliver.sent if "92 %" in text]  # noqa: E731
     await one_pass(bridge, caplog, lambda: bool(disk_lines()))
     assert disk_lines() == ["acme-boss"], deliver.sent
+
+
+async def test_one_watch_pass_tells_the_manager_that_every_builder_sits_idle(bridge_with, caplog):  # noqa: F811
+    deliver = Delivered()
+    bridge, _ = bridge_with(deliver, watch_interval=0.05)
+    idle_lines = lambda: [name for name, text in deliver.sent if "All builders" in text]  # noqa: E731
+    await one_pass(bridge, caplog, lambda: bool(idle_lines()))
+    assert idle_lines() == ["acme-boss"], deliver.sent
