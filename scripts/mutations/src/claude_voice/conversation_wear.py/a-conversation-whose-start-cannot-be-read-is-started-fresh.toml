@@ -1,0 +1,5 @@
+[[rule]]
+name = "a conversation whose start cannot be read is started fresh"
+file = "src/claude_voice/conversation_wear.py"
+find = '^        if self\.started is None:$'
+replace = '        if False:'

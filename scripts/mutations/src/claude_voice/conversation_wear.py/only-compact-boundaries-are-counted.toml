@@ -1,0 +1,5 @@
+[[rule]]
+name = "only compact boundaries are counted"
+file = "src/claude_voice/conversation_wear.py"
+find = '^    compactions = sum\(1 for e in entries if e\.get\("type"\) == "system" and e\.get\("subtype"\) == "compact_boundary"\)$'
+replace = '    compactions = sum(1 for e in entries if e.get("type") == "system")'
