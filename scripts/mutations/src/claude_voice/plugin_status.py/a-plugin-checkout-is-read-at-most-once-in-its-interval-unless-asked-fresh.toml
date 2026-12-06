@@ -1,0 +1,5 @@
+[[rule]]
+name = "a plugin checkout is read at most once in its interval unless asked fresh"
+file = "src/claude_voice/plugin_status.py"
+find = '^        if fresh or at is None or now - at >= REFRESH_SECONDS:$'
+replace = '        if True:'

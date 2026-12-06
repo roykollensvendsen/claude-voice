@@ -1,0 +1,5 @@
+[[rule]]
+name = "only a tool name the plugin lists and the bridge pattern allows is said aloud"
+file = "src/claude_voice/plugin_status.py"
+find = '^        if TOOL_NAME\.fullmatch\(tool\)$'
+replace = '        if True'
