@@ -15,6 +15,8 @@ from fakes import FakeClaude
 from mcp.client import Client
 from test_fleet import running, says, transcript, world  # noqa: F401  (fixtures)
 from test_idle_bridge import bridge_with  # noqa: F401  (fixture)
+from test_stalled_bridge import LINE as STALLED_LINE
+from test_stalled_bridge import make_bridge as stalled_bridge
 from test_state import slow_looks
 from test_temp_disk_managers import Delivered, pids  # noqa: F401  (fixture)
 from test_temp_disk_managers import bridge as temp_disk_bridge
@@ -89,3 +91,13 @@ async def test_one_watch_pass_tells_the_manager_that_every_builder_sits_idle(bri
     idle_lines = lambda: [name for name, text in deliver.sent if "All builders" in text]  # noqa: E731
     await one_pass(bridge, caplog, lambda: bool(idle_lines()))
     assert idle_lines() == ["acme-boss"], deliver.sent
+
+
+async def test_one_watch_pass_tells_the_manager_of_a_question_left_waiting(tmp_path, pids, caplog):  # noqa: F811
+    deliver = Delivered()
+    bridge, *_ = stalled_bridge(tmp_path, pids, deliver, watch_interval=0.05)
+    await one_pass(bridge, caplog, lambda: bool(deliver.sent))
+    assert deliver.sent == [("acme-boss", STALLED_LINE)]
+    async with Client(bridge) as c:
+        news = (await c.call_tool("whats_new", {"cursor": "b0.f0"})).structured_content["events"]  # from the start
+    assert [e["text"] for e in news if e["kind"] == "stalled_prompt"] == [STALLED_LINE]
