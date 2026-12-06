@@ -835,6 +835,10 @@ def test_a_mention_of_gits_program_variables_is_left_alone(tmp_root, command):
         "EDITOR=/tmp/x git commit",
         "VISUAL=/tmp/x git commit",
         "SSH_ASKPASS=/tmp/x git fetch",
+        # less runs LESSOPEN's program on each file it shows, and man pages through MANPAGER
+        "LESSOPEN='|/tmp/x %s' git log",
+        "MANPAGER=/tmp/x git help log",
+        "export LESSOPEN='|/tmp/x %s'",
         "export PAGER=/tmp/x",
         "env VISUAL=/tmp/x git commit",
         "bash -c 'GIT_PROXY_COMMAND=/tmp/x git fetch'",
