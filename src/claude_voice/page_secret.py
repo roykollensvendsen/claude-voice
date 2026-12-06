@@ -3,7 +3,8 @@
 The page and the OAuth consent form sign in with it, never with the bridge's login token,
 so a session that learns the token still cannot sign the page in or approve an app.
 
-The file is read again only when its inode, modification time or size changes. Each change
+The file is read again only when its inode, modification time, size, mode or owner changes.
+A chmod or chown changes neither the time nor the size, so both are in the key too. Each change
 the bridge sees is news for the voice and a line in the log, so a change the owner did not
 make shows at once. The secret itself is never logged or said.
 
@@ -53,7 +54,7 @@ class PageSecret:
         self.path = Path(path)
         self.on_change = on_change
         self.clock = clock
-        self._key: tuple[int, int, int] | None = None
+        self._key: tuple[int, ...] | None = None
         self._secret: str | None = None
         self._problem: str | None = None
         self._mark: str | None = None
@@ -97,7 +98,8 @@ class PageSecret:
             return
         with os.fdopen(fd, "rb") as file:
             st = os.fstat(file.fileno())
-            key = (st.st_ino, st.st_mtime_ns, st.st_size)
+            # RULE: a page secret made readable after it was read is refused at once
+            key = (st.st_ino, st.st_mtime_ns, st.st_size, st.st_mode, st.st_uid)
             if key == self._key:
                 return
             wrong = self._wrong(st)
