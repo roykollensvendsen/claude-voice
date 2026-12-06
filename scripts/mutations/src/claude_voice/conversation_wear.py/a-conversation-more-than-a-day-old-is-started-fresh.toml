@@ -1,0 +1,5 @@
+[[rule]]
+name = "a conversation more than a day old is started fresh"
+file = "src/claude_voice/conversation_wear.py"
+find = '^        if now - self\.started > OLDEST:$'
+replace = '        if now - self.started > OLDEST + 1:'

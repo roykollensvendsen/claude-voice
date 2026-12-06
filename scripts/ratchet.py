@@ -149,6 +149,8 @@ LAYERS = {
             "plugin_tip",
             "stuck",
             "role_stall",
+            # how often a role's conversation was compacted, and how old it is
+            "conversation_wear",
             "grants",
             "claims",
         ),
