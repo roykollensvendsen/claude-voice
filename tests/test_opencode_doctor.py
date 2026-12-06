@@ -91,7 +91,7 @@ def test_the_call_reads_the_status_and_never_the_body(monkeypatch):
         def __exit__(self, *exc):
             return False
 
-    monkeypatch.setattr(opencode_doctor.urllib.request, "urlopen", lambda request, timeout: Answer())
+    monkeypatch.setattr(opencode_doctor, "_open", lambda request, timeout: Answer())
     assert opencode_doctor.http_status(URL + "/api/session") == 401
     assert read == []
 
@@ -102,7 +102,7 @@ def test_a_refused_call_gives_its_status_without_its_body(monkeypatch):
     def refuse(request, timeout):
         raise urllib.error.HTTPError(request.full_url, 401, "Unauthorized", {}, None)
 
-    monkeypatch.setattr(opencode_doctor.urllib.request, "urlopen", refuse)
+    monkeypatch.setattr(opencode_doctor, "_open", refuse)
     assert opencode_doctor.http_status(URL + "/api/session") == 401
 
 
@@ -110,8 +110,49 @@ def test_a_call_that_reaches_nothing_gives_no_status(monkeypatch):
     def down(request, timeout):
         raise OSError("connection refused")
 
-    monkeypatch.setattr(opencode_doctor.urllib.request, "urlopen", down)
+    monkeypatch.setattr(opencode_doctor, "_open", down)
     assert opencode_doctor.http_status(URL + "/api/session") is None
+
+
+def test_a_redirect_from_the_server_is_never_followed():
+    """A server on this computer that sends the call elsewhere gets its own status back, and
+    the place it points to is never called, so the call stays local."""
+    import http.server
+    import threading
+
+    called = []
+
+    class Elsewhere(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            called.append(self.path)
+            self.send_response(401)
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    elsewhere = http.server.HTTPServer(("127.0.0.1", 0), Elsewhere)
+
+    class Sender(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(302)
+            self.send_header("Location", f"http://127.0.0.1:{elsewhere.server_port}/x")
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    sender = http.server.HTTPServer(("127.0.0.1", 0), Sender)
+    threads = [threading.Thread(target=s.serve_forever, daemon=True) for s in (sender, elsewhere)]
+    for thread in threads:
+        thread.start()
+    try:
+        assert opencode_doctor.http_status(f"http://127.0.0.1:{sender.server_port}/api/session") == 302
+    finally:
+        for server in (sender, elsewhere):
+            server.shutdown()
+            server.server_close()
+    assert called == []
 
 
 def test_machines_switched_off_pass():
