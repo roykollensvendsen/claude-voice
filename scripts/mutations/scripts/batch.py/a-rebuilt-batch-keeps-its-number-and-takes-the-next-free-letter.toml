@@ -1,0 +1,5 @@
+[[rule]]
+name = "a rebuilt batch keeps its number and takes the next free letter"
+file = "scripts/batch.py"
+find = '^        letter = next\(c for c in string\.ascii_lowercase\[1:\] if f"\{BATCH\}batch\{rebuild\}\{c\}" not in taken\)$'
+replace = '        letter = "b"'
