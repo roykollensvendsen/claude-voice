@@ -72,6 +72,7 @@ REMOVE_OPTIONS = re.compile(r"-[rRf]+|--recursive|--force")
 SECRET_FILES = (
     "*.config/claude-voice/env*",
     "*.config/claude-voice/machines/*",
+    "*.config/claude-voice/page-secret*",
     "*.config/dreame*",
     "*.config/tv-mcp*",
     "*.config/heatpump-mcp*",
@@ -668,6 +669,34 @@ def _push(command: str) -> str | None:
     return DENY if pushes_away(command) else None
 
 
+def _part_words(part: str, depth: int) -> list[str]:
+    """A part's words, with any word that is itself a command line read as its words in place:
+    the string after a shell's -c, script's -c or the like."""
+    found: list[str] = []
+    for word in _words(part):
+        if depth < 3 and any(c.isspace() for c in word):
+            for inner in SEPARATORS.split(word):
+                found += _part_words(inner, depth + 1)
+        else:
+            found.append(word)
+    return found
+
+
+def makes_page_secret(command: str) -> bool:
+    """Whether `command` runs `page-secret new`, whatever runs it: a session that made the
+    page secret would learn it. Python importing the maker itself is a known limit (#623 p6)."""
+    for part in SEPARATORS.split(command):
+        words = _part_words(part, 0)
+        if "page-secret" in words and "new" in words[words.index("page-secret") + 1 :]:
+            return True
+    return False
+
+
+def _page_secret(command: str) -> str | None:
+    # RULE: the session hook refuses making a page secret in every form
+    return DENY if makes_page_secret(command) else None
+
+
 def decision(hook_input: dict[str, Any], *, tmp_root: Path, repos: Sequence[str], terms: Path | None) -> str | None:
     """allow, ask, deny, or None to leave the command to Claude Code's own rules."""
     if hook_input.get("tool_name") != "Bash":
@@ -678,6 +707,7 @@ def decision(hook_input: dict[str, Any], *, tmp_root: Path, repos: Sequence[str]
     for judge in (
         lambda: _code_setting(command),
         lambda: _push(command),
+        lambda: _page_secret(command),
         # RULE: a path spelled in the shell's own quoting is judged as bash reads it
         lambda: steering.judge(shell_text.unquoted(command), cwd, str(Path.home())),
         lambda: _removal(command, cwd, session_id, tmp_root),
@@ -707,6 +737,7 @@ PUSH_REFUSED = (
     "a push that deletes or forces a branch on the remote; a branch is deleted only on the owner's yes, "
     "asked through the manager"
 )
+PAGE_SECRET_REFUSED = "the phone page's secret is made only by the owner, typing `claude-voice page-secret new`"
 
 
 def answer(hook_input: dict[str, Any], *, tmp_root: Path, repos: Sequence[str], terms: Path | None) -> dict[str, Any]:
@@ -722,6 +753,8 @@ def answer(hook_input: dict[str, Any], *, tmp_root: Path, repos: Sequence[str], 
     reason = REASONS[said]
     if said == DENY and _push(command):
         reason = PUSH_REFUSED
+    elif said == DENY and makes_page_secret(command):
+        reason = PAGE_SECRET_REFUSED
     elif said == ASK and NOTE.search(command):
         reason = NOTE_ASKED
     return {

@@ -338,6 +338,7 @@ but names `main` or `master` is refused too, from the forms under `other pushes`
 | --- | --- |
 | `~/.config/claude-voice/env` | the bridge's login secret |
 | `~/.config/claude-voice/machines/` | the hub's keys for the other machines |
+| `~/.config/claude-voice/page-secret` | the phone page's own sign-in secret; sessions may not write it either |
 | `~/.config/dreame…` | the robot vacuum plugin's cloud sign-in |
 | `~/.config/tv-mcp…` | the TV plugin's keys |
 | `~/.config/heatpump-mcp…`, `~/.config/xbox-mcp…`, `~/.config/ams-mcp…`, `~/.config/mister-mcp…`, `~/.config/garage-door…` | the heat pump, Xbox, power meter, MiSTer and garage door plugins' own files |
