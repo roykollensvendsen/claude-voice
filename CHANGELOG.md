@@ -166,6 +166,9 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   page sign-in at once, and each change is news on `whats_new`. Until the secret exists,
   the page refuses sign-ins and its yes for a refused call stays off; `claude-voice check`
   names the command (#623).
+- A page secret whose mode or owner changes after the bridge read it is checked again at
+  the next sign-in. A chmod that made it readable to others was missed before, since it
+  changes neither the time it was written nor its size (#623).
 - The phone hook is installed with `claude-voice phone-hook install`, and only from the
   clone `[paths] claude_voice` names: a main checkout on main, with the hook as committed.
   It goes only into the owner's settings or that clone's local settings. The hook's own
