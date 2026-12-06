@@ -1,0 +1,5 @@
+[[rule]]
+name = "a recovery skip list that is not a list of names is refused"
+file = "src/claude_voice/config.py"
+find = '^    if not isinstance\(skip, list\) or not all\(isinstance\(s, str\) for s in skip\):$'
+replace = '    if False:'

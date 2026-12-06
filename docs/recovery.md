@@ -17,6 +17,10 @@ Only its owner can read it, because it names conversations.
 | `conversation` | the Claude Code conversation it runs, which `claude --resume` takes |
 | `tmux` | its tmux pane, as Claude Code writes it, or empty when it is not in tmux |
 | `last_seen` | when the bridge last saw it running, in UTC |
+| `state` | `running`; `ended` when it left while its tmux server ran; `lost` when its tmux server or the machine went with it |
+| `kind` | `tmux`, or `window` for a session in a plain terminal window, which is never `lost` |
+| `checked` | `yes` only while the bridge itself saw Claude Code's own program, started when the session says, working in a folder the org chart knows |
+| `why` | when not checked, why not |
 
 The bridge writes it as it looks at the running sessions, every few seconds.
 A session that starts, changes its name or begins a new conversation is written
@@ -104,6 +108,52 @@ What `cv up` cannot check: the settings and model Claude Code saved for the
 session itself. Claude Code does not show them, so `cv up` trusts that it
 saved what `start_role` gave it. This was seen with Claude Code 2.1.335. When the role is not
 seen running within 30 seconds, it says so and points at `cv peek`.
+
+## After a crash: `cv up --all`
+
+<!-- not run: it starts the owner's own sessions -->
+```
+cv up --all
+```
+
+`cv up --all` brings back every row marked `lost` in one go. Each is resumed
+in a new tmux session, in its own folder, under its own name:
+
+<!-- not run: an example of the command it builds -->
+```
+tmux new-session -d -s <name> -c <folder> -- claude --resume <id> -n <name> --model <model>
+```
+
+It gives no permission mode, so Claude Code's own settings for that folder
+decide. Managers come back first, then the oldest. It prints one line: how
+many came back, and each one that did not, with the reason.
+
+It brings back only a row that:
+
+- the bridge marked `checked`. A row a session could have written itself is
+  never trusted;
+- is not on the owner's skip list;
+- has a name tmux takes, with no `:` or `.`;
+- still has its conversation, held in its folder;
+- is not running already, by the bridge's list and by `claude agents --json`.
+  When that list can't be read, nothing starts;
+- has a free tmux name, and fits under the worker cap.
+
+Nothing is restored when `[sessions] model` is not set. A session counts as
+back only when it runs the same conversation under the same name, at its
+prompt. One waiting on a trust screen is named, with `cv peek` to look.
+
+Two settings, in the bridge settings file:
+
+<!-- not run: an example of the owner's settings -->
+```toml
+[recovery]
+skip = ["old-lane"]  # sessions retired on purpose; never brought back
+home = false         # whether a session in the home folder may be checked
+```
+
+`cv up --all` runs only when the owner types it. Nothing brings sessions back
+by itself.
 
 ## Holding an issue: `cv claim` and `cv release`
 

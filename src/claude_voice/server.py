@@ -1730,9 +1730,9 @@ def build_server(
         look = roster.Look(
             boot=roster.boot_id(),
             server_up=roster.server_up,
-            # The home folder is never vouched for yet; the owner's [recovery] home comes with cv up --all.
+            # The home folder is vouched for only when the owner's [recovery] home says so.
             vouch=lambda d: roster.vouch(
-                d, roster.PROC, lambda d: placer(d).programme is not None, str(home), False, versions
+                d, roster.PROC, lambda d: placer(d).programme is not None, str(home), repos.recovery.home, versions
             ),
         )
         try:
