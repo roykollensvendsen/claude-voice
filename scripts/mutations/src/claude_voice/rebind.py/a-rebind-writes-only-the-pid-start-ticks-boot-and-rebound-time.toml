@@ -1,0 +1,5 @@
+[[rule]]
+name = "a rebind writes only the pid, start ticks, boot and rebound time"
+file = "src/claude_voice/rebind.py"
+find = '^        moved = \{"pid": s\.pid, .*\}$'
+replace = '        moved = {"pid": s.pid, "started": s.ticks, "boot": self.kernel.boot(), "boot_id": self.kernel.boot_id(), "id": None}'
