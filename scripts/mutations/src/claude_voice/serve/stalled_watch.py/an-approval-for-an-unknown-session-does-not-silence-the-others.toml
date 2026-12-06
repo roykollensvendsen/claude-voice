@@ -1,5 +1,5 @@
 [[rule]]
 name = "an approval for an unknown session does not silence the others"
-file = "src/claude_voice/server.py"
+file = "src/claude_voice/serve/stalled_watch.py"
 find = '^\s*own = \{\}$'
 replace = '                raise'
