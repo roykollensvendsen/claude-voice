@@ -212,12 +212,18 @@ def _name_at(words: list[str]) -> int | None:
 
 
 def _rm_would_recurse(word: str) -> bool:
-    """Whether rm would read this word as a recursive flag, or it is built or quoted so it can't be read."""
+    """Whether rm would read this word, with its quotes taken away, as a recursive flag, or the
+    shell builds it so it can't be read: a cluster of rm's own short options with r or R in it
+    (another letter makes rm refuse to run), or any start of --recursive, with or without a value."""
     plain = QUOTING.sub("", word)
     if not plain.startswith("-"):
         return False
-    long = plain.startswith("--") and len(plain) >= 3 and "--recursive".startswith(plain)
-    return bool(BUILT.search(word) or QUOTING.search(word) or RM_RECURSIVE.fullmatch(plain) or long)
+    # RULE: a quoted word rm would not read as recursive is no flag
+    if BUILT.search(word):
+        return True
+    name = plain.partition("=")[0]
+    long = len(name) >= 3 and "--recursive".startswith(name)
+    return long or RM_RECURSIVE.fullmatch(plain) is not None
 
 
 def _built_name_may_recurse(raw: list[str]) -> bool:
