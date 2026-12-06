@@ -1,0 +1,5 @@
+[[rule]]
+name = "a module in a sub-package is held to its sub-package's layer"
+file = "scripts/ratchet.py"
+find = '^\s*return layers\.get\(name, layers\.get\(name\.split\("\."\)\[0\]\)\)$'
+replace = '    return layers.get(name)'
