@@ -1,0 +1,5 @@
+[[rule]]
+name = "always and every other choice are refused before opencode is called"
+file = "src/claude_voice/opencode_answers.py"
+find = '^    if choice not in ANSWERS:$'
+replace = "    if False:"
