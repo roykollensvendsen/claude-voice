@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import stat
 import tomllib
 from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, field, fields, replace
@@ -196,6 +197,7 @@ class Proc(Protocol):
     def start(self, pid: int) -> str | None: ...
     def tmux(self, pid: int) -> str | None: ...
     def own(self, pid: int) -> str | None: ...
+    def socket_owned(self, path: str) -> bool: ...
 
 
 class _Kernel:
@@ -233,6 +235,9 @@ class _Kernel:
         except OSError:
             return None
 
+    def socket_owned(self, path: str) -> bool:
+        return owners_socket(path)
+
 
 PROC: Proc = _Kernel(Path.home() / ".claude" / "sessions")
 
@@ -245,6 +250,22 @@ def tmux_server(environ: bytes) -> str:
             socket, _, rest = entry[5:].decode(errors="replace").partition(",")
             return f"{socket},{rest.partition(',')[0]}" if socket and rest else ""
     return ""
+
+
+def owners_socket(path: str, uid: int | None = None) -> bool:
+    """Whether `path` is a socket the owner (`uid`, by default this process's user) owns, in a
+    folder the owner owns and only the owner can use (mode 0700), as tmux lays out its own.
+    Links are not followed, so neither the socket nor its folder can point elsewhere."""
+    owner = os.getuid() if uid is None else uid
+    try:
+        sock, folder = os.lstat(path), os.lstat(os.path.dirname(path))
+    except OSError:
+        return False
+    # RULE: a socket owned by another user is ignored
+    if not (os.path.isabs(path) and stat.S_ISSOCK(sock.st_mode) and sock.st_uid == owner):
+        return False
+    # RULE: a socket in a folder others can write is ignored
+    return stat.S_ISDIR(folder.st_mode) and folder.st_uid == owner and stat.S_IMODE(folder.st_mode) == 0o700
 
 
 def server_up(key: str) -> bool:
@@ -304,7 +325,19 @@ def vouch(
     if started is None or str(d.get("procStart") or "") != started:
         return Vouched("its process is not running")
     why = _why(d, proc, pid, versions) or _place_why(d, known, home, home_allowed)
-    return Vouched(why, str(pid), started, proc.tmux(pid) or "")
+    server, distrust = _server(proc, pid)
+    return Vouched(why or distrust, str(pid), started, server)
+
+
+def _server(proc: Proc, pid: int) -> tuple[str, str]:
+    """The tmux server the process runs under, and why it is not trusted. A server whose
+    socket, the part before the first comma, is not the owner's is dropped, so nothing is ever
+    restored onto it."""
+    server = proc.tmux(pid) or ""
+    # RULE: a session whose tmux socket is not the owner's is not checked
+    if server and not proc.socket_owned(server.partition(",")[0]):
+        return "", "its tmux socket is not the owner's"
+    return server, ""
 
 
 def _why(d: dict[str, Any], proc: Proc, pid: int, versions: Path | None) -> str:
