@@ -21,6 +21,7 @@ import logging
 import os
 import secrets
 import stat
+import sys
 import tempfile
 from collections.abc import Callable
 from datetime import datetime
@@ -80,7 +81,7 @@ class PageSecret:
     @staticmethod
     def _wrong(st: os.stat_result) -> str | None:
         """Why a file of this owner and mode is refused, or None when it may be used."""
-        if not POSIX:
+        if sys.platform == "win32" or not POSIX:  # the platform test is what mypy narrows on
             return None
         # RULE: a page secret owned by someone else is refused
         if st.st_uid != os.geteuid():
