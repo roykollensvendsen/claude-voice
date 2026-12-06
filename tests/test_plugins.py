@@ -133,6 +133,23 @@ def test_the_owner_approves_a_plugin_by_typing_its_name(tmp_path, monkeypatch, c
     assert plugins.inputs_approved(spec, plugins.Plugin(spec, plugins.CLIENT).listing(), approvals)
 
 
+def test_a_typed_approval_keeps_the_commit_its_checkout_is_at(tmp_path, monkeypatch):
+    from claude_voice import gitstatus
+
+    f = tmp_path / "c.toml"
+    f.write_text(
+        '[plugins.garage]\ncommand = "garage-door-mcp"\ncwd = "/g"\ntools = ["garage_status"]\n', encoding="utf-8"
+    )
+    approvals = tmp_path / "approved.json"
+    monkeypatch.setattr(plugins, "APPROVALS", approvals)
+    monkeypatch.setattr(plugins, "CLIENT", lambda params: Client(stand_in()[0]))
+    monkeypatch.setattr(gitstatus, "read", lambda folder: {"commit": {"hash": "5d6e7f8a9b"}})
+    monkeypatch.setattr("builtins.input", lambda prompt="": "garage")
+    env = {"HOME": str(tmp_path), "CLAUDE_VOICE_CONFIG": str(f)}
+    assert cli.main(["plugins", "approve", "garage"], env=env) == 0
+    assert plugins.approval_of(config.load(f, env=env).plugins[0], approvals)["commit"] == "5d6e7f8a9b"
+
+
 def test_the_owner_sees_which_approved_tools_say_they_only_read(tmp_path, monkeypatch, capsys):
     from mcp.types import ToolAnnotations
 
@@ -317,6 +334,10 @@ def test_the_approvals_file_holds_no_secret_only_a_fingerprint(tmp_path):
     each = body["garage"].pop("tools")  # one fingerprint per tool, so a change can be named
     assert set(each) == set(GARAGE.tools)
     assert all(len(v) == 64 for v in [*body["garage"].values(), *each.values()])
+    plugins.approve(GARAGE, LISTING, approvals, commit="5d6e7f8")
+    kept = json.loads(approvals.read_text(encoding="utf-8"))["garage"]
+    # Only the commit and when: both public in the plugin's own repository, neither a secret.
+    assert set(kept) == {"runs", "inputs", "place", "tools", "marks", "reads", "commit", "approved_at"}
 
 
 async def test_a_plugins_own_instructions_reach_the_voice(tmp_path):
