@@ -158,10 +158,9 @@
       "Edit(./.claude/**)"
     ],
     "changing tracked files that steer the next session, before a pull request reviews them": [
-      "Edit(**/.claude/skills/**)", "Write(**/.claude/skills/**)",
-      "Edit(//**/.claude/skills/**)", "Write(//**/.claude/skills/**)",
-      "Edit(**/CLAUDE.md)", "Write(**/CLAUDE.md)", "Edit(//**/CLAUDE.md)", "Write(//**/CLAUDE.md)",
-      "Edit(**/AGENTS.md)", "Write(**/AGENTS.md)", "Edit(//**/AGENTS.md)", "Write(//**/AGENTS.md)"
+      "Edit(**/.claude/skills/**)", "Edit(//**/.claude/skills/**)",
+      "Edit(**/CLAUDE.md)", "Edit(//**/CLAUDE.md)",
+      "Edit(**/AGENTS.md)", "Edit(//**/AGENTS.md)"
     ],
     "the garage door's own server, run in its repository": [
       "mcp__garage-door__garage_request",
