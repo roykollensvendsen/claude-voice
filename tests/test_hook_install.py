@@ -27,10 +27,15 @@ def git(folder, *args):
 
 
 def clone(folder: Path) -> Path:
-    """A main checkout on main, with the hook committed."""
+    """A main checkout on main, with the hook committed.
+
+    The hook is written with LF and the clone stores it as written, as a checkout on main has
+    it. On Windows, write_text alone writes CRLF and the system git config converts it when
+    added. The check reads no system config, so it would see a change nobody made."""
     (folder / HOOK).parent.mkdir(parents=True)
-    (folder / HOOK).write_text("# the hook\n", encoding="utf-8")
+    (folder / HOOK).write_text("# the hook\n", encoding="utf-8", newline="\n")
     git(folder, "init", "-q", "-b", "main")
+    git(folder, "config", "core.autocrlf", "false")
     git(folder, "add", HOOK.as_posix())
     git(folder, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "Add the hook")
     return folder
