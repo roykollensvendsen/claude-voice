@@ -252,22 +252,27 @@ def tmux_server(environ: bytes) -> str:
     return ""
 
 
-def owners_socket(
-    path: str, uid: int | None = None, lstat: Callable[[str], os.stat_result] = os.lstat
-) -> bool:
+def owners_socket(path: str, uid: int | None = None, lstat: Callable[[str], os.stat_result] = os.lstat) -> bool:
     """Whether `path` is a socket the owner (`uid`, by default this process's user) owns, in a
     folder the owner owns and only the owner can use (mode 0700), as tmux lays out its own.
     Links are not followed, so neither the socket nor its folder can point elsewhere."""
-    owner = os.getuid() if uid is None else uid
+    if not os.path.isabs(path):
+        return False
     try:
         sock, folder = lstat(path), lstat(os.path.dirname(path))
     except OSError:
         return False
+    owner = os.getuid() if uid is None else uid
     # RULE: a socket owned by another user is ignored
-    if not (os.path.isabs(path) and stat.S_ISSOCK(sock.st_mode) and sock.st_uid == owner):
+    if not _owned(sock, owner, stat.S_ISSOCK):
         return False
     # RULE: a socket in a folder others can write is ignored
-    return stat.S_ISDIR(folder.st_mode) and folder.st_uid == owner and stat.S_IMODE(folder.st_mode) == 0o700
+    return _owned(folder, owner, stat.S_ISDIR) and stat.S_IMODE(folder.st_mode) == 0o700
+
+
+def _owned(found: os.stat_result, owner: int, kind: Callable[[int], bool]) -> bool:
+    """Whether `found` is of the `kind` asked for (a socket, a folder) and `owner` owns it."""
+    return kind(found.st_mode) and found.st_uid == owner
 
 
 def server_up(key: str) -> bool:
