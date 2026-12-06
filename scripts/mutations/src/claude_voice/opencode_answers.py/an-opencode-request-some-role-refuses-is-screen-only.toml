@@ -1,0 +1,5 @@
+[[rule]]
+name = "an opencode request some role refuses is screen only"
+file = "src/claude_voice/opencode_answers.py"
+find = '^    if reasons or not verdicts:$'
+replace = "    if not verdicts:"

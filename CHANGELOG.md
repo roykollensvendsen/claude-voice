@@ -51,6 +51,10 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 - The bridge can write the permission floor for an OpenCode session it starts, one private
   file per session in its own state folder. Shell commands and edits ask first, other
   folders are refused, and so are the owner's private folders. Nothing starts OpenCode yet.
+- The rules for answering an OpenCode approval are written, ready for the approval path. By
+  voice or phone, only once or reject is an answer, and always is refused in any spelling. A
+  request some role's guard refuses stays on the laptop's screen. One every role refuses is
+  rejected without asking. Nothing calls them yet.
 - The bridge's log has one line when a client opens a listen stream, naming
   the changes it asks to hear about. A second line, when the stream closes,
   counts the tool list changes sent meanwhile (#405).
