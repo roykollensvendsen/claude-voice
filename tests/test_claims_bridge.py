@@ -78,6 +78,25 @@ async def test_the_claims_door_looks_for_woken_roles_before_it_names_the_caller(
     assert steps == ["looked", "named"] and said["ok"]
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="the door needs SO_PEERCRED")
+async def test_a_look_for_woken_roles_that_fails_is_logged_and_the_caller_still_answered(tmp_path, monkeypatch, caplog):
+    store = Store(tmp_path / "b.db")
+    monkeypatch.setattr(claims_door, "identify", lambda pid, is_claude, roles: "b6")
+
+    def broken() -> None:
+        raise RuntimeError("claude agents hung")
+
+    path = tmp_path / "run" / "claims.sock"
+    door = await server._open_claims(store, path, dict, lambda: org.Chart([]), look=broken)
+    assert door is not None
+    try:
+        said = await asyncio.to_thread(claims_door.ask, path, REQUEST)
+    finally:
+        door.close()
+        await door.wait_closed()
+    assert said["ok"] and "claude agents hung" in caplog.text
+
+
 def test_the_takeover_line_reaches_only_the_sessions_the_bridge_launched_as_the_old_holder():
     launched = {"s5": ("b5", None), "s6": ("b6", None), "s5b": ("b5", None)}
     rows = [{"sessionId": s, "name": f"n-{s}"} for s in ("s5", "s6", "s5b", "stranger")]
