@@ -200,6 +200,13 @@ def test_a_plain_cd_behind_a_shell_keyword_inside_the_folder_still_passes(home):
         "case x in x) true; cd {away};; esac; gh pr list",
         "{{ true; cd {away}; }}; gh pr list",
         "f() {{ true; cd {away}; }}; f; f; gh pr list",
+        # a cd right behind a case pattern, a loop's head or inside brackets within one
+        "case x in x) cd {away};; esac; gh pr list",
+        "case x in y) true;; x) cd {away};; esac; gh pr list",
+        "for i in 1 2; do cd {away}; done; gh pr list",
+        "select i in 1; do cd {away}; break; done; gh pr list",
+        "for i in 1; do (cd {away}; gh pr list); done",
+        "(case x in x) cd {away};; esac; gh pr list)",
     ],
 )
 def test_a_cd_inside_a_loop_branch_or_group_is_refused(home, tmp_path, line):
