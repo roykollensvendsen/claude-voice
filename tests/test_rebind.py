@@ -129,18 +129,16 @@ def test_a_resume_with_an_extra_flag_is_a_copy_and_is_not_bound(tmp_path):
     assert bound_to(world) == OLD_PID
 
 
-def test_the_tmux_shape_cv_up_all_builds_is_matched_by_the_command_line(tmp_path):
-    """It is matched here; whether Claude Code keeps it as the role is asked next."""
+def test_the_tmux_shape_cv_up_all_builds_is_not_rebound(tmp_path):
+    """Only the one command #622 covers is rebound; Claude Code is not even asked about another."""
     world = World(tmp_path, [seen(argv=(CLI, "--resume", ID, "-n", "builder", "--model", "opus"))])
     world.binder().look()
-    assert world.asked == [("builder", ID, FOLDER)]
+    assert bound_to(world) == OLD_PID and world.asked == []
 
 
-def test_the_tmux_shape_carries_the_settings_the_role_started_with(tmp_path):
-    """cv up --all now hands a role its recorded settings, so the shape it builds has them too."""
+def test_the_only_shape_rebound_is_cv_up_s_own_whatever_the_record_holds():
     held = record(settings='{"permissions": {}}')
-    tail = ("--resume", ID, "-n", "builder", "--model", "opus", "--settings", '{"permissions": {}}')
-    assert tail in rebind.shapes(held)
+    assert rebind.shapes(held) == [("--bg", "--resume", ID)]
 
 
 def test_a_forged_live_file_naming_the_id_with_another_command_line_is_not_bound(tmp_path):
