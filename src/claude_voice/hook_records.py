@@ -124,7 +124,7 @@ class Refusals:
         owner_only: frozenset[str] = frozenset(),
         home: Path | None = None,
         tell: Callable[[str, str], None] | None = None,
-        yes_on: bool = False,
+        yes_on: bool | Callable[[], bool] = False,
     ) -> None:
         self.projects_dir, self.launched, self.clock = projects_dir, launched, clock
         self.tell = tell or (lambda session, line: None)  # one line to a running session, by id
@@ -138,6 +138,16 @@ class Refusals:
         self.granted: dict[str, denials.Row] = {}  # rows the owner said yes to, by id, until used
         # The scan runs on a worker thread, a yes or no on the event loop: one at a time.
         self.lock = threading.Lock()
+
+    @property
+    def yes_on(self) -> bool:
+        """Whether the page's yes is taken, asked each time: the page secret can come or go
+        while the bridge runs, and the yes follows it without a restart (#623)."""
+        return bool(self._yes_on())
+
+    @yes_on.setter
+    def yes_on(self, value: bool | Callable[[], bool]) -> None:
+        self._yes_on: Callable[[], bool] = value if callable(value) else (lambda: value)
 
     def unknown_versions(self) -> list[str]:
         """Claude Code versions whose records are dropped until the bridge restarts."""
