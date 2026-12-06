@@ -78,6 +78,9 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The quality check measures main in a copy that keeps main's history. A copy of the one
+  commit was shallow, so main's own suite failed there and a pull request got a red check
+  that was not its own (#632).
 - A step of the bridge's background loop that fails is now logged, once until
   its failure changes, instead of dropped. The reader warm-up logs its failure
   too. Ported from kelno's fork, with thanks (#286).

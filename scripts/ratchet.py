@@ -626,11 +626,13 @@ ANY_COMMIT = ("git", "-c", "protocol.version=2", "-c", "uploadpack.allowAnySHA1I
 
 
 def copy_of(ref: str, copy: Path) -> None:
-    """Check `ref` out into `copy`, a repository of its own holding that one commit and no ref.
+    """Check `ref` out into `copy`, a repository of its own holding that commit, its whole
+    history and no ref.
 
     A worktree would share every branch of this clone, and git keeps a record of it that a
     killed run leaves behind. `ref` may be any commit this clone has, a branch tip or not:
     CI's base is main's commit when the pull request began, which main may have moved past.
+    The history comes too, since main's own suite proves things from it (#632).
     """
     sha = _run("git", "rev-parse", "--verify", f"{ref}^{{commit}}", cwd=ROOT)
     if sha.returncode:
@@ -640,7 +642,8 @@ def copy_of(ref: str, copy: Path) -> None:
     steps = (
         ("git", "init", "-q"),
         # RULE: the base may be a commit no branch points at
-        (*ANY_COMMIT, "fetch", "-q", "--depth", "1", str(ROOT), sha.stdout.strip()),
+        # RULE: the base copy carries its whole history
+        (*ANY_COMMIT, "fetch", "-q", str(ROOT), sha.stdout.strip()),
         ("git", "checkout", "-q", "--detach", "FETCH_HEAD"),
     )
     for step in steps:

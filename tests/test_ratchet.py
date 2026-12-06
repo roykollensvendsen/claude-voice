@@ -519,6 +519,25 @@ def test_the_base_may_be_a_commit_no_branch_points_at(monkeypatch, tmp_path):
     assert _git(copy, "rev-parse", "HEAD") == behind
 
 
+def test_the_base_copy_carries_its_whole_history(monkeypatch, tmp_path):
+    """Main's own suite proves each re-pin of a frozen file from git history (#632).
+
+    A copy holding only the one commit is shallow, so that test fails there, and every pull
+    request opened before main's figures are stored gets a red check that is not its own."""
+    here = tmp_path / "clone"
+    here.mkdir()
+    _git(here, "init", "-q", "-b", "main")
+    who = ("-c", "user.name=t", "-c", "user.email=t@example.com")
+    for message in ("first", "second", "third"):
+        _git(here, *who, "commit", "-q", "--allow-empty", "-m", message)
+    monkeypatch.setattr(ratchet, "ROOT", here)
+    copy = tmp_path / "copy"
+    ratchet.copy_of("main", copy)
+    assert _git(copy, "rev-parse", "--is-shallow-repository") == "false"
+    assert _git(copy, "rev-list", "--count", "HEAD") == "3"
+    assert _git(copy, "for-each-ref") == ""
+
+
 def red_check(monkeypatch, tmp_path, *extra):
     """A check whose suite is red and whose lint finds one error; returns the commands it ran."""
     base = {
