@@ -55,7 +55,7 @@ class World:
     def is_claude(self, pid):
         return self.claude is None or pid in self.claude
 
-    def binder(self):
+    def binder(self, clock=lambda: 42.0):
         return rebind.Rebinder(
             self.store,
             lambda: {"builder": {}},
@@ -63,7 +63,7 @@ class World:
             self.keeps,
             lambda role, line: self.told.append((role, line)),
             kernel=self.kernel,
-            clock=lambda: 42.0,
+            clock=clock,
         )
 
     def held(self):
@@ -167,6 +167,21 @@ def test_only_a_process_claude_code_keeps_as_the_role_is_rebound(tmp_path):
     world = World(tmp_path, [seen()], kept=False)
     world.binder().look()
     assert bound_to(world) == OLD_PID
+
+
+def test_claude_code_is_asked_about_one_record_at_most_once_in_thirty_seconds(tmp_path):
+    """Each claim call looks, and asking Claude Code starts a program, so its answer is kept a while."""
+    world = World(tmp_path, [seen()], kept=False)
+    now = [1000.0]
+    binder = world.binder(clock=lambda: now[0])
+    binder.look()
+    now[0] += 29
+    binder.look()
+    assert len(world.asked) == 1
+    now[0] += 2
+    world.kept = True
+    binder.look()
+    assert len(world.asked) == 2 and bound_to(world) == NEW_PID
 
 
 def test_only_a_process_that_started_after_the_last_binding_is_rebound(tmp_path):
