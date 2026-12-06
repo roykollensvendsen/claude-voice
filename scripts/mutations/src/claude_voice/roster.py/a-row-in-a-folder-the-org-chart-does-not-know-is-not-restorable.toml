@@ -1,0 +1,5 @@
+[[rule]]
+name = "a row in a folder the org chart does not know is not restorable"
+file = "src/claude_voice/roster.py"
+find = '^    if not \(known\(d\) or \(home_allowed and folder == home\)\):$'
+replace = '    if False:'

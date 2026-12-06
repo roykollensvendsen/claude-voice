@@ -1,0 +1,5 @@
+[[rule]]
+name = "a session whose tmux server is gone is lost"
+file = "src/claude_voice/roster.py"
+find = '^    if row\.kind == TMUX and not look\.server_up\(row\.server\):$'
+replace = '    if False:'
