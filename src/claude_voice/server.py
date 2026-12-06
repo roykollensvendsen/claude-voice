@@ -3611,7 +3611,10 @@ async def _open_claims(
 
     def who(pid: int | None) -> str | None:
         # RULE: the claims door looks for woken roles before it names the caller
-        look()
+        try:
+            look()
+        except Exception:  # the caller's own claim still counts; only a woken role waits a call
+            log.exception("the claims door's look for woken roles failed")
         return claims_door.identify(pid, is_claude, lambda: launched().values())
 
     def manages(role: str) -> bool:
