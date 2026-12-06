@@ -1,0 +1,5 @@
+[[rule]]
+name = "only a branch of this clone reaches a branch of origin"
+file = "src/claude_voice/guard.py"
+find = '^        if name is None:$'
+replace = '        if False:'

@@ -1,0 +1,5 @@
+[[rule]]
+name = "any other push is refused not asked"
+file = "src/claude_voice/guard.py"
+find = '^    return \("deny", f"This push is refused: \{why\}\. A builder pushes'
+replace = '    return ("ask", f"{why}") if why else None'

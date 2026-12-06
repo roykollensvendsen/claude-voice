@@ -391,8 +391,22 @@ only the role's entry in the owner's own roles file chooses between them.
 - **Own-clone**, set with `push_mode = "own-clone"` on the role. Every push
   address of `origin` must be the role's `upstream`, or the push is refused.
   Every push then asks the owner.
+- **Branches**, set with `push_mode = "branches"` on a builder's role. Its own
+  branch goes to `origin` with no box, as `git push [-u] origin <branch>` or
+  `git push origin <src>:refs/heads/<branch>`. Every other push is refused,
+  never asked. The rules are:
+  - Every push address of `origin` must be the role's `upstream`, after
+    pushurl, insteadOf and pushInsteadOf.
+  - A bare branch must be a branch of the clone, not a tag. It goes only while
+    `remote.origin.push` is unset.
+  - main, master, origin's default branch and `integration/` branches are
+    never pushed. The clone must know origin's default branch: `git remote
+    set-head origin --auto` sets it.
+  - The only options are `-u`, `--set-upstream`, `-q`, `--quiet`, `-v` and
+    `--verbose`. A force, a delete, a mass push or a git option before `push`
+    is refused.
 
-In both modes the guard reads a push's remotes only when the command is a
+In all modes the guard reads a push's remotes only when the command is a
 plain push, on one line, as a call of its own:
 
 - `git push <words>`, `git -C <folder> push <words>`, or either after one
