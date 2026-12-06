@@ -1,0 +1,5 @@
+[[rule]]
+name = "a waiting session's pane is read on the tmux server the sessions file recorded"
+file = "src/claude_voice/serve/stalled_watch.py"
+find = '^        socket = socket_of\(d\)$'
+replace = '        socket = None'

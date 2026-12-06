@@ -110,8 +110,10 @@ def peek(row: roster.Row, live: Mapping[str, dict[str, Any]], run: Run) -> list[
     target = str(found.get("tmux") or "")
     if not target:
         raise Refused(f"{row.role} is running, but not in tmux, so cv cannot show it. Look at its own terminal")
+    # RULE: cv peek reads the pane on the tmux server the sessions file recorded
+    socket = tmuxing.recorded(row.server)
     try:
-        screen = run(tmuxing.argv("capture-pane", "-p", "-J", "-t", pane(target)))
+        screen = run(tmuxing.argv("capture-pane", "-p", "-J", "-t", pane(target), socket=socket))
     except (OSError, subprocess.SubprocessError) as exc:
         said = str(getattr(exc, "stderr", "") or exc).strip()
         raise Refused(f"tmux could not show {row.role} ({said}). See whether it still runs with `cv ls`") from exc

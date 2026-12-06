@@ -82,10 +82,15 @@ class Tmux:
     def _run(command: list[str]) -> str:
         return subprocess.run(command, check=True, capture_output=True, text=True, timeout=5).stdout
 
-    def pane(self, pid: int) -> tuple[str, str] | None:
-        """(tmux session, pane) where process `pid` runs, if it runs directly in a pane."""
+    # Each call names the tmux server the sessions list recorded for the session (design v3.5
+    # k7); None is tmux's default server.
+
+    def pane(self, pid: int, socket: str | None = None) -> tuple[str, str] | None:
+        """(tmux session, pane) where process `pid` runs on server `socket`, if it runs directly
+        in a pane."""
+        listing_of = tmuxing.argv("list-panes", "-a", "-F", "#{pane_pid} #{session_name} #{pane_id}", socket=socket)
         try:
-            listing = self.run(tmuxing.argv("list-panes", "-a", "-F", "#{pane_pid} #{session_name} #{pane_id}"))
+            listing = self.run(listing_of)
         except (OSError, subprocess.SubprocessError):
             return None
         for line in listing.splitlines():
@@ -94,9 +99,9 @@ class Tmux:
                 return parts[1], parts[2]
         return None
 
-    def type(self, pane: str, text: str) -> None:
-        self.run(tmuxing.argv("send-keys", "-t", pane, "-l", text))
-        self.run(tmuxing.argv("send-keys", "-t", pane, "Enter"))
+    def type(self, pane: str, text: str, socket: str | None = None) -> None:
+        self.run(tmuxing.argv("send-keys", "-t", pane, "-l", text, socket=socket))
+        self.run(tmuxing.argv("send-keys", "-t", pane, "Enter", socket=socket))
 
-    def rename(self, old: str, new: str) -> None:
-        self.run(tmuxing.argv("rename-session", "-t", f"={old}", new))
+    def rename(self, old: str, new: str, socket: str | None = None) -> None:
+        self.run(tmuxing.argv("rename-session", "-t", f"={old}", new, socket=socket))

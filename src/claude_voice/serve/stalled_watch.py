@@ -37,20 +37,23 @@ def register(
     stalled_settings: config.StalledPrompt,
     watching_stalled: stalled.Watch,
     read_tmux: Callable[[list[str]], str],
+    socket_of: Callable[[dict[str, Any]], str | None],
 ) -> Callable[[], Coroutine[Any, Any, None]]:
     """The waiting-question step, as `tell_stalled`. `presence` is the bridge's own one-item list,
-    read when the step runs."""
+    read when the step runs. `socket_of` gives the tmux server recorded for a running session."""
     panes = renames.Tmux(run=read_tmux)  # only ever asked where a session runs, never to type
     approvals_seen: dict[str, float] = {}  # when each of the bridge's own approvals was first seen
 
     def pane_question(d: dict[str, Any]) -> stalled.Asked | None:
         """The question on the session's tmux pane, read and never typed into; None when it is
         in no pane or shows none."""
-        found = panes.pane(int(d["pid"])) if d.get("pid") else None
+        # RULE: a waiting session's pane is read on the tmux server the sessions file recorded
+        socket = socket_of(d)
+        found = panes.pane(int(d["pid"]), socket) if d.get("pid") else None
         if found is None:
             return None
         try:
-            return stalled.parse_pane(stalled.read_pane(found[1], read_tmux))
+            return stalled.parse_pane(stalled.read_pane(found[1], read_tmux, socket))
         except (OSError, subprocess.SubprocessError):
             return None
 

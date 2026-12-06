@@ -117,16 +117,16 @@ class Terminals:
         window = self._window_of([n for n in names if n])
         return window is not None and self.windows.activate(window)
 
-    def _attached(self, tmux_session: str) -> bool:
+    def _attached(self, tmux_session: str, socket: str | None) -> bool:
         try:
-            out = self.run(tmuxing.argv("list-clients", "-t", f"={tmux_session}", "-F", "#{client_tty}"))
+            out = self.run(tmuxing.argv("list-clients", "-t", f"={tmux_session}", "-F", "#{client_tty}", socket=socket))
         except (OSError, subprocess.SubprocessError):
             return False
         return bool(out.strip())
 
-    def _open_tmux(self, names: list[str], tmux_session: str) -> Answer:
+    def _open_tmux(self, names: list[str], tmux_session: str, socket: str | None) -> Answer:
         # RULE: a terminal already attached to a tmux session is raised, not opened again
-        if self._attached(tmux_session):
+        if self._attached(tmux_session, socket):
             try:
                 if self._raise([*names, tmux_session]):
                     return RAISED
@@ -134,20 +134,20 @@ class Terminals:
                 pass  # a new terminal can still be opened
         try:
             # A new terminal joins the running session; `claude` is never run again.
-            self.spawn([*NEW_TERMINAL, *tmuxing.argv("attach-session", "-t", f"={tmux_session}")])
+            self.spawn([*NEW_TERMINAL, *tmuxing.argv("attach-session", "-t", f"={tmux_session}", socket=socket)])
         except OSError:
             return NO_WINDOW_LIST
         return ATTACHED
 
-    def focus(self, live: dict[str, Any], pane: tuple[str, str] | None) -> Answer:
+    def focus(self, live: dict[str, Any], pane: tuple[str, str] | None, socket: str | None = None) -> Answer:
         """Bring running session `live` (its Claude Code record) to the front. `pane` is
-        (tmux session, pane) when it runs in tmux."""
+        (tmux session, pane) when it runs in tmux, on the server `socket`."""
         if live.get("kind") != "interactive":
             return NO_WINDOW  # a background session has no terminal
         # Claude Code titles the terminal with its own name, which a rename here may not have reached.
         names = [str(live.get(key) or "") for key in ("deliver_to", "name")]
         if pane is not None:
-            return self._open_tmux(names, pane[0])
+            return self._open_tmux(names, pane[0], socket)
         try:
             # A plain terminal whose window is not found is not opened again: it may be anywhere.
             return RAISED if self._raise(names) else NO_WINDOW
@@ -158,12 +158,16 @@ class Terminals:
         self,
         session_id: str,
         live: list[dict[str, Any]],
-        pane_of: Callable[[int], tuple[str, str] | None],
+        pane_of: Callable[[int, str | None], tuple[str, str] | None],
+        socket_of: Callable[[dict[str, Any]], str | None] = lambda d: None,
     ) -> Answer:
-        """Bring session `session_id` here to the front, found among the running sessions."""
+        """Bring session `session_id` here to the front, found among the running sessions.
+        `socket_of` gives the tmux server the sessions list recorded for a running session."""
         found = next((d for d in live if str(d.get("sessionId")) == session_id), None)
         if found is None:
             return NOT_RUNNING
         if found.get("kind") != "interactive":
             return NO_WINDOW  # a background session has no terminal
-        return self.focus(found, pane_of(int(found.get("pid") or 0)))
+        # RULE: a tmux session is attached on the server the sessions file recorded
+        socket = socket_of(found)
+        return self.focus(found, pane_of(int(found.get("pid") or 0), socket), socket)

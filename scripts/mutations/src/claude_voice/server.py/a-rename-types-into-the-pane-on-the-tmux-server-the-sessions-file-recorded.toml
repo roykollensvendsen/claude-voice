@@ -1,0 +1,5 @@
+[[rule]]
+name = "a rename types into the pane on the tmux server the sessions file recorded"
+file = "src/claude_voice/server.py"
+find = '^        socket = socket_of\(d\)$'
+replace = '        socket = None'

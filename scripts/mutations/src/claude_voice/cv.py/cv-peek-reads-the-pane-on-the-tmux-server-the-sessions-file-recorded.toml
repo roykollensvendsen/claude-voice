@@ -1,0 +1,5 @@
+[[rule]]
+name = "cv peek reads the pane on the tmux server the sessions file recorded"
+file = "src/claude_voice/cv.py"
+find = '^    socket = tmuxing\.recorded\(row\.server\)$'
+replace = '    socket = None'

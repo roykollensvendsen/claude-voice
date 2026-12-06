@@ -11,6 +11,10 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 - The sessions file records a session's tmux server only when its socket is the owner's,
   in a folder only the owner can use. A row on any other socket keeps no server and is
   not checked, so nothing is restored onto it (#627).
+- Reading, renaming or opening a session's tmux pane goes to the tmux server the sessions
+  file recorded for it. This covers `cv peek`, the waiting-question watch, a rename and
+  bringing a terminal to the front. A session with no recorded server stays on tmux's
+  default server (#627).
 - `cv up --all` brings back every session a crash took, in one command. It resumes
   only rows the bridge checked, in tmux, on the owner's model, managers first.
   It prints one line naming each one it did not bring back, and why.

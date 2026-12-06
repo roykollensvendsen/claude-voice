@@ -24,7 +24,7 @@ from typing import Any, Protocol
 
 import tomli_w
 
-from . import lineage, procs, safefile
+from . import lineage, procs, safefile, tmuxing
 from .config import STATE_DIR
 
 FILE = STATE_DIR / "sessions.toml"
@@ -414,6 +414,17 @@ def read(path: Path) -> list[Row]:
         # RULE: an old file without the new fields still reads
         if isinstance(r, dict) and set(REQUIRED) <= set(r)
     ]
+
+
+def socket_of(path: Path | None, conversation: str) -> str | None:
+    """The tmux socket the sessions file at `path` recorded for `conversation`, for a call
+    aimed at its pane (design v3.5 k7); None, so tmux's default server, when there is none."""
+    try:
+        rows = read(path) if path is not None else []
+    except (OSError, Unreadable):
+        return None
+    found = next((r for r in rows if r.conversation == conversation), None)
+    return tmuxing.recorded(found.server) if found else None
 
 
 def _from(r: dict[str, Any]) -> Row:

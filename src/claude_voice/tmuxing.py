@@ -29,6 +29,14 @@ def argv(*words: str, socket: str | None = None) -> list[str]:
     return [PROGRAM, flag, socket, *words]
 
 
+def recorded(server: str) -> str | None:
+    """The socket path of a tmux server as the sessions list records it ("socket,pid"), for
+    `argv(socket=...)`; None, so tmux's default server, when none was recorded."""
+    socket = server.partition(",")[0]
+    # RULE: a recorded tmux server is used only as an absolute socket path
+    return socket if socket.startswith("/") else None
+
+
 def present(find: Callable[[str], str | None]) -> bool:
     """Whether tmux can be found, by `find` (shutil.which or the bridge's own)."""
     return bool(find(PROGRAM))

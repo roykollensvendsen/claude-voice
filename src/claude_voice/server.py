@@ -906,6 +906,10 @@ def build_server(
     transcripts.hear_opens(lambda pid, started: decisions.remember_courier(manager.store, pid, started))
     tmux = tmux or renames.Tmux()
 
+    def socket_of(d: dict[str, Any]) -> str | None:
+        """The tmux server the sessions file recorded for running session `d` (design v3.5 k7)."""
+        return roster.socket_of(sessions_file, str(d.get("sessionId") or ""))
+
     def renamed(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         return renames.apply(rows, manager.store.renamed(), manager.store.old_names())
 
@@ -2414,7 +2418,9 @@ def build_server(
         """Type /rename into the session's own tmux pane, only while it waits idle."""
         if claude_name == new:
             return "already", "Claude Code already has this name."
-        pane = tmux.pane(int(d.get("pid") or 0))
+        # RULE: a rename types into the pane on the tmux server the sessions file recorded
+        socket = socket_of(d)
+        pane = tmux.pane(int(d.get("pid") or 0), socket)
         if pane is None:
             where = "background" if d.get("kind") == "bg" else "not in tmux"
             return "not_in_tmux", (
@@ -2424,9 +2430,9 @@ def build_server(
         # RULE: a busy session is never typed into
         if d.get("status") != "idle":
             return "busy", "Renamed in the bridge; Claude Code is mid-turn, so rename it again once it is idle."
-        tmux.type(pane[1], f"/rename {new}")
+        tmux.type(pane[1], f"/rename {new}", socket)
         if pane[0] == claude_name:
-            tmux.rename(claude_name, new)
+            tmux.rename(claude_name, new, socket)
         for _ in range(25):
             now = next((x for x in events.read_live(live_dir) if x.get("sessionId") == d.get("sessionId")), {})
             if now.get("name") == new:
@@ -2792,6 +2798,7 @@ def build_server(
         stalled_settings=stalled_settings,
         watching_stalled=watching_stalled,
         read_tmux=read_tmux,
+        socket_of=socket_of,
     )
     tell_stuck, tell_role_stall, tell_unbound = stuck_watch_step.register(
         watcher=watcher,
@@ -3329,7 +3336,7 @@ def build_server(
         if across.split(session_id):
             return NOT_LOCAL
         desk: Terminals = mcp.terminals  # type: ignore[attr-defined]
-        return desk.open(session_id, live_sessions(), tmux.pane)  # no encoding: a terminal, not a file
+        return desk.open(session_id, live_sessions(), tmux.pane, socket_of)  # no encoding: a terminal, not a file
 
     if oauth is not None:
 

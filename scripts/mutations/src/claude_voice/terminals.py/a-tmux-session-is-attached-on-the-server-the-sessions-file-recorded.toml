@@ -1,0 +1,5 @@
+[[rule]]
+name = "a tmux session is attached on the server the sessions file recorded"
+file = "src/claude_voice/terminals.py"
+find = '^        socket = socket_of\(found\)$'
+replace = '        socket = None'

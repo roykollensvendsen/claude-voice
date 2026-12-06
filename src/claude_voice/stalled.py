@@ -40,10 +40,11 @@ def same(asked: Asked) -> Asked:
     return asked
 
 
-def read_pane(pane: str, run: Callable[[list[str]], str]) -> str:
-    """The text of tmux pane `pane`, wrapped lines joined. Only read: nothing is typed."""
+def read_pane(pane: str, run: Callable[[list[str]], str], socket: str | None = None) -> str:
+    """The text of tmux pane `pane` on the server `socket`, wrapped lines joined. Only read:
+    nothing is typed."""
     # RULE: a pane is read with its wrapped lines joined
-    return run(tmuxing.argv("capture-pane", "-p", "-J", "-t", pane))
+    return run(tmuxing.argv("capture-pane", "-p", "-J", "-t", pane, socket=socket))
 
 
 def run_tmux(command: list[str]) -> str:

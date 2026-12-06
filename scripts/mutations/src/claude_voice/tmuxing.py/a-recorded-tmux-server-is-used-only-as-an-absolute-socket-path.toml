@@ -1,0 +1,5 @@
+[[rule]]
+name = "a recorded tmux server is used only as an absolute socket path"
+file = "src/claude_voice/tmuxing.py"
+find = '^    return socket if socket\.startswith\("/"\) else None$'
+replace = '    return socket or None'
