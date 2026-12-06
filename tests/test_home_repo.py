@@ -191,6 +191,31 @@ def test_a_plain_cd_behind_a_shell_keyword_inside_the_folder_still_passes(home):
     assert said("if cd .worktrees/task; then gh pr list; fi", home) is None
 
 
+@pytest.mark.parametrize(
+    "line",
+    [
+        "for i in 1 2; do true; cd {away}; done; gh pr list",
+        "while true; do true; cd {away}; break; done; gh pr list",
+        "if false; then true; cd {away}; fi; gh pr list",
+        "case x in x) true; cd {away};; esac; gh pr list",
+        "{{ true; cd {away}; }}; gh pr list",
+        "f() {{ true; cd {away}; }}; f; f; gh pr list",
+    ],
+)
+def test_a_cd_inside_a_loop_branch_or_group_is_refused(home, tmp_path, line):
+    # the shell may run such a cd more than once, or not at all, so the guard cannot tell where it ends
+    assert "cannot follow" in (said(line.format(away=shlex.quote(str(tmp_path))), home) or "")
+    assert said("for i in 1 2; do git status; done; cd .worktrees/task && gh pr list", home) is None
+
+
+def test_a_cd_a_branch_skips_or_a_loop_repeats_cannot_let_a_command_out(home, tmp_path):
+    # the guard used to follow each cd once: here the shell ends outside while the guard thought it inside
+    skipped = f"if false; then true; cd {shlex.quote(str(home))}; fi; gh pr list"
+    assert said(skipped, home, cwd=tmp_path)
+    repeated = "for i in 1 2 3; do true; cd ..; done; gh pr list"
+    assert said(repeated, home, cwd=home / ".worktrees" / "task")
+
+
 @pytest.mark.parametrize("move", ["cd $AWAY", "cd ~other", "cd `echo x`", 'cd "$(echo x)"', "cd .worktrees/$T"])
 def test_a_cd_whose_folder_the_shell_fills_in_is_refused(home, move):
     # folders named as the words are written, so only the shell's filling in can tell them apart
