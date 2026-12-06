@@ -684,7 +684,8 @@ def _part_words(part: str, depth: int) -> list[str]:
 
 def makes_page_secret(command: str) -> bool:
     """Whether `command` runs `page-secret new`, whatever runs it: a session that made the
-    page secret would learn it. Python importing the maker itself is a known limit (#623 p6)."""
+    page secret would learn it. It reads command text, so it guards against slips; running each
+    session as a system user of its own (#640) is the real fix."""
     for part in SEPARATORS.split(command):
         words = _part_words(part, 0)
         if "page-secret" in words and "new" in words[words.index("page-secret") + 1 :]:
