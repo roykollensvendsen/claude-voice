@@ -1,0 +1,5 @@
+[[rule]]
+name = "only a process that started after the last binding is rebound"
+file = "src/claude_voice/rebind.py"
+find = '^    return later\(held, s, kernel\)$'
+replace = '    return True'
