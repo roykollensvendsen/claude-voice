@@ -191,6 +191,17 @@ def test_build_takes_the_next_free_branch_name(world):
     assert batch.parse_body(body).branch == "integration/batch2"
 
 
+def test_a_rebuild_takes_its_batch_number_with_the_next_free_letter(world):
+    world.pull_request(4, "four.txt", "4\n")
+    for name in ("batch1", "batch1b", "batch2"):
+        git(world.seed, "push", "--quiet", "origin", f"HEAD:refs/heads/integration/{name}")
+    batch.build(
+        FakeGh(world), REPO, str(world.origin), world.root / "work", world.root / "body.md", world.where(), (), 1
+    )
+    body = (world.root / "body.md").read_text(encoding="utf-8")
+    assert batch.parse_body(body).branch == "integration/batch1c"
+
+
 def test_build_stops_when_nothing_is_cleared(world):
     world.pull_request(12, "twelve.txt", "12\n", draft=True)
     with pytest.raises(batch.Stop, match="nothing is cleared: #12: it is a draft"):
