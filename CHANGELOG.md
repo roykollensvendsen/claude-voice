@@ -8,6 +8,9 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The sessions file records a session's tmux server only when its socket is the owner's,
+  in a folder only the owner can use. A row on any other socket keeps no server and is
+  not checked, so nothing is restored onto it (#627).
 - `cv up --all` brings back every session a crash took, in one command. It resumes
   only rows the bridge checked, in tmux, on the owner's model, managers first.
   It prints one line naming each one it did not bring back, and why.

@@ -1,0 +1,5 @@
+[[rule]]
+name = "a session whose tmux socket is not the owner's is not checked"
+file = "src/claude_voice/roster.py"
+find = '^    if server and not proc\.socket_owned\(server\.partition\(","\)\[0\]\):$'
+replace = '    if False:'
