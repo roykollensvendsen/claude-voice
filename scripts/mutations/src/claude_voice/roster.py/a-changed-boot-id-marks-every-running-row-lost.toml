@@ -1,0 +1,5 @@
+[[rule]]
+name = "a changed boot id marks every running row lost"
+file = "src/claude_voice/roster.py"
+find = '^    if row\.boot and row\.boot != look\.boot:$'
+replace = '    if False:'

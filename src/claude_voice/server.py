@@ -1729,8 +1729,18 @@ def build_server(
             return found.code if found else None
 
         now = datetime.now(UTC).isoformat(timespec="minutes")
+        home = Path.home()
+        versions = roster.claude_versions(home)
+        look = roster.Look(
+            boot=roster.boot_id(),
+            server_up=roster.server_up,
+            # The home folder is never vouched for yet; the owner's [recovery] home comes with cv up --all.
+            vouch=lambda d: roster.vouch(
+                d, roster.PROC, lambda d: placer(d).programme is not None, str(home), False, versions
+            ),
+        )
         try:
-            rows = roster.seen(roster.read(sessions_file), reachable(), organisation, now)
+            rows = roster.seen(roster.read(sessions_file), reachable(), organisation, now, look)
             roster.write(sessions_file, rows)
         except (OSError, ValueError) as exc:  # the news still comes; only recovery's list is late
             log.warning("could not keep the sessions file %s: %s", sessions_file, exc)
