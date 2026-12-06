@@ -172,3 +172,7 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   every plugin is approved once more, typed or by voice in developer mode.
 - `claude-voice plugins list` checks a plugin the way a restart does, so it no longer
   says a plugin is approved while the bridge refuses its changed tools.
+- Sessions can no longer run `opencode`, which signs in with the stored login of the
+  owner's OpenCode service. The table refuses its plain forms and package runners. The
+  session hook refuses it however it is reached. OpenCode's login and service files are
+  secrets, and its folders are in the owner-run group. It is a slip guard only.
