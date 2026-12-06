@@ -164,10 +164,35 @@ def test_a_remove_whose_command_name_the_shell_builds_asks(tmp_root, command):
         "ionice -c 3 /usr/bin/r[m] -R /home/x/src",
         "flock /tmp/lock $RM --recursive /home/x/src",
         "sudo --user root /bin/r? -r /home/x/src",
+        # every spelling rm reads as recursive, quoted or not
+        "timeout 5 /bin/r? -dr /home/x/src",
+        "timeout 5 /bin/r? -fvIR /home/x/src",
+        "timeout 5 /bin/r? '-rf' /home/x/src",
+        'timeout 5 /bin/r? "-Rf" /home/x/src',
+        "timeout 5 /bin/r? '--r' /home/x/src",
+        "timeout 5 /bin/r? --re /home/x/src",
+        "timeout 5 /bin/r? --recursive=yes /home/x/src",
+        'timeout 5 /bin/r? "--recu"=x /home/x/src',
+        # a built flag, and a recursive flag after a quoted end of options
+        'timeout 5 /bin/r? "-$F" /home/x/src',
+        'timeout 5 /bin/r? "--" -r /home/x/src',
     ],
 )
 def test_a_built_word_followed_by_a_flag_rm_reads_as_recursive_asks(tmp_root, command):
     assert decide(command, tmp_root) == "ask"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        'gh issue view 628 --json body,comments --jq ".a[].b, \\"---\\", (.c[] | .d)" > notes.txt',
+        'ls x[1] "---"',
+        "timeout 5 /bin/l? '--color'",
+    ],
+)
+def test_a_quoted_word_rm_would_not_read_as_recursive_is_no_flag(tmp_root, command):
+    """A quoted dash after a word the shell builds is a flag only when rm would read it as one."""
+    assert decide(command, tmp_root) is None
 
 
 @pytest.mark.parametrize(

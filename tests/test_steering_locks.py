@@ -259,6 +259,18 @@ def test_a_word_the_shell_would_change_is_judged_by_every_name_it_can_reach(repo
     assert judge(f"cp y {word}", repo, home) == said
 
 
+def test_an_option_s_value_with_a_glob_is_judged_by_the_names_it_holds(repo, home):
+    """Bash globs `--include=*.md` as one word, never `*.md` in the folder, so the value is
+    judged by its names. An assignment's value and a value that names a file are as before."""
+    for name in ("CLAUDE.md", "CLAUDE.local.md"):
+        (repo / name).write_text("x", encoding="utf-8")
+    grep = 'grep -rn -i -E "a|b" x sub --include=*.py --include=*.md -l'
+    assert judge(grep, repo, home) is None
+    assert judge("cp y --target-directory=.claude/hoo*", repo, home) == "deny"
+    assert judge("grep -r a x --include=CLAUDE.md -l | cat", repo, home) == "ask"
+    assert judge("X=.cl* cp y z", repo, home) == "deny"
+
+
 def test_a_plain_read_of_braces_in_a_plain_folder_passes(repo, home):
     assert judge("ls {a,b}.txt", repo, home) is None
 
