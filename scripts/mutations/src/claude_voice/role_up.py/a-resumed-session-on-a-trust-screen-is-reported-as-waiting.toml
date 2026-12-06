@@ -1,0 +1,5 @@
+[[rule]]
+name = "a resumed session on a trust screen is reported as waiting"
+file = "src/claude_voice/role_up.py"
+find = '^    if code or any\(words in screen for words in SCREENS\) or PROMPT not in screen:$'
+replace = '    if False:'
