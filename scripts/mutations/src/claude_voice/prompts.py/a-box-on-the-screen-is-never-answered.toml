@@ -1,0 +1,5 @@
+[[rule]]
+name = "a box on the screen is never answered"
+file = "src/claude_voice/prompts.py"
+find = '^\s*if prompt\.get\("state"\) != "waiting":$'
+replace = '            if False:'

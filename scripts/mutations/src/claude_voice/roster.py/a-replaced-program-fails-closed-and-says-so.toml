@@ -1,0 +1,5 @@
+[[rule]]
+name = "a replaced program fails closed and says so"
+file = "src/claude_voice/roster.py"
+find = '^    if raw\.endswith\(" \(deleted\)"\):$'
+replace = '    if False:'

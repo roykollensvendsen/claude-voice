@@ -1,0 +1,5 @@
+[[rule]]
+name = "a move commit whose surface differs from its parents fails the check"
+file = "scripts/tool_surface.py"
+find = '^\s*if before != after:$'
+replace = 'if False:'

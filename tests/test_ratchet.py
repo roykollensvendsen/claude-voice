@@ -183,6 +183,73 @@ def test_a_module_that_imports_from_a_higher_layer_is_a_breach(tmp_path):
     assert set(found) == {"low (layer 0) imports high (layer 1)", "loose has no layer"}
 
 
+def _package_with_a_part(tmp_path, part_source: str):
+    """A package with two top modules and a sub-package `serve` holding one module."""
+    pkg = tmp_path / "pkg"
+    (pkg / "serve").mkdir(parents=True)
+    (pkg / "__init__.py").write_text("", encoding="utf-8")
+    (pkg / "serve" / "__init__.py").write_text("", encoding="utf-8")
+    (pkg / "low.py").write_text("", encoding="utf-8")
+    (pkg / "server.py").write_text("from .serve import part\n", encoding="utf-8")
+    (pkg / "serve" / "part.py").write_text(part_source, encoding="utf-8")
+    return pkg
+
+
+SUB_LAYERS = {"low": 0, "serve": 1, "server": 2}
+
+
+def test_a_module_in_a_sub_package_is_held_to_its_sub_package_s_layer(tmp_path):
+    spellings = [
+        "from .. import server",
+        "from ..server import build",
+        "from pkg import server",
+        "from pkg.server import build",
+        "import pkg.server",
+    ]
+    for text in spellings:
+        pkg = _package_with_a_part(tmp_path / str(spellings.index(text)), text + "\n")
+        found = ratchet.layer_breaches(pkg, SUB_LAYERS)
+        assert found == ["serve.part (layer 1) imports server (layer 2)"], text
+
+
+def test_a_sub_package_module_that_imports_below_it_is_no_breach(tmp_path):
+    pkg = _package_with_a_part(tmp_path, "from .. import low\nfrom ..low import x\nimport pkg.low\n")
+    assert ratchet.layer_breaches(pkg, SUB_LAYERS) == []
+
+
+def test_a_sub_package_module_with_no_layer_is_named(tmp_path):
+    pkg = _package_with_a_part(tmp_path, "")
+    assert ratchet.layer_breaches(pkg, {"low": 0, "server": 2}) == ["serve.part has no layer"]
+
+
+def test_a_cycle_through_a_sub_package_is_counted(tmp_path):
+    pkg = _package_with_a_part(tmp_path, "from .. import server\n")
+    assert ratchet.cycles(pkg) == 1
+
+
+def test_a_tracker_or_workflow_module_that_imports_server_is_a_breach(tmp_path):
+    """The sub-package entries sit low, so none of them lets a module reach up to server."""
+    pkg = tmp_path / "claude_voice"
+    for folder in (pkg, pkg / "tracker", pkg / "workflow", pkg / "workflow" / "core"):
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "__init__.py").write_text("", encoding="utf-8")
+    (pkg / "server.py").write_text("", encoding="utf-8")
+    inner = [name for name in ratchet.LAYERS if "." in name]
+    for name in inner:
+        (pkg / (name.replace(".", "/") + ".py")).write_text("from claude_voice import server\n", encoding="utf-8")
+    found = ratchet.layer_breaches(pkg, ratchet.LAYERS)
+    server = ratchet.LAYERS["server"]
+    assert sorted(found) == sorted(f"{n} (layer {ratchet.LAYERS[n]}) imports server (layer {server})" for n in inner)
+
+
+def test_each_sub_package_entry_sits_below_every_module_that_loads_it():
+    """A new entry may not let a module import higher than today's tree does: each sits
+    below the lowest layer of what loads it from outside its sub-package, the command line."""
+    inner = {name: layer for name, layer in ratchet.LAYERS.items() if "." in name}
+    assert inner and all(layer < ratchet.LAYERS["cli"] for layer in inner.values())
+    assert all(layer < ratchet.LAYERS["server"] for layer in inner.values())
+
+
 def test_the_bridge_keeps_to_its_layers():
     assert ratchet.layer_breaches(ratchet.PACKAGE, ratchet.LAYERS) == []
 
@@ -570,3 +637,18 @@ def test_a_red_suite_never_writes_new_levels(monkeypatch, tmp_path):
     out = tmp_path / "new-levels.json"
     red_check(monkeypatch, tmp_path, "--out", str(out))
     assert not out.exists()
+
+
+def test_the_copy_of_the_base_carries_its_history(monkeypatch, tmp_path):
+    """Main's own tests prove some things from git history, and fail in a shallow copy (#632)."""
+    here = tmp_path / "clone"
+    here.mkdir()
+    _git(here, "init", "-q", "-b", "main")
+    who = ("-c", "user.name=t", "-c", "user.email=t@example.com")
+    for message in ("first", "base"):
+        _git(here, *who, "commit", "-q", "--allow-empty", "-m", message)
+    monkeypatch.setattr(ratchet, "ROOT", here)
+    copy = tmp_path / "copy"
+    ratchet.copy_of("main", copy)
+    assert _git(copy, "rev-parse", "--is-shallow-repository") == "false"
+    assert _git(copy, "rev-parse", "HEAD~1") == _git(here, "rev-parse", "main~1")

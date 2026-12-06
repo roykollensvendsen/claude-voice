@@ -1,0 +1,5 @@
+[[rule]]
+name = "a session working outside its live file folder is not checked"
+file = "src/claude_voice/roster.py"
+find = '^    if not folder or folder != os\.path\.realpath\(folder\) or cwd is None or os\.path\.realpath\(cwd\) != folder:$'
+replace = '    if False:'

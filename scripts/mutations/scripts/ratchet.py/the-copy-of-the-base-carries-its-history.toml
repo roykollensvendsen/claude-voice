@@ -1,0 +1,5 @@
+[[rule]]
+name = "the copy of the base carries its history"
+file = "scripts/ratchet.py"
+find = '^\s*\(\*ANY_COMMIT, "fetch", "-q", str\(ROOT\), sha\.stdout\.strip\(\)\),$'
+replace = '(*ANY_COMMIT, "fetch", "-q", "--depth", "1", str(ROOT), sha.stdout.strip()),'

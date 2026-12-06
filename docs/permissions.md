@@ -114,6 +114,9 @@ of git, so the rules are the owner's and not the project's.
   since Claude Code checks the Write tool against Edit rules. A lone `Write(...)`
   rule stays. Dropping one changes nothing a session may do, but the owner's accept
   view still lists a dropped deny rule as widening, so it waits for the owner.
+  Each dropped rule is logged with its list, its text and the Claude Code
+  version these readings were checked on. A newer Claude Code may read rules
+  otherwise, so the log shows what to check again after an update.
 - **Each rule once.** A rule the file already has is not added again.
 - **A backup before each change, outside the repository.** It copies the old
   file to

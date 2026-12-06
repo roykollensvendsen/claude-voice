@@ -3,24 +3,38 @@
 The bridge writes it from each look at the running sessions. A row says which organisation
 and role a session is, where it works, which conversation it runs and which tmux pane holds
 it. A row stays when its session ends, because that is when recovery needs it.
+
+Each row also says how its session left (#627). A session gone while its tmux server still
+runs left on purpose: `ended`. One gone with its tmux server, or with the machine, is `lost`.
+A row is `checked` only while the bridge itself sees a Claude Code program working in a
+folder the org chart knows. The live file and the transcript can both be written by a
+session, so neither is taken on its word.
 """
 
 from __future__ import annotations
 
+import os
 import tomllib
 from collections.abc import Callable, Iterable
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import tomli_w
 
-from . import safefile
+from . import lineage, procs, safefile
 from .config import STATE_DIR
 
 FILE = STATE_DIR / "sessions.toml"
 SOLO = "solo"  # the organisation of a session in no programme
 HEADER = "# Written by the claude-voice bridge: one row per role, for bringing sessions back.\n\n"
+RUNNING, ENDED, LOST = "running", "ended", "lost"
+TMUX, WINDOW = "tmux", "window"
+#: Claude Code's own folder under the home folder; sessions are refused writes to it.
+CLAUDE_HOME = ".local/share/claude"
+#: Where Claude Code keeps each version it installed, under the home folder.
+VERSIONS = Path(CLAUDE_HOME) / "versions"
+BOOT_ID = Path("/proc/sys/kernel/random/boot_id")
 
 
 class Unreadable(ValueError):
@@ -35,12 +49,41 @@ class Row:
     conversation: str
     tmux: str
     last_seen: str
+    state: str = ""  # running, ended or lost; empty in a row from before #627
+    kind: str = ""  # tmux when the bridge saw its tmux server, else window
+    checked: str = ""  # "yes" while the bridge's own look agrees with the row
+    why: str = ""  # why it is not checked
+    pid: str = ""
+    started: str = ""  # the pid's start time, in clock ticks after boot
+    server: str = ""  # its tmux server, as "socket,pid"
+    boot: str = ""  # the boot id it was seen running in
 
 
 FIELDS = tuple(f.name for f in fields(Row))
+REQUIRED = FIELDS[:6]  # the fields every row has had since the file began
 
 
-def _row(d: dict[str, Any], organisation: str | None, now: str) -> Row:
+@dataclass(frozen=True)
+class Vouched:
+    """What the bridge saw of a live session for itself; `why` is empty when it checked it."""
+
+    why: str
+    pid: str = ""
+    started: str = ""
+    server: str = ""
+
+
+@dataclass(frozen=True)
+class Look:
+    """What a look knows beyond the live files: the boot id, which tmux servers still run, and
+    the bridge's own look at each live session. The defaults check nothing."""
+
+    boot: str = ""
+    server_up: Callable[[str], bool] = lambda key: False
+    vouch: Callable[[dict[str, Any]], Vouched] = field(default=lambda d: Vouched("it was not looked at"))
+
+
+def _row(d: dict[str, Any], organisation: str | None, now: str, seen: Vouched, boot: str) -> Row:
     return Row(
         organisation or SOLO,
         str(d["name"]),
@@ -48,6 +91,14 @@ def _row(d: dict[str, Any], organisation: str | None, now: str) -> Row:
         str(d["sessionId"]),
         str(d.get("tmux") or ""),
         now,
+        state=RUNNING,
+        kind=TMUX if seen.server else WINDOW,
+        checked="" if seen.why else "yes",
+        why=seen.why,
+        pid=seen.pid,
+        started=seen.started,
+        server=seen.server,
+        boot=boot,
     )
 
 
@@ -61,17 +112,194 @@ def seen(
     live: Iterable[dict[str, Any]],
     organisation: Callable[[dict[str, Any]], str | None],
     now: str,
+    look: Look = Look(),  # noqa: B008 - frozen, so one shared default is safe
 ) -> list[Row]:
     """The rows after a look at the running sessions `live` (Claude Code's records of them),
-    each placed in its organisation by `organisation`; None is no programme."""
+    each placed in its organisation by `organisation`; None is no programme. A row whose
+    session is no longer running is marked ended or lost."""
     # RULE: a role that has gone stays in the sessions file
     kept = {(r.organisation, r.role): r for r in rows}
+    running = set()
     for d in filter(_is_role, live):
-        row = _row(d, organisation(d), now)
+        row = _row(d, organisation(d), now, look.vouch(d), look.boot)
+        slot = (row.organisation, row.role)
+        # RULE: a live file rewritten with another conversation clears checked
+        if _rewritten(kept.get(slot), row):
+            row = replace(row, checked="", why="its conversation changed; the next look checks it again")
         # RULE: a conversation is listed under one role only
         kept = {key: r for key, r in kept.items() if r.conversation != row.conversation}
-        kept[(row.organisation, row.role)] = row
+        kept[slot] = row
+        running.add(slot)
+    return _settled(kept, running, look)
+
+
+def _settled(kept: dict[tuple[str, str], Row], running: set[tuple[str, str]], look: Look) -> list[Row]:
+    """The rows in order, each that was running and was not seen now marked ended or lost."""
+    for slot, r in kept.items():
+        if slot not in running and r.state == RUNNING:
+            kept[slot] = replace(r, state=_gone(r, look))
     return [kept[key] for key in sorted(kept)]
+
+
+def _rewritten(before: Row | None, row: Row) -> bool:
+    """Whether the same process, by pid and start time, now names another conversation."""
+    if before is None or not row.pid:
+        return False
+    return (before.pid, before.started) == (row.pid, row.started) and before.conversation != row.conversation
+
+
+def _gone(row: Row, look: Look) -> str:
+    """How a session that was running and is no longer left: lost with the machine or its tmux
+    server, else ended on purpose. A session out of tmux is never lost: a closed window and a
+    crash look the same, and what can't be told apart is never brought back."""
+    # RULE: a changed boot id marks every running row lost
+    if row.boot and row.boot != look.boot:
+        return LOST
+    # RULE: a session whose tmux server is gone is lost
+    if row.kind == TMUX and not look.server_up(row.server):
+        return LOST
+    return ENDED
+
+
+# -- the bridge's own look at a live session -----------------------------------------------
+
+
+class Proc(Protocol):
+    """What the kernel says of a process; each is None when it is gone or can't be read."""
+
+    def exe(self, pid: int) -> str | None: ...
+    def cwd(self, pid: int) -> str | None: ...
+    def start(self, pid: int) -> str | None: ...
+    def tmux(self, pid: int) -> str | None: ...
+
+
+class _Kernel:
+    """The real /proc."""
+
+    def exe(self, pid: int) -> str | None:
+        try:
+            return os.readlink(f"/proc/{pid}/exe")
+        except OSError:
+            return None
+
+    def cwd(self, pid: int) -> str | None:
+        try:
+            return os.readlink(f"/proc/{pid}/cwd")
+        except OSError:
+            return None
+
+    def start(self, pid: int) -> str | None:
+        return lineage.start_ticks(pid)
+
+    def tmux(self, pid: int) -> str | None:
+        try:
+            return tmux_server(Path(f"/proc/{pid}/environ").read_bytes())
+        except OSError:
+            return None
+
+
+PROC: Proc = _Kernel()
+
+
+def tmux_server(environ: bytes) -> str:
+    """The tmux server a process was started under, as "socket,pid", from its environment as
+    the kernel holds it; empty when it runs out of tmux."""
+    for entry in environ.split(b"\0"):
+        if entry.startswith(b"TMUX="):
+            socket, _, rest = entry[5:].decode(errors="replace").partition(",")
+            return f"{socket},{rest.partition(',')[0]}" if socket and rest else ""
+    return ""
+
+
+def server_up(key: str) -> bool:
+    """Whether the tmux server `key` ("socket,pid") still runs: its socket is there and its pid
+    lives."""
+    socket, _, pid = key.rpartition(",")
+    return bool(socket) and pid.isdigit() and Path(socket).is_socket() and procs.alive(int(pid))
+
+
+def boot_id() -> str:
+    """The kernel's id for this boot; a restart gives a new one. Empty where there is none."""
+    try:
+        return BOOT_ID.read_text(encoding="ascii").strip()
+    except OSError:
+        return ""
+
+
+def claude_versions(home: Path) -> Path | None:
+    """The folder the owner's installed Claude Code runs from, when it is Claude Code's own
+    versions folder under `home`, which sessions may not write; else None, and nothing is
+    checked."""
+    found = procs.find("claude")
+    if found is None:
+        return None
+    folder = Path(os.path.realpath(found)).parent
+    return folder if folder == Path(os.path.realpath(home / VERSIONS)) else None
+
+
+def exe_outside(raw: str, versions: Path) -> str:
+    """Why the program file `raw`, as the kernel names it, is not Claude Code; empty when it
+    is. It must fall inside `versions` both as written and after following links."""
+    # RULE: a replaced program fails closed and says so
+    if raw.endswith(" (deleted)"):
+        return "its program was replaced"
+    base = Path(os.path.realpath(versions))
+    lexical, real = Path(os.path.normpath(raw)), Path(os.path.realpath(raw))
+    # RULE: a copied program named claude is not checked
+    if not (lexical.is_relative_to(base) and real.is_relative_to(base)) or lexical == base:
+        return "its program is not Claude Code"
+    return ""
+
+
+def vouch(
+    d: dict[str, Any],
+    proc: Proc,
+    known: Callable[[dict[str, Any]], bool],
+    home: str,
+    home_allowed: bool,
+    versions: Path | None,
+) -> Vouched:
+    """The bridge's own look at the live session `d`. It is checked only when its pid runs,
+    started when the live file says, runs Claude Code, and works in the live file's folder,
+    which is a real path the org chart knows, or the home folder when the owner allows it."""
+    pid = _pid(d)
+    started = proc.start(pid) if pid else None
+    # RULE: a planted live file with a dead pid is never restorable
+    if started is None or str(d.get("procStart") or "") != started:
+        return Vouched("its process is not running")
+    why = _why(d, proc, pid, versions) or _place_why(d, known, home, home_allowed)
+    return Vouched(why, str(pid), started, proc.tmux(pid) or "")
+
+
+def _why(d: dict[str, Any], proc: Proc, pid: int, versions: Path | None) -> str:
+    """Why the running process is not Claude Code working in the live file's folder."""
+    return _program_why(proc.exe(pid), versions) or _folder_why(str(d.get("cwd") or ""), proc.cwd(pid))
+
+
+def _pid(d: dict[str, Any]) -> int:
+    """The live file's pid, or 0 when it names none a process could have."""
+    given = d.get("pid")
+    return given if isinstance(given, int) and not isinstance(given, bool) and given > 1 else 0
+
+
+def _program_why(raw: str | None, versions: Path | None) -> str:
+    return "its program is not Claude Code" if raw is None or versions is None else exe_outside(raw, versions)
+
+
+def _folder_why(folder: str, cwd: str | None) -> str:
+    """Why the process does not work in the live file's folder, which must be a real path."""
+    # RULE: a session working outside its live file folder is not checked
+    if not folder or folder != os.path.realpath(folder) or cwd is None or os.path.realpath(cwd) != folder:
+        return "it does not work in its folder"
+    return ""
+
+
+def _place_why(d: dict[str, Any], known: Callable[[dict[str, Any]], bool], home: str, home_allowed: bool) -> str:
+    folder = str(d.get("cwd") or "")
+    # RULE: a row in a folder the org chart does not know is not restorable
+    if not (known(d) or (home_allowed and folder == home)):
+        return "its folder is not a repository the org chart knows"
+    return ""
 
 
 def dump(rows: Iterable[Row]) -> str:
@@ -91,7 +319,17 @@ def read(path: Path) -> list[Row]:
             f"{path} cannot be read ({exc}). The bridge writes it again at its next look: remove it, "
             "then wait a few seconds"
         ) from exc
-    return [Row(**{k: str(r[k]) for k in FIELDS}) for r in found if isinstance(r, dict) and set(FIELDS) <= set(r)]
+    return [
+        _from(r)
+        for r in found
+        # RULE: an old file without the new fields still reads
+        if isinstance(r, dict) and set(REQUIRED) <= set(r)
+    ]
+
+
+def _from(r: dict[str, Any]) -> Row:
+    """A row from the file; a field it lacks takes its default."""
+    return Row(**{k: str(r[k]) for k in FIELDS if k in r})
 
 
 def write(path: Path, rows: Iterable[Row]) -> bool:

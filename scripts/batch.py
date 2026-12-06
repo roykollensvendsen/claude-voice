@@ -617,6 +617,7 @@ BATCH_REQUIRED = frozenset(
         "voice-checks",
         "gate",
         "red-first",
+        "tool-surface",
     }
 )
 

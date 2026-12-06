@@ -180,8 +180,16 @@ LAYERS = {
     "role_up": 3,  # brings an ended role back through role_start's checks, for the command line
     "quiet": 3,  # the silent-manager look, built on idle's episode memory
     "tree": 3,  # the session tree, which reads the running sessions through events
-    "server": 4,  # where it is all put together
-    **dict.fromkeys(("cli", "cv"), 5),  # the command lines
+    # the project board's sync, which the command line loads when it runs
+    "tracker.verdicts": 1,
+    "tracker.flow": 2,
+    "tracker.github": 3,
+    # the workflow gate's core, which nothing in the bridge loads yet
+    **dict.fromkeys(("workflow.core.event", "workflow.core.protocol"), 1),
+    "workflow.core.gate": 2,
+    "serve": 4,  # every module in serve/: a part taken out of server whole, given what it needs
+    "server": 5,  # where it is all put together
+    **dict.fromkeys(("cli", "cv"), 6),  # the command lines
 }
 EXCEPTION = re.compile(r"^\s*ratchet-exception:\s*([a-z_]+)", re.IGNORECASE | re.MULTILINE)
 
@@ -223,29 +231,63 @@ def complexity(folder: Path) -> dict[str, int]:
     return out
 
 
-def _imports(path: Path, package: str, names: set[str]) -> set[str]:
-    """The package's modules `path` imports when it is loaded (not inside a function)."""
+def _modules(package_dir: Path) -> dict[str, Path]:
+    """Every module in the package, in its sub-packages too, by its dotted name inside it."""
+    return {
+        ".".join(p.relative_to(package_dir).with_suffix("").parts): p
+        for p in sorted(package_dir.rglob("*.py"))
+        if p.stem != "__init__"
+    }
+
+
+def _module_named(target: str, names: set[str]) -> str | None:
+    """The module a dotted name inside the package points into: the longest of its starts that is one."""
+    parts = target.split(".")
+    starts = (".".join(parts[:i]) for i in range(len(parts), 0, -1))
+    return next((start for start in starts if start in names), None)
+
+
+def _import_targets(node: ast.ImportFrom | ast.Import, here: list[str], package: str) -> list[str]:
+    """What one import names, each as a dotted name inside the package; `here` is the
+    importing module's own sub-package, as parts."""
+    if isinstance(node, ast.Import):
+        return [a.name.removeprefix(package + ".") for a in node.names if a.name.startswith(package + ".")]
+    base = node.module or ""
+    if node.level:
+        origin = here[: len(here) - (node.level - 1)] if node.level - 1 <= len(here) else None
+        if origin is None:
+            return []
+        base = ".".join([*origin, *([base] if base else [])])
+    elif base == package or base.startswith(package + "."):
+        base = base.removeprefix(package).removeprefix(".")
+    else:
+        return []
+    return [f"{base}.{a.name}".lstrip(".") for a in node.names] + ([base] if base else [])
+
+
+def _imports(path: Path, package: str, names: set[str], name: str = "") -> set[str]:
+    """The package's modules `path` imports when it is loaded (not inside a function).
+    `name` is the module's own dotted name inside the package, for its relative imports."""
+    here = name.split(".")[:-1]
     found: set[str] = set()
     for node in ast.parse(path.read_text(encoding="utf-8")).body:
-        if isinstance(node, ast.ImportFrom):
-            base = node.module or ""
-            if node.level:
-                found.update(alias.name for alias in node.names if not base and alias.name in names)
-                if base:
-                    found.add(base.split(".")[0])
-            elif base.startswith(package + "."):
-                found.add(base.split(".")[1])
-            elif base == package:
-                found.update(alias.name for alias in node.names if alias.name in names)
-        elif isinstance(node, ast.Import):
-            found.update(a.name.split(".")[1] for a in node.names if a.name.startswith(package + "."))
-    return found & names
+        if isinstance(node, (ast.ImportFrom, ast.Import)):
+            hits = (_module_named(t, names) for t in _import_targets(node, here, package))
+            found.update(hit for hit in hits if hit)
+    return found
+
+
+def _layer(name: str, layers: dict[str, int]) -> int | None:
+    """A module's layer: its own entry, or else its top sub-package's, which covers every module in it."""
+    # RULE: a module in a sub-package is held to its sub-package's layer
+    return layers.get(name, layers.get(name.split(".")[0]))
 
 
 def cycles(package_dir: Path) -> int:
     """How many groups of modules import each other in a circle when they load."""
-    names = {p.stem for p in package_dir.glob("*.py") if p.stem != "__init__"}
-    graph = {n: _imports(package_dir / f"{n}.py", package_dir.name, names) - {n} for n in names}
+    modules = _modules(package_dir)
+    names = set(modules)
+    graph = {n: _imports(modules[n], package_dir.name, names, n) - {n} for n in names}
     index: dict[str, int] = {}
     low: dict[str, int] = {}
     on_stack: set[str] = set()
@@ -281,15 +323,17 @@ def cycles(package_dir: Path) -> int:
 
 def layer_breaches(package_dir: Path, layers: dict[str, int]) -> list[str]:
     """Every load-time import that reaches up or sideways, and every module with no layer."""
-    names = {p.stem for p in package_dir.glob("*.py") if p.stem != "__init__"}
+    modules = _modules(package_dir)
     found = []
-    for name in sorted(names):
-        if name not in layers:
+    for name, path in modules.items():
+        own = _layer(name, layers)
+        if own is None:
             found.append(f"{name} has no layer")
             continue
-        for used in sorted(_imports(package_dir / f"{name}.py", package_dir.name, names) - {name}):
-            if used in layers and layers[used] >= layers[name]:
-                found.append(f"{name} (layer {layers[name]}) imports {used} (layer {layers[used]})")
+        for used in sorted(_imports(path, package_dir.name, set(modules), name) - {name}):
+            theirs = _layer(used, layers)
+            if theirs is not None and theirs >= own:
+                found.append(f"{name} (layer {own}) imports {used} (layer {theirs})")
     return found
 
 
@@ -626,7 +670,7 @@ ANY_COMMIT = ("git", "-c", "protocol.version=2", "-c", "uploadpack.allowAnySHA1I
 
 
 def copy_of(ref: str, copy: Path) -> None:
-    """Check `ref` out into `copy`, a repository of its own holding that one commit and no ref.
+    """Check `ref` out into `copy`, a repository of its own holding that commit's history and no ref.
 
     A worktree would share every branch of this clone, and git keeps a record of it that a
     killed run leaves behind. `ref` may be any commit this clone has, a branch tip or not:
@@ -640,7 +684,9 @@ def copy_of(ref: str, copy: Path) -> None:
     steps = (
         ("git", "init", "-q"),
         # RULE: the base may be a commit no branch points at
-        (*ANY_COMMIT, "fetch", "-q", "--depth", "1", str(ROOT), sha.stdout.strip()),
+        # some of main's own tests read its history, so the copy carries it too
+        # RULE: the copy of the base carries its history
+        (*ANY_COMMIT, "fetch", "-q", str(ROOT), sha.stdout.strip()),
         ("git", "checkout", "-q", "--detach", "FETCH_HEAD"),
     )
     for step in steps:

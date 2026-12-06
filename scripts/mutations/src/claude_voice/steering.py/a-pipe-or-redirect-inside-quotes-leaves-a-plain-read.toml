@@ -1,0 +1,5 @@
+[[rule]]
+name = "a pipe or redirect inside quotes leaves a plain read"
+file = "src/claude_voice/steering.py"
+find = '^    if not words or any\(set\(word\) <= OPERATOR for word in words\):$'
+replace = "    if not words:"

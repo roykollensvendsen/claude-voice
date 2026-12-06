@@ -1,0 +1,5 @@
+[[rule]]
+name = "a surface that names its own home folder is refused"
+file = "scripts/tool_surface.py"
+find = '^\s*if tmp in text:$'
+replace = 'if False:'

@@ -1,0 +1,5 @@
+[[rule]]
+name = "a cd to a folder that is not there is refused"
+file = "src/claude_voice/home_repo.py"
+find = '^    if not os\.path\.isdir\(target\):$'
+replace = "    if False:"

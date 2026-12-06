@@ -150,7 +150,9 @@ async def test_a_question_no_hook_waits_on_is_refused_as_on_the_screen(server):
     with book.waiting(prompt):
         answers.answer(book, "q1", "1", None)
         again = answers.answer(book, "q1", "2", None)
+        unfit = answers.answer(book, "q1", "not an option", None)  # refused before the choice is read
     assert again[0] == 410 and prompt["answer"] == {"answer": "Red"}
+    assert unfit == (410, {"answered": False, "status": 410, "say": answers.ON_THE_SCREEN})
 
 
 async def test_an_answered_question_is_not_listed_again(server):

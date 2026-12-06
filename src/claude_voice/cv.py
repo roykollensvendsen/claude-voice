@@ -23,6 +23,7 @@ from . import (
     doctor,
     events,
     hook_records,
+    org,
     phone_hook,
     procs,
     role_start,
@@ -119,15 +120,45 @@ def _home(env: Mapping[str, str]) -> Path:
     return Path(env.get("HOME") or Path.home())
 
 
-def capped(cap: int | None, counted: Callable[[], list[int]], live: Callable[[], list[dict[str, Any]]]) -> role_up.Cap:
-    """The worker cap as `cv up` checks it. It cannot tell builders from the roles that coordinate,
-    as the bridge can, so it counts every Claude Code session and holds back every role."""
+def _every_role_builds(_record: role_up.Record) -> bool:
+    return True
 
-    def check(_record: role_up.Record) -> str | None:
+
+def builds_in(folders: list[Path]) -> Callable[[role_up.Record], bool]:
+    """Whether a role builds, by the org files in `folders`, read at each wake as the bridge reads them."""
+
+    def builds(record: role_up.Record) -> bool:
+        role = org.load(folders).place(record.folder, [record.name]).role
+        # RULE: a role the org chart cannot place counts as a builder at cv up
+        return role is None or role.builds()
+
+    return builds
+
+
+def capped(
+    cap: int | None,
+    counted: Callable[[], list[int]],
+    live: Callable[[], list[dict[str, Any]]],
+    *,
+    builds: Callable[[role_up.Record], bool] = _every_role_builds,
+) -> role_up.Cap:
+    """The worker cap as `cv up` checks it. It cannot tell which running sessions coordinate,
+    as the bridge can, so it counts every Claude Code session. Only a builder is held back."""
+
+    def check(record: role_up.Record) -> str | None:
+        # RULE: cv up wakes a role that does not build even at the cap
+        if cap is None or not builds(record):
+            return None
         # RULE: cv up counts every Claude Code session against the cap
-        return worker_cap.refusal(cap, counted(), worker_cap.names(live())) if cap is not None else None
+        return worker_cap.refusal(cap, counted(), worker_cap.names(live()))
 
     return check
+
+
+def org_folders(repos: config.Config) -> list[Path]:
+    """The folders whose org files the bridge reads: its own clone, then each project folder."""
+    root = Path(os.environ.get("CLAUDE_VOICE_ROOT", "~/src")).expanduser()
+    return org.known_folders(root, [repos.paths.claude_voice])
 
 
 def machine(home: Path) -> role_up.Machine:
@@ -147,7 +178,7 @@ def machine(home: Path) -> role_up.Machine:
         cli=procs.claude_or_fail(),
         live=live,
         model=repos.sessions.model,
-        cap=capped(repos.sessions.max_workers, counted, live),
+        cap=capped(repos.sessions.max_workers, counted, live, builds=builds_in(org_folders(repos))),
     )
 
 

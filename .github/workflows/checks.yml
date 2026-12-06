@@ -312,10 +312,40 @@ jobs:
         # first, not during a live update (#431).
         run: PATH="$(dirname "$(command -v uv)"):/usr/local/bin:/usr/bin:/bin" uv run pytest -q -p no:cacheprovider --strict-markers --cov
 
+  # Each commit whose message holds the line "Tool-surface: unchanged" offers the voice exactly
+  # what its parent did (split-build-server-v1, q3). The sums are printed here, so a reviewer
+  # reads them from this log, never from text a session wrote. Other commits are not compared.
+  tool-surface:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0         # each move commit is compared with its parent
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+          version: "0.12.13"
+          python-version: "3.12"
+      - run: uv sync --locked --all-extras
+      - name: Each move commit keeps its parent's tool surface
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        # The nightly run and a branch's first push have no range, so there is nothing to compare.
+        run: |
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ] \
+             || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            echo "no range on this run, so no move commit to compare"
+            exit 0
+          fi
+          uv run python scripts/tool_surface.py check "$BASE" "$HEAD"
+
   # The one job a branch rule can require instead of the many: it passes only when every
   # other job passed, or was left out because the scope said so.
   gate:
-    needs: [scope, commits, windows, clean-install, quality, template, voice-checks, checks]
+    needs: [scope, commits, windows, clean-install, quality, template, voice-checks, checks, tool-surface]
     if: ${{ always() && github.event_name != 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -1,0 +1,5 @@
+[[rule]]
+name = "a cd inside parentheses holds only until they close"
+file = "src/claude_voice/home_repo.py"
+find = '^        elif separator in \("\)", "`"\) and self\.kept:$'
+replace = "        elif False:"

@@ -8,6 +8,19 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Each row in the sessions file says how its session left: `ended` on purpose, or `lost`
+  with its tmux server or the machine. A row is `checked` only while the bridge itself sees
+  Claude Code's own program working in a folder the org chart knows (#627).
+- A terminal session's approval box stays on the voice's list once it shows on the
+  laptop's screen, marked "on the screen, answer there". No phone, page or voice
+  answer can reach it, since no hook is left to carry one (#628).
+- `health` and `plugins_status` show each plugin's running commit and its
+  checkout's commit. A plugin is flagged when its checkout has moved past the
+  code it runs, or when its rules name one of its tools the bridge has not
+  loaded. Each flag says what to do (#626).
+- A plugin's approval keeps the commit it was given at, and when. `plugins_status`
+  flags a plugin approved at newer code than it runs. Nothing that decides whether a
+  plugin runs reads the commit (#626).
 - The bridge's log has one line when a client opens a listen stream, naming
   the changes it asks to hear about. A second line, when the stream closes,
   counts the tool list changes sent meanwhile (#405).

@@ -1,0 +1,5 @@
+[[rule]]
+name = "cv up wakes a role that does not build even at the cap"
+file = "src/claude_voice/cv.py"
+find = '^        if cap is None or not builds\(record\):$'
+replace = "        if cap is None:"

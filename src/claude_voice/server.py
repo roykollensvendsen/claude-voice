@@ -105,6 +105,7 @@ from .grants import Grants
 from .metrics import METRICS
 from .oauth import ACCESS_TTL, MIN_ACCESS_TTL, SCOPE, OAuthProvider, PublicClientMetadata
 from .presence import Presence
+from .serve import news_watch, refusal_watch
 from .sessions import SessionBusy, SessionClosed, SessionManager
 from .store import SessionNotFound, Store
 from .terminals import NOT_LOCAL, Terminals
@@ -962,52 +963,6 @@ def build_server(
     # the phone hook's open questions and approvals
     prompt_book = prompts.Book(api.HUB.publish, waited_on=question_is_news)
 
-    def sweep_prompts() -> None:
-        """Close the prompts no hook waits on any more, so the phone stops showing them."""
-        for prompt_id, how in prompt_book.sweep(events.read_live(live_dir)):
-            log.info("prompt %s closed: %s", prompt_id, how)
-
-    def check() -> None:
-        """Look at the running sessions and the tree's shape; record what changed.
-        Returns at once when a look is already under way, which records the same changes."""
-        # RULE: a question about news does not wait for a look already under way
-        if not looking.acquire(blocking=False):
-            return
-        try:
-            watcher.check()
-            keep_roster()
-            version = tree.build()["version"]
-            if tree_version and tree_version[0] != version:
-                watcher.record("claude-voice", "tree_changed", version)
-            tree_version[:] = [version]
-            last_check[:] = [datetime.now(UTC).isoformat(timespec="seconds")]
-            if api.HUB.listening():
-                tell_programmes()
-                recap = fleet_recap()  # notes each session's state, and announces the ones that changed
-                tell_hints(recap)
-                update_state()  # and each step of an update under way
-                announce_new_turns()
-        finally:
-            looking.release()
-
-    def check_temp_disk() -> list[tuple[str, str]]:
-        """Measure the shared temporary disk, read-only, and tell whats_new when it passes a level.
-        Returns what each programme's running manager is to hear then, as (address, text)."""
-        said = temp_watch.look()
-        # RULE: a temporary disk past a level is news for the voice
-        if said:
-            with looking:  # a look writes the same database; wait for it rather than share it
-                watcher.record("claude-voice", "temp_disk", said)
-        return temp_disk.to_managers(temp_watch, reachable(), org_now().placer(), address) if said else []
-
-    async def tell_temp_disk() -> None:
-        """Measure the disk, and send each manager its own folders on a task of its own. A level
-        is said once, so a message that fails is only logged."""
-        for name, text in await asyncio.to_thread(check_temp_disk):
-            sent = asyncio.ensure_future(tell_one(name, text, what="the temporary disk"))
-            in_flight.add(sent)
-            sent.add_done_callback(in_flight.discard)
-
     def launched_roles() -> dict[str, tuple[str, denials.Proc]]:
         """The roles the bridge started, by session: each one's name and claude process."""
         out = {}
@@ -1029,24 +984,6 @@ def build_server(
     refusals = _refusals(
         projects_dir, refusals_state, launched_roles, manager.store, count_refusal, told, repos.refused_yes
     )
-
-    def queue_refusals() -> list[tuple[str, str]]:
-        """Read new refusals from the transcripts; each new row is news the voice reads. Returns
-        what each refused session, still running, is to hear: (address, text)."""
-        queued = refusals.scan() if refusals else []
-        # RULE: a refused call that matches its record is news for the voice
-        for row in queued:
-            with looking:  # a look writes the same database; wait for it rather than share it
-                watcher.record(row.session, "refused", hook_records.said(row))
-        return hook_records.messages(queued, reachable(), address) if queued else []
-
-    async def tell_refusals() -> None:
-        """Queue new refusals, and tell each refused session on a task of its own that its call
-        waits for the owner. A line that fails is only logged: the row still waits."""
-        for name, text in await asyncio.to_thread(queue_refusals):
-            sent = asyncio.ensure_future(tell_one(name, text, what="a queued refusal"))
-            in_flight.add(sent)
-            sent.add_done_callback(in_flight.discard)
 
     @contextlib.asynccontextmanager
     async def lifespan(_server):
@@ -1093,6 +1030,15 @@ def build_server(
                     with background_step("work board", failures):
                         if api.HUB.listening() and (changed := await asyncio.to_thread(board.changed)):
                             api.HUB.publish("work", changed)  # the phone page updates at once
+                    with background_step("plugin versions", failures):
+                        # Each plugin's checkout is read again here, on a thread, so health never runs git.
+                        await asyncio.to_thread(
+                            plugin_status.refresh_versions,
+                            list(active_plugins),
+                            commit_of,
+                            time.monotonic(),
+                            approval=approval_of,
+                        )
                     await asyncio.sleep(watch_interval)
 
             task = asyncio.create_task(watch())
@@ -1196,14 +1142,18 @@ def build_server(
         except SessionNotFound:
             pass
         adopted = [s for s in store.list_sessions(limit=1000) if s["claude_session_id"] == session_id]
-        if adopted:
-            open_ = [s for s in adopted if s["status"] != "closed"]
-            return (open_ or adopted)[0]["id"]
-        if renames.find(live_sessions(), session_id) is not None:
+        open_ = [s for s in adopted if s["status"] != "closed"]
+        if open_:
+            return open_[0]["id"]
+        running = renames.find(live_sessions(), session_id) is not None
+        # RULE: a closed bridge record never stands in for a session running now
+        if adopted and not running:
+            return adopted[0]["id"]
+        if running:
             raise ToolError(
                 f"{session_id} is a Claude Code session running on this machine (in a "
-                "terminal or in the background), not one this bridge started or attached. "
-                "Use message_active_session to talk to it, or "
+                "terminal or in the background), not one this bridge has open. "
+                "Use read_session_output to read it, message_active_session to talk to it, or "
                 "attach_conversation to work on a copy of its conversation."
             )
         raise ToolError(f"No session with id {session_id}")
@@ -1343,6 +1293,9 @@ def build_server(
 
     def commit_of(folder: str) -> str | None:
         return ((gitstatus.read(folder) or {}).get("commit") or {}).get("hash")
+
+    def approval_of(spec: config.PluginSpec) -> dict[str, Any]:
+        return plugins.approval_of(spec, plugin_approvals)
 
     def plugin_specs() -> list[config.PluginSpec]:
         """The plugins as the settings file names them now, so a tool added there is seen
@@ -1495,7 +1448,7 @@ def build_server(
 
     def holds(sid: str) -> bool:
         """Whether a hook holds a prompt of this session, so it can be answered by voice."""
-        open_ones = (p for p in prompt_book.items.values() if p["session"] == sid and p["answer"] is None)
+        open_ones = (p for p in prompt_book.items.values() if p["session"] == sid and prompt_book.answerable(p))
         return any(prompt_book.hook_waits(p) for p in open_ones)
 
     def waiting_now() -> list[tuple[stalled.Waiting, list[str]]]:
@@ -1725,8 +1678,18 @@ def build_server(
             return found.code if found else None
 
         now = datetime.now(UTC).isoformat(timespec="minutes")
+        home = Path.home()
+        versions = roster.claude_versions(home)
+        look = roster.Look(
+            boot=roster.boot_id(),
+            server_up=roster.server_up,
+            # The home folder is never vouched for yet; the owner's [recovery] home comes with cv up --all.
+            vouch=lambda d: roster.vouch(
+                d, roster.PROC, lambda d: placer(d).programme is not None, str(home), False, versions
+            ),
+        )
         try:
-            rows = roster.seen(roster.read(sessions_file), reachable(), organisation, now)
+            rows = roster.seen(roster.read(sessions_file), reachable(), organisation, now, look)
             roster.write(sessions_file, rows)
         except (OSError, ValueError) as exc:  # the news still comes; only recovery's list is late
             log.warning("could not keep the sessions file %s: %s", sessions_file, exc)
@@ -2286,35 +2249,7 @@ def build_server(
         except LookupError as exc:
             raise ToolError(str(exc)) from None
 
-    transcript_sizes: dict[str, int] = {}
-    built_at = time.time()
-
-    def announce_new_turns() -> None:
-        """Tell open streams which running session wrote something new. A transcript is only
-        read once it has grown, or on first sight when it was written since the bridge started,
-        so a quiet session costs one look at its size."""
-        for d in live_sessions():
-            sid, cwd = str(d.get("sessionId")), str(d.get("cwd"))
-            path = transcript_path(projects_dir, cwd, sid)
-            try:
-                stat = path.stat()
-            except OSError:
-                continue
-            size = stat.st_size
-            seen = transcript_sizes.get(sid)
-            transcript_sizes[sid] = size
-            # RULE: a quiet session costs one look at its size even on the first look
-            if seen is None and stat.st_mtime < built_at:
-                continue  # last written before the bridge started; the page has read it all
-            # A session seen for the first time is announced too: after a restart the page reads
-            # the open session as soon as the stream is back, while this first look takes seconds,
-            # and a turn written in between would otherwise wait for the session's next one.
-            # RULE: a turn written during the first look is still announced
-            if seen is not None and size <= seen:
-                continue
-            turns = numbered_turns(d)
-            if turns:
-                api.HUB.publish("output", {"session": sid, "index": turns[-1]["index"], "role": turns[-1]["role"]})
+    built_at = time.time()  # a transcript last written before this was read in full at start
 
     update_steps_seen: list[int] = [0]
 
@@ -3054,6 +2989,38 @@ def build_server(
         # RULE: asking a session brings its unheard replies
         return with_replies(answer, target["name"], ack)
 
+    # The background watches. Each is registered here, once every name it reads is bound;
+    # the watch loop, whats_new and the test hooks call what it returns only later.
+    check, sweep_prompts = news_watch.register(
+        watcher=watcher,
+        tree=tree,
+        tree_version=tree_version,
+        last_check=last_check,
+        looking=looking,
+        prompt_book=prompt_book,
+        live_dir=live_dir,
+        projects_dir=projects_dir,
+        built_at=built_at,
+        keep_roster=keep_roster,
+        tell_programmes=tell_programmes,
+        tell_hints=tell_hints,
+        fleet_recap=fleet_recap,
+        update_state=update_state,
+        live_sessions=live_sessions,
+        numbered_turns=numbered_turns,
+    )
+    check_temp_disk, tell_temp_disk, queue_refusals, tell_refusals = refusal_watch.register(
+        watcher=watcher,
+        temp_watch=temp_watch,
+        looking=looking,
+        in_flight=in_flight,
+        refusals=refusals,
+        org_now=org_now,
+        tell_one=tell_one,
+        reachable=reachable,
+        address=address,
+    )
+
     @tool(annotations=READ_ONLY)
     def read_session_output(
         session: str,
@@ -3265,7 +3232,7 @@ def build_server(
         errors, and the state of the courier and the watcher."""
         snap = METRICS.snapshot()
         courier = transcripts.shared_courier()
-        offered = [p.status() for p in active_plugins]
+        offered = [{**p.status(), **plugin_status.version_entry(p)} for p in active_plugins]  # as last read
         # A plugin offered since, by a restart, no longer shows as one that could not be offered.
         # RULE: a plugin offered after it failed is no longer listed as failed
         failed = [f for f in plugin_failures if f["name"] not in {p["name"] for p in offered}]
@@ -3295,9 +3262,12 @@ def build_server(
     async def plugins_status() -> dict[str, Any]:
         """How every running plugin is, asked all at once: read 'say' aloud.
         Each plugin's own status tool gets a few seconds. `answered` holds one line each,
-        `failed` the reason, and `too_slow` those that did not answer in time."""
+        `failed` the reason, and `too_slow` those that did not answer in time. `versions` holds
+        each plugin's running and on-disk commit, with a flag and what to do when it is behind."""
+        running = list(active_plugins)
+        await asyncio.to_thread(plugin_status.refresh_versions, running, commit_of, time.monotonic(), True, approval_of)
         # RULE: the plugin check asks the plugins that are running
-        return await plugin_status.check(list(active_plugins))
+        return plugin_status.with_versions(await plugin_status.check(running), running)
 
     offer_read_tool(tool, mcp, active_plugins, repos.voice.dispatcher)
 
@@ -3347,6 +3317,7 @@ def build_server(
         Read each one to the user; a question comes with its session's name and numbered options,
         for answer_question. A box in 'boxes' is a terminal session's tool call: read out its
         session_name, tool and input, then say it is answered on the screen or the phone page.
+        A box with on_screen true shows on the laptop's screen: read it, then its 'say'.
         Never approve or deny a box. session_id narrows every list to one session."""
         live = events.read_live(live_dir)
         questions = answers.waiting(prompt_book, live, session_id)

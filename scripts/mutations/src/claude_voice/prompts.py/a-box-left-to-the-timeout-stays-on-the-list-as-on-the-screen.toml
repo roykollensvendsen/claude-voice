@@ -1,0 +1,5 @@
+[[rule]]
+name = "a box left to the timeout stays on the list as on the screen"
+file = "src/claude_voice/prompts.py"
+find = '^\s*if prompt\["kind"\] != "approval" or how not in TO_THE_SCREEN:$'
+replace = '        if True:'

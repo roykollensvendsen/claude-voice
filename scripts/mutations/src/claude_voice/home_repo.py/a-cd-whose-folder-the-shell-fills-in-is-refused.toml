@@ -1,0 +1,5 @@
+[[rule]]
+name = "a cd whose folder the shell fills in is refused"
+file = "src/claude_voice/home_repo.py"
+find = '^    if FILLED_IN\.search\(words\[1\]\):$'
+replace = "    if False:"

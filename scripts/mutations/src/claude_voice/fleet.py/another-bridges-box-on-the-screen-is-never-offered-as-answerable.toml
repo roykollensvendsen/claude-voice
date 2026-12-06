@@ -1,0 +1,5 @@
+[[rule]]
+name = "another bridges box on the screen is never offered as answerable"
+file = "src/claude_voice/fleet.py"
+find = '^\s*if ask\.get\("on_screen"\):$'
+replace = '            if False:'

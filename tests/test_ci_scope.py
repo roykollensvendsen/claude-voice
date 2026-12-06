@@ -218,6 +218,12 @@ def test_dependabots_run_reports_the_batch_status_itself_and_nothing_else_can():
     assert "statuses" not in top
 
 
+def test_the_tool_surface_job_says_itself_that_it_only_reads():
+    """It runs the bridge's own code on a pull request, so its rights stay narrow even if the
+    run's default ever widens."""
+    assert "    permissions:\n      contents: read\n    steps:" in job("tool-surface")
+
+
 def test_a_push_to_main_stops_main_runs_still_going_and_nothing_else_does():
     top = WORKFLOW.split("\njobs:\n", 1)[0]
     main_push = "(github.event_name == 'push' && github.ref == 'refs/heads/main')"

@@ -1,0 +1,5 @@
+[[rule]]
+name = "a sum is taken only from the code it names"
+file = "scripts/tool_surface.py"
+find = '^\s*if not Path\(claude_voice\.__file__\)\.resolve\(\)\.is_relative_to\(src\.resolve\(\)\):$'
+replace = 'if False:'

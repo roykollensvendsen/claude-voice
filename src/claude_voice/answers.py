@@ -15,6 +15,7 @@ Every other word is left out and counted.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -26,6 +27,7 @@ from . import prompts, transcripts
 
 log = logging.getLogger("claude_voice.answers")
 
+ON_SCREEN_SAY = "on the screen, answer there"  # said of a box the hook has handed to the screen
 ON_THE_SCREEN = (
     "That question is not waiting for the voice any more. If it is still open, answer it on the computer's screen."
 )
@@ -87,10 +89,15 @@ def fits(prompt: dict[str, Any], body: dict[str, Any]) -> str | None:
     return f"not an option: {', '.join(map(str, unknown))}" if unknown else None
 
 
-def settle(prompt: dict[str, Any], body: dict[str, Any], by: str, publish: Any) -> None:
-    """Give a prompt its answer, so the hook waiting on it hands it to the session."""
+def settle(book: prompts.Book, prompt: dict[str, Any], body: dict[str, Any], by: str, publish: Any) -> bool:
+    """Give a prompt its answer, so the hook waiting on it hands it to the session.
+
+    False, with nothing recorded, when the prompt no longer waits: a box on the screen has no
+    hook left to carry an answer, so one recorded here would be reported but never given."""
+    if not book.leave_waiting(prompt, "answered"):
+        return False
     prompt["answer"] = {k: body[k] for k in ("answer", "decision", "reason") if k in body}
-    prompt["done"].set()
+    _set_done(prompt)
     log.info(
         "prompt %s for %s answered %s from %s",
         prompt["id"],
@@ -99,6 +106,21 @@ def settle(prompt: dict[str, Any], body: dict[str, Any], by: str, publish: Any) 
         by,
     )
     publish("prompt_closed", {"id": prompt["id"], "how": "voice" if by == "voice" else "phone"})
+    return True
+
+
+def _set_done(prompt: dict[str, Any]) -> None:
+    """Wake the hook's wait. An asyncio event is set on its own loop, so an answer given from a
+    worker thread is handed to that loop rather than set from the thread."""
+    loop = prompt.get("loop")
+    try:
+        here = asyncio.get_running_loop()
+    except RuntimeError:
+        here = None
+    if loop is None or loop is here:
+        prompt["done"].set()
+    else:
+        loop.call_soon_threadsafe(prompt["done"].set)
 
 
 def numbered(question: dict[str, Any]) -> list[dict[str, Any]]:
@@ -124,8 +146,13 @@ def waiting(book: prompts.Book, live: list[dict[str, Any]], session: str | None 
             "asked_at": p["asked_at"],
         }
         for p in book.items.values()
-        if p["kind"] == "question" and p["answer"] is None and session in (None, p["session"]) and book.hook_waits(p)
+        if p["kind"] == "question" and _held(book, p) and session in (None, p["session"])
     ]
+
+
+def _held(book: prompts.Book, p: dict[str, Any]) -> bool:
+    """Whether a hook holds the prompt for an answer now: it waits, and a hook waits on it."""
+    return book.answerable(p) and book.hook_waits(p)
 
 
 def _keylike(word: str) -> bool:
@@ -207,7 +234,8 @@ def spoken(tool: str, text: str, cut: bool = False) -> str:
 
 
 def boxes_waiting(book: prompts.Book, live: list[dict[str, Any]], session: str | None = None) -> list[dict[str, Any]]:
-    """The approval boxes a hook waits on, to read out: each one's session, tool and plain line."""
+    """The approval boxes a hook waits on, or has handed to the screen, to read out: each one's
+    session, tool and plain line. One on the screen says so, and is never to be answered."""
     names = {str(row.get("sessionId")): row.get("name") for row in live}
     return [
         {
@@ -215,11 +243,18 @@ def boxes_waiting(book: prompts.Book, live: list[dict[str, Any]], session: str |
             "tool": p.get("tool", ""),
             "input": spoken(str(p.get("tool", "")), str(p.get("input", "")), bool(p.get("cut"))),
             "asked_at": p["asked_at"],
+            **({"on_screen": True, "say": ON_SCREEN_SAY} if p.get("state") == "on_screen" else {}),
         }
         for p in book.items.values()
         # RULE: an approval box a hook waits on is listed for the voice
-        if p["kind"] == "approval" and p["answer"] is None and session in (None, p["session"]) and book.hook_waits(p)
+        if p["kind"] == "approval" and _listed(book, p) and session in (None, p["session"])
     ]
+
+
+def _listed(book: prompts.Book, p: dict[str, Any]) -> bool:
+    """Whether an approval box is read to the voice: held by a hook, or handed to the screen."""
+    # RULE: a box handed to the screen at once is listed as on the screen
+    return _held(book, p) or p.get("state") == "on_screen"
 
 
 def _label(question: dict[str, Any], said: Any) -> Any:
@@ -257,6 +292,9 @@ def answer(
     # RULE: a question no hook waits on is refused as on the screen
     if prompt is None or prompt["answer"] is not None:
         return 410, {"answered": False, "status": 410, "say": ON_THE_SCREEN}
+    # RULE: the voice question tool refuses a box on the screen before its kind check
+    if prompt.get("state") == "on_screen":
+        return 410, {"answered": False, "status": 410, "say": ON_SCREEN_SAY}
     if prompt["kind"] != "question":
         return 409, {"answered": False, "error": "this is a tool call to approve; use approve or deny"}
     if not book.hook_waits(prompt):
@@ -266,7 +304,8 @@ def answer(
     reason = body.get("error") or fits(prompt, body)
     if reason:
         return 409, {"answered": False, "error": reason, "options": numbered(prompt["question"])}
-    settle(prompt, body, "voice", publish or book.publish)
+    if not settle(book, prompt, body, "voice", publish or book.publish):
+        return 410, {"answered": False, "status": 410, "say": ON_THE_SCREEN}
     return 200, {"answered": True, "answer": body["answer"]}
 
 
@@ -295,7 +334,7 @@ def waiting_on(row: dict[str, Any], book: prompts.Book, projects_dir: Path) -> d
     sid = str(row.get("sessionId"))
     kind = "approval" if waiting_for in transcripts.PERMISSION_WAITS else "question"
     held = [p for p in book.items.values() if p["session"] == sid and p["kind"] == kind and p["answer"] is None]
-    prompt = next((p for p in held if book.hook_waits(p)), None)
+    prompt = next((p for p in held if _held(book, p)), None)
     prompt_id = prompt["id"] if prompt else None
     if kind == "approval":
         return {"kind": kind, "question": None, "options": [], "prompt_id": prompt_id}

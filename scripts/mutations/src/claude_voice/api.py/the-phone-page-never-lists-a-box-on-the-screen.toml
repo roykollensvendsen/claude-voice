@@ -1,0 +1,5 @@
+[[rule]]
+name = "the phone page never lists a box on the screen"
+file = "src/claude_voice/api.py"
+find = '^\s*open_ = \[self\._public\(p\) for p in self\.prompts\.values\(\) if self\.book\.answerable\(p\)\]$'
+replace = '            open_ = [self._public(p) for p in self.prompts.values() if p["answer"] is None]'

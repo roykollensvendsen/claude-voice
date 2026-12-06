@@ -84,6 +84,14 @@ def test_a_builders_gh_with_another_repository_in_gh_repo_is_refused(home):
     assert said("GH_REPO=acme/bridge gh pr list", home) is None
 
 
+@pytest.mark.parametrize(
+    "sets", ["export GH_REPO=other/repo", "GH_REPO=other/repo", "declare -x GH_REPO=other/repo", "export GH_REPO="]
+)
+def test_a_gh_repo_set_for_later_commands_names_the_builders_own_repository(home, sets):
+    assert said(f"{sets}; gh pr list", home)
+    assert said("export GH_REPO=acme/bridge; gh pr list", home) is None
+
+
 @pytest.mark.parametrize("path", ["repos/other/repo/pulls", "/repos/other/repo/contents/x"])
 def test_a_builders_gh_api_call_to_another_repositorys_path_is_refused(home, path):
     assert "other/repo" in said(f"gh api {path}", home)
@@ -129,6 +137,48 @@ def test_a_change_of_folder_the_guard_cannot_follow_is_refused(home, tmp_path, m
     assert "cannot follow" in (said(line, home) or "")
 
 
+def test_a_cd_to_a_folder_that_is_not_there_is_refused(home, tmp_path):
+    # the cd fails, so the shell stays outside while the guard would think it inside
+    line = f"cd {shlex.quote(str(home / 'missing'))}; gh pr list"
+    assert "not there" in (said(line, home, cwd=tmp_path) or "")
+
+
+@pytest.mark.parametrize("wrapper", ["command", "builtin"])
+def test_a_cd_behind_a_wrapper_is_followed(home, tmp_path, wrapper):
+    assert said(f"{wrapper} cd {shlex.quote(str(tmp_path))} && gh pr list", home)
+
+
+@pytest.mark.parametrize("move", ["cd $AWAY", "cd ~other", "cd `echo x`", 'cd "$(echo x)"', "cd .worktrees/$T"])
+def test_a_cd_whose_folder_the_shell_fills_in_is_refused(home, move):
+    # folders named as the words are written, so only the shell's filling in can tell them apart
+    for name in ("$AWAY", ".worktrees/$T"):  # a folder named ~other upsets the test cleanup
+        (home / name).mkdir(parents=True, exist_ok=True)
+    # git status names no repository, so only the cd decides where it runs
+    assert said(f"{move} && git status", home)
+
+
+@pytest.mark.parametrize("sets", ["CDPATH={away} cd .worktrees", "export CDPATH={away}; cd .worktrees"])
+def test_a_line_that_sets_where_cd_looks_is_refused(home, tmp_path, sets):
+    line = sets.format(away=shlex.quote(str(tmp_path))) + " && gh pr list"
+    assert "CDPATH" in (said(line, home) or "")
+
+
+@pytest.mark.parametrize("line", ["(cd {home}); gh pr list", "(cd {home}) && git status"])
+def test_a_cd_inside_parentheses_holds_only_until_they_close(home, tmp_path, line):
+    # the shell starts outside, and the cd inside ( ) never moves it
+    assert said(line.format(home=shlex.quote(str(home))), home, cwd=tmp_path)
+
+
+def test_a_cd_inside_parentheses_moves_the_commands_beside_it(home, tmp_path):
+    assert said(f"(cd {shlex.quote(str(tmp_path))} && gh pr list)", home)
+
+
+@pytest.mark.parametrize("line", ["cd {home} | true; gh pr list", "cd {home} & gh pr list"])
+def test_a_cd_in_a_pipe_or_background_part_does_not_move_the_guard(home, tmp_path, line):
+    # each runs in a shell of its own, so the next command still runs outside
+    assert said(line.format(home=shlex.quote(str(home))), home, cwd=tmp_path)
+
+
 def test_one_plain_cd_inside_the_folder_still_passes(home):
     assert said("cd .worktrees/task && gh pr list", home) is None
 
@@ -158,6 +208,34 @@ def test_a_builders_git_run_outside_its_own_folder_is_refused(home, command):
 )
 def test_a_builders_clone_or_fetch_of_another_repository_is_refused(home, command):
     assert said(command, home)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git --git-dir=/elsewhere/.git log",
+        "git --git-dir /elsewhere/.git log",
+        "git --work-tree=/elsewhere status",
+        "GIT_DIR=/elsewhere/.git git log",
+        "git --git-dir=$OTHER log",
+    ],
+)
+def test_a_builders_git_dir_or_work_tree_outside_its_own_folder_is_refused(home, command):
+    assert said(command, home)
+    assert said("git --git-dir=.git --work-tree=. status", home) is None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git remote add other https://github.com/other/repo",
+        "git remote set-url origin git@github.com:other/repo.git",
+        'git remote add other "$URL"',
+    ],
+)
+def test_a_builders_remote_pointed_at_another_repository_is_refused(home, command):
+    assert said(command, home)
+    assert said("git remote add upstream https://github.com/acme/bridge.git", home) is None
 
 
 def test_a_refusal_says_where_the_question_goes(home):
