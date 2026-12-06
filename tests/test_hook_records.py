@@ -24,7 +24,8 @@ import pytest
 from fakes import FakeClaude
 from mcp.client import Client
 
-from claude_voice import config, denials, hook_records, phone_hook
+from claude_voice import config, denials, hook_records, page_secret, phone_hook
+from claude_voice.oauth import OAuthProvider
 from claude_voice.server import build_server
 from claude_voice.sessions import SessionManager
 from claude_voice.store import Store
@@ -432,6 +433,23 @@ def test_the_bridge_takes_the_phone_s_yes_only_as_its_settings_say(tmp_path):
     assert bridge(tmp_path / "a", repo_config=settings).refusals.yes_on is False
     on = dataclasses.replace(settings, refused_yes=True)
     assert bridge(tmp_path / "b", repo_config=on).refusals.yes_on is True
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="file modes are POSIX")
+def test_the_phone_s_yes_follows_the_page_secret_while_the_bridge_runs(tmp_path):
+    """`page-secret new` turns the yes on without a restart, and a removed secret turns it off."""
+    settings = config.load(tmp_path / "none.toml", env={"HOME": str(tmp_path)})
+    on = dataclasses.replace(settings, refused_yes=True)
+    secret = tmp_path / "page-secret"
+    held = page_secret.PageSecret(secret)
+    oauth = OAuthProvider(Store(tmp_path / "o.db"), "token-0123456789", "http://127.0.0.1:8811", page_secret=held)
+    refusals = bridge(tmp_path / "b", repo_config=on, oauth=oauth).refusals
+    assert refusals.yes_on is False
+    secret.write_text("a-page-secret-0123456789abcdef\n", encoding="utf-8")
+    secret.chmod(0o600)
+    assert refusals.yes_on is True
+    secret.unlink()
+    assert refusals.yes_on is False
 
 
 async def test_the_bridge_tells_a_running_session_of_the_owner_s_yes(tmp_path):
