@@ -1,0 +1,5 @@
+[[rule]]
+name = "a machine of opencodes own is named as a second way in"
+file = "src/claude_voice/opencode_doctor.py"
+find = '^    return check\("opencode_machines", title, not listed, detail, affects=affects, fix=fix\)$'
+replace = '    return check("opencode_machines", title, True, detail, affects=affects, fix=fix)'
