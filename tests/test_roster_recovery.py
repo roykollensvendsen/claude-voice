@@ -353,7 +353,16 @@ def test_a_socket_in_a_folder_others_can_write_is_ignored(tmux_folder, mode):
 
 @linux_proc
 def test_a_socket_owned_by_another_user_is_ignored(tmux_folder):
-    assert roster.owners_socket(str(tmux_folder / "default"), uid=os.getuid() + 1) is False
+    """A test can't give a file away, so the socket alone is reported as another user's,
+    while its folder stays the owner's."""
+
+    def lstat(path):
+        found = os.lstat(path)
+        if os.path.basename(path) != "default":
+            return found
+        return os.stat_result((found.st_mode, found.st_ino, found.st_dev, found.st_nlink, found.st_uid + 1, *found[5:10]))
+
+    assert roster.owners_socket(str(tmux_folder / "default"), lstat=lstat) is False
 
 
 @linux_proc
