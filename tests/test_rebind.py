@@ -184,6 +184,20 @@ def test_claude_code_is_asked_about_one_record_at_most_once_in_thirty_seconds(tm
     assert len(world.asked) == 2 and bound_to(world) == NEW_PID
 
 
+def test_a_rebind_writes_nothing_when_the_record_changed_since_the_look(tmp_path):
+    """cv up may write the role's record while the bridge asks Claude Code; that write must survive."""
+    world = World(tmp_path, [seen()])
+    fresh = record(pid=6400, started="300000", model="sonnet")
+
+    def keeps_while_cv_up_writes(*rec):
+        world.store.set_setting("role:builder", fresh)
+        return True
+
+    world.keeps = keeps_while_cv_up_writes
+    world.binder().look()
+    assert world.held() == fresh
+
+
 def test_only_a_process_that_started_after_the_last_binding_is_rebound(tmp_path):
     world = World(tmp_path, [seen(ticks="50000")])
     world.binder().look()
