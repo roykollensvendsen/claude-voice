@@ -1,0 +1,5 @@
+[[rule]]
+name = "the phone hook is installed only as it is committed"
+file = "src/claude_voice/hook_install.py"
+find = '^\s*if _git\(folder, "status", "--porcelain", "--", HOOK\.as_posix\(\)\) != "":$'
+replace = 'if False:'

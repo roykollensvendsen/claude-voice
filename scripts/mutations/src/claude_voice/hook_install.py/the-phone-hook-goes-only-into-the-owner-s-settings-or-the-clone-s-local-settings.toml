@@ -1,0 +1,5 @@
+[[rule]]
+name = "the phone hook goes only into the owner's settings or the clone's local settings"
+file = "src/claude_voice/hook_install.py"
+find = '^\s*if path not in \(owners, folder / "\.claude" / "settings\.local\.json"\):$'
+replace = 'if False:'

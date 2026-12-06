@@ -1,0 +1,5 @@
+[[rule]]
+name = "the phone hook lies in the clone as written and with links followed"
+file = "src/claude_voice/hook_install.py"
+find = '^\s*if os\.path\.normpath\(folder\) != str\(folder\) or real != Path\(os\.path\.realpath\(folder\)\) / HOOK:$'
+replace = 'if False:'

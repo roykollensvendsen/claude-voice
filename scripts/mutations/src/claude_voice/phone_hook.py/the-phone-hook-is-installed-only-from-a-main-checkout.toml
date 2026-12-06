@@ -1,5 +1,0 @@
-[[rule]]
-name = "the phone hook is installed only from a main checkout"
-file = "src/claude_voice/phone_hook.py"
-find = '^\s*if why := _not_from_a_main_checkout\(Path\(__file__\)\.resolve\(\)\):$'
-replace = 'if False:'
