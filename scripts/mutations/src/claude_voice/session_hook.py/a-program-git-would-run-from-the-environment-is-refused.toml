@@ -1,0 +1,5 @@
+[[rule]]
+name = "a program git would run from the environment is refused"
+file = "src/claude_voice/session_hook.py"
+find = 'if GIT_PROGRAM_VARIABLES\.search\(command\):'
+replace = '    if False:'
