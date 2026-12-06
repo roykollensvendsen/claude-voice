@@ -7,6 +7,7 @@ never run (deleting history, reading a secret). The owner's own rules are kept.
 """
 
 import json
+import logging
 import os
 import re
 from pathlib import Path, PurePosixPath
@@ -1277,6 +1278,29 @@ def test_a_write_rule_beside_the_same_edit_rule_is_dropped_as_matching_nothing(t
     got = read(tmp_path)["permissions"]["deny"]
     assert got == [lone, "Edit(~/.profile)", "Edit(~/.bashrc)"]
     assert outcome.removed_dead == 2 and "removed 2 rules that match nothing" in outcome.line()
+
+
+def test_each_rule_dropped_as_matching_nothing_is_logged_with_its_text_and_the_version_it_was_judged_on(
+    tmp_path, caplog
+):
+    """A later Claude Code may read rules otherwise, so the log keeps what went and on which reading."""
+    owner = permissions.Rules(allow=[], deny=["Edit(~/.bashrc)"])
+    with_settings(tmp_path, {"permissions": {"allow": ["Bash(a*b:*)"], "deny": ["Write(~/.bashrc)"]}})
+    with caplog.at_level(logging.INFO, logger="claude_voice.permissions"):
+        apply(tmp_path, owner)
+    said = [r.getMessage() for r in caplog.records if r.name == "claude_voice.permissions"]
+    version = permissions.RULES_JUDGED_ON
+    assert any("allow Bash(a*b:*)" in line and f"Claude Code {version}" in line for line in said)
+    assert any("deny Write(~/.bashrc)" in line and f"Claude Code {version}" in line for line in said)
+    assert version.count(".") == 2
+
+
+def test_a_dry_run_logs_no_dropped_rule(tmp_path, caplog):
+    with_settings(tmp_path, {"permissions": {"allow": ["Bash(a*b:*)"]}})
+    with caplog.at_level(logging.INFO, logger="claude_voice.permissions"):
+        outcome = apply(tmp_path, RULES, dry_run=True)
+    assert outcome.removed_dead == 1
+    assert not [r for r in caplog.records if "matches nothing" in r.getMessage()]
 
 
 def test_written_settings_hold_no_write_rule_and_every_edit_deny(tmp_path):

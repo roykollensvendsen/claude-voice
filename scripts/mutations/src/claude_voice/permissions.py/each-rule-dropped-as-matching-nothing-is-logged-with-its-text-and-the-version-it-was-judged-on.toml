@@ -1,0 +1,5 @@
+[[rule]]
+name = "each rule dropped as matching nothing is logged with its text and the version it was judged on"
+file = "src/claude_voice/permissions.py"
+find = '^\s*for dropped in dropped_dead:$'
+replace = '    for dropped in ():'

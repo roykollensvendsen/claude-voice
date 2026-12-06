@@ -360,6 +360,12 @@ def _wanted_asks(rules: Rules) -> list[str]:
     return [rule for rule in rules.ask if rule not in rules.waived]
 
 
+#: The Claude Code version the rules below were judged on: `claude --version` when a headless run
+#: showed a Write call refused by an Edit-only deny. A later version may read rules otherwise, so
+#: each dropped rule is logged with this version, and a new one is a reason to judge them again.
+RULES_JUDGED_ON = "2.1.337"
+
+
 def matches_nothing(rule: str) -> bool:
     """Whether a rule can never apply: it ends in ':*', the older prefix form, and holds a star
     before it, which that form reads as a literal star. 'Bash(ls:*)' works and is kept."""
@@ -412,8 +418,13 @@ class Outcome:
     hook: bool = False
     #: What the owner's waiver kept out of this folder, and why; said on every run.
     kept_out: str = ""
-    #: Rules of any kind dropped because they can never match.
-    removed_dead: int = 0
+    #: Rules of any kind dropped because they can never match, each as "<list> <rule>".
+    dropped_dead: tuple[str, ...] = ()
+
+    @property
+    def removed_dead(self) -> int:
+        """How many rules were dropped because they can never match."""
+        return len(self.dropped_dead)
 
     def line(self) -> str:
         # RULE: every run says what the owners waiver kept out and why
@@ -477,12 +488,12 @@ def _write(file: Path, settings: dict[str, Any]) -> None:
     os.replace(temporary, file)
 
 
-def _missing(rules: dict[str, Any], others: dict[str, Any], key: str, dead: bool = False) -> int:
-    """How many of one kind of rule the first table has and the second has not: those that can
-    never match when `dead`, else the others."""
+def _missing(rules: dict[str, Any], others: dict[str, Any], key: str) -> int:
+    """How many of one kind of rule the first table has and the second has not, less those that
+    can never match; `_dropped_dead` names those."""
     there = others.get(key) or []
     gone = [rule for rule in rules.get(key) or [] if rule not in there]
-    return len([rule for rule in gone if _dead_among(rule, there) == dead])
+    return len([rule for rule in gone if not _dead_among(rule, there)])
 
 
 def _changes(folder: Path, before: dict[str, Any], after: dict[str, Any]) -> Outcome:
@@ -496,8 +507,19 @@ def _changes(folder: Path, before: dict[str, Any], after: dict[str, Any]) -> Out
         added_ask=_missing(new, old, "ask"),
         removed_allow=_missing(old, new, "allow"),
         removed_ask=_missing(old, new, "ask"),
-        removed_dead=sum(_missing(old, new, key, dead=True) for key in ("allow", "ask", "deny")),
+        dropped_dead=_dropped_dead(old, new),
     )
+
+
+def _dropped_dead(old: dict[str, Any], new: dict[str, Any]) -> tuple[str, ...]:
+    """Each rule the merge dropped because it can never match, as "<list> <rule>"."""
+    return tuple(f"{key} {rule}" for key in ("allow", "ask", "deny") for rule in _gone_dead(old, new, key))
+
+
+def _gone_dead(old: dict[str, Any], new: dict[str, Any], key: str) -> list[str]:
+    """The rules of one list the merge dropped because they can never match."""
+    there = new.get(key) or []
+    return [rule for rule in old.get(key) or [] if rule not in there and _dead_among(rule, there)]
 
 
 def _backup(file: Path, folder: Path, root: Path, now: float) -> Path:
@@ -558,7 +580,20 @@ def apply(
     # RULE: the old file is kept outside the repository before every change
     backup = _backup(file, folder, backup_root, clock()) if file.exists() else None
     _write(file, after)
+    _log_dropped(file, counts.dropped_dead)
     return replace(counts, created=outcome.created, backup=backup)
+
+
+def _log_dropped(file: Path, dropped_dead: tuple[str, ...]) -> None:
+    """Log each rule dropped as matching nothing, with the version that judgement rests on."""
+    # RULE: each rule dropped as matching nothing is logged with its text and the version it was judged on
+    for dropped in dropped_dead:
+        logging.getLogger(__name__).info(
+            "%s: dropped the %s rule, which matches nothing as Claude Code %s reads rules",
+            file,
+            dropped,
+            RULES_JUDGED_ON,
+        )
 
 
 def _kept_out(waiver: waivers.Waiver, settings: dict[str, Any], dry_run: bool) -> str:
