@@ -1,0 +1,5 @@
+[[rule]]
+name = "a record from before boot ids is never rebound"
+file = "src/claude_voice/rebind.py"
+find = '^    if not held\.get\("boot_id"\):$'
+replace = '    if False:'

@@ -78,6 +78,7 @@ from . import (
     procs,
     prompts,
     quiet,
+    rebind,
     redact,
     renames,
     restarts,
@@ -1054,7 +1055,8 @@ def build_server(
             except OSError:
                 log.exception("the record socket could not open; refused calls are not queued")
         # RULE: the bridge opens the claims door and refuses a caller it did not start
-        door = await _open_claims(manager.store, claims_socket, launched_roles, org_now, *holder_hooks)
+        look = rebinder(asyncio.get_running_loop()).look
+        door = await _open_claims(manager.store, claims_socket, launched_roles, org_now, *holder_hooks, look=look)
         starting = None
         if plugins_behind and not plugins_started:
             plugins_started.append(True)
@@ -1543,6 +1545,31 @@ def build_server(
             await tell_one(address(d), line)
 
     holder_hooks = (tell_old_holder, holder_still_for)
+
+    async def tell_rebind(role: str, line: str) -> None:
+        """Tell the managers of `role`'s programme that its woken process can't be told apart."""
+        held = manager.store.get_setting(f"role:{role}") or {}
+        chart, rows = org_now(), await asyncio.to_thread(reachable)
+        place = chart.place(held.get("folder"), [str(held.get("name") or role)])
+        for lead in managers_of(place.programme, rows, chart.placer()):
+            await tell_one(lead, line, what="a woken role")
+
+    def woken_kept(name: str, conversation: str, folder: str) -> bool:
+        """Whether Claude Code keeps the conversation as a background session of the role's name."""
+        try:
+            role_up.kept(role_up.Record(name, conversation, folder), waking())
+        except (role_up.Refused, RuntimeError):
+            return False
+        return True
+
+    def rebinder(loop: asyncio.AbstractEventLoop) -> rebind.Rebinder:
+        """The look the claims door makes for woken roles, telling managers on `loop`."""
+
+        def tell(role: str, line: str) -> None:  # on the door's thread
+            asyncio.run_coroutine_threadsafe(tell_rebind(role, line), loop)
+
+        is_claude = hook_records.claude_check(procs.claude_copies())
+        return rebind.Rebinder(manager.store, role_table, is_claude, woken_kept, tell)
 
     def never_asks(entry: dict[str, Any]) -> bool:
         """Whether a roles entry starts its session in the mode that never asks."""
@@ -2159,6 +2186,8 @@ def build_server(
         pid = int(found.get("pid") or 0)
         # RULE: a launched role keeps the process it started as
         held = {"name": name, "id": str(found.get("sessionId")), "pid": pid, "started": lineage.start_ticks(pid)}
+        # RULE: a launched role record keeps the boot it started under
+        held |= {"boot": rebind.boot_time(), "boot_id": rebind.boot_id()}
         # RULE: a role folder behind a link is recorded as the real folder
         real = await asyncio.to_thread(os.path.realpath, folder)  # Claude Code keys the transcript by it
         pinned: dict[str, Any] = {"folder": real}
@@ -3795,10 +3824,12 @@ async def _open_claims(
     chart: Callable[[], org.Chart],
     tell: Callable[[str, str], Coroutine[Any, Any, None]] | None = None,
     still_for: Callable[[str], float | None] = lambda _role: None,
+    look: Callable[[], None] = lambda: None,
 ) -> asyncio.AbstractServer | None:
     """The door roles claim issues through, or None where the bridge has no place for it or it
     cannot open. `tell(old, line)` gives a lapsed claim's old holder its line; `still_for(role)`
-    is how long the role has shown no movement, which lets its claim lapse."""
+    is how long the role has shown no movement, which lets its claim lapse. `look()` binds roles
+    woken by cv up to their new processes."""
     if path is None:
         return None
     is_claude = hook_records.claude_check(procs.claude_copies())
@@ -3809,6 +3840,8 @@ async def _open_claims(
             asyncio.run_coroutine_threadsafe(tell(old, line), loop)
 
     def who(pid: int | None) -> str | None:
+        # RULE: the claims door looks for woken roles before it names the caller
+        look()
         return claims_door.identify(pid, is_claude, lambda: launched().values())
 
     def manages(role: str) -> bool:

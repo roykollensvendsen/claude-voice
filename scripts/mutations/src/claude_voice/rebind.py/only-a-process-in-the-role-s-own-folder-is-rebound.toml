@@ -1,0 +1,5 @@
+[[rule]]
+name = "only a process in the role's own folder is rebound"
+file = "src/claude_voice/rebind.py"
+find = '^    if s\.cwd != held\.get\("folder"\):$'
+replace = '    if False:'

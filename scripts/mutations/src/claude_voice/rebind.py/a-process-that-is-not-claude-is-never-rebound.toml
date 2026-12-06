@@ -1,0 +1,5 @@
+[[rule]]
+name = "a process that is not claude is never rebound"
+file = "src/claude_voice/rebind.py"
+find = '^    if not is_claude\(s\.pid\):$'
+replace = '    if False:'

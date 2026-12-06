@@ -1,0 +1,5 @@
+[[rule]]
+name = "a launched role record keeps the boot it started under"
+file = "src/claude_voice/server.py"
+find = '^        held \|= \{"boot": rebind\.boot_time\(\), "boot_id": rebind\.boot_id\(\)\}$'
+replace = '        pass'
