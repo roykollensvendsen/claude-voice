@@ -61,6 +61,23 @@ async def test_the_bridge_lets_a_launched_role_free_claims_by_the_name_its_recor
     assert said == {"ok": True, "say": "owner/repo#7 is free again."}
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="the door needs SO_PEERCRED")
+async def test_the_claims_door_looks_for_woken_roles_before_it_names_the_caller(tmp_path, monkeypatch):
+    """A role woken by cv up is bound on its very first call, not on a later one."""
+    store = Store(tmp_path / "b.db")
+    steps: list[str] = []
+    monkeypatch.setattr(claims_door, "identify", lambda pid, is_claude, roles: steps.append("named") or "b6")
+    path = tmp_path / "run" / "claims.sock"
+    door = await server._open_claims(store, path, dict, lambda: org.Chart([]), look=lambda: steps.append("looked"))
+    assert door is not None
+    try:
+        said = await asyncio.to_thread(claims_door.ask, path, REQUEST)
+    finally:
+        door.close()
+        await door.wait_closed()
+    assert steps == ["looked", "named"] and said["ok"]
+
+
 def test_the_takeover_line_reaches_only_the_sessions_the_bridge_launched_as_the_old_holder():
     launched = {"s5": ("b5", None), "s6": ("b6", None), "s5b": ("b5", None)}
     rows = [{"sessionId": s, "name": f"n-{s}"} for s in ("s5", "s6", "s5b", "stranger")]
