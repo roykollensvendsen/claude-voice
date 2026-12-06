@@ -1,0 +1,5 @@
+[[rule]]
+name = "a machine that turns away the hub's key is said to need pairing again"
+file = "src/claude_voice/machines.py"
+find = '^        if response\.status_code == 401:$'
+replace = '        if False:'
