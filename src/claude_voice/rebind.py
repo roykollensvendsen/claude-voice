@@ -99,13 +99,8 @@ class Kernel:
 
 
 def shapes(held: dict[str, Any]) -> list[tuple[str, ...]]:
-    """The arguments a woken role's process runs with: those `cv up` and `cv up --all` build."""
-    conversation = str(held.get("id"))
-    out: list[tuple[str, ...]] = [("--bg", "--resume", conversation)]
-    if held.get("model"):
-        tail = ("--settings", str(held["settings"])) if isinstance(held.get("settings"), str) else ()
-        out.append(("--resume", conversation, "-n", str(held.get("name")), "--model", str(held["model"]), *tail))
-    return out
+    """The arguments a woken role's process runs with: the ones `cv up` builds, and no other."""
+    return [("--bg", "--resume", str(held.get("id")))]
 
 
 def dead(held: dict[str, Any], kernel: Kernel) -> bool:
