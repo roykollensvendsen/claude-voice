@@ -1,0 +1,5 @@
+[[rule]]
+name = "a lost role running another conversation is not said to be back"
+file = "src/claude_voice/roster.py"
+find = '^    back = sorted\(r\.role for r in after if r\.state == RUNNING and lost\.get\(\(r\.organisation, r\.role\)\) == r\.conversation\)$'
+replace = '    back = sorted(r.role for r in after if r.state == RUNNING and (r.organisation, r.role) in lost)'

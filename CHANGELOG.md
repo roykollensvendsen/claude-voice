@@ -12,6 +12,8 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   only rows the bridge checked, in tmux, on the owner's model, managers first.
   It prints one line naming each one it did not bring back, and why.
   `[recovery] skip` and `[recovery] home` set what it may bring back (#627).
+- The voice hears once, as `sessions_back` on `whats_new`, which sessions a crash
+  took are running their same conversation again (#627).
 - Each row in the sessions file says how its session left: `ended` on purpose, or `lost`
   with its tmux server or the machine. A row is `checked` only while the bridge itself sees
   Claude Code's own program working in a folder the org chart knows (#627).
