@@ -1,0 +1,5 @@
+[[rule]]
+name = "a sign-in racing a rotation leaves no row"
+file = "src/claude_voice/store.py"
+find = 'if stored is not None and stored != mark:'
+replace = 'if False:'
