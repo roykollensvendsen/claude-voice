@@ -1,0 +1,5 @@
+[[rule]]
+name = "an opencode request every role refuses is rejected without asking"
+file = "src/claude_voice/opencode_answers.py"
+find = '^    if verdicts and len\(reasons\) == len\(verdicts\):$'
+replace = "    if False:"

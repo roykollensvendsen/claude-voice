@@ -1,0 +1,5 @@
+[[rule]]
+name = "only an offered request takes an answer from the voice"
+file = "src/claude_voice/opencode_answers.py"
+find = '^    if route is not None and route\.way != "offer":$'
+replace = "    if False:"

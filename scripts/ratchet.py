@@ -110,6 +110,8 @@ LAYERS = {
             "denials",
             # a builder's own repository, which the push guard holds it to
             "home_repo",
+            # how the hub may answer an OpenCode approval
+            "opencode_answers",
         ),
         0,
     ),
