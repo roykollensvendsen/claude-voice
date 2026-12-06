@@ -64,6 +64,17 @@ SHAPE = (
 #: Shells that run a command line given to them with -c.
 SHELLS = frozenset({"sh", "bash", "dash", "zsh", "ksh"})
 OWN_CLONE = "own-clone"
+#: The mode for a builder: its own branches go to origin with no box, and every other push is
+#: refused (sessions-live-where-they-work v1.4).
+BRANCHES = "branches"
+#: The only options a push may carry in branches mode; git's own options before `push` are refused.
+BRANCH_OPTIONS = frozenset({"-u", "--set-upstream", "-q", "--quiet", "-v", "--verbose"})
+#: Branches no builder pushes, beside origin's default branch, which is read from the clone.
+KEPT = frozenset({"main", "master"})
+#: The manager's batch branches.
+BATCH = "integration/"
+#: A branch or source as a builder writes one: no glob, range, reflog or other ref syntax.
+BRANCH_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]*")
 #: The mode for a role that brings its own settings and no guard: only branch deletes are judged.
 NO_DELETES = "no-deletes"
 #: Options of a push that delete branches on the remote, without their dashes. Git takes any
@@ -672,6 +683,96 @@ def _own_clone(
     return ("ask", why)
 
 
+def _kept(git: Callable[..., str | None]) -> frozenset[str] | None:
+    """The branches no builder pushes: main, master and origin's default branch as the clone
+    knows it, or None when the clone does not know that branch."""
+    head = git("symbolic-ref", "--short", "refs/remotes/origin/HEAD") or ""
+    return KEPT | {head.removeprefix("origin/")} if head.startswith("origin/") else None
+
+
+def _destination(spec: str, git: Callable[..., str | None]) -> str | None:
+    """The branch of origin a refspec writes, or None when it may write anything else: a full
+    `<src>:refs/heads/<name>`, or a bare branch of this clone while origin has no push refspec."""
+    src, colon, dst = spec.partition(":")
+    if colon:
+        name = dst.removeprefix("refs/heads/")
+        full = dst.startswith("refs/heads/") and BRANCH_NAME.fullmatch(src) and BRANCH_NAME.fullmatch(name)
+        return name if full else None
+    name = spec.removeprefix("refs/heads/")
+    # RULE: a bare branch is refused while origin has a push refspec of its own
+    if git("config", "--get-all", "remote.origin.push") is not None or not BRANCH_NAME.fullmatch(name):
+        return None
+    branch = git("rev-parse", "--verify", "--quiet", f"refs/heads/{name}")
+    tag = git("rev-parse", "--verify", "--quiet", f"refs/tags/{name}")
+    return name if branch is not None and tag is None else None
+
+
+def _own_branch_push(
+    command: str, push: Push, upstream: str, remote_url: Callable[[str], str | None], git: Callable[..., str | None]
+) -> str | None:
+    """Why a push in branches mode is refused, or None when it goes with no box."""
+    why = _options_refused(command, push)
+    if why:
+        return why
+    positional = _positional(push.args)
+    if positional[:1] != ["origin"] or len(positional) < 2:
+        return "it does not name origin and a branch"
+    return _origin_refused(remote_url, upstream) or _specs_refused(positional[1:], git)
+
+
+def _options_refused(command: str, push: Push) -> str | None:
+    """Why a branches-mode push carries too much: a git option before `push`, or a push option
+    beyond the few."""
+    # RULE: a push option or git option outside the few is refused
+    if _segments(command)[-1][:2] != ["git", "push"] or any(
+        word.startswith("-") and word not in BRANCH_OPTIONS for word in push.args
+    ):
+        return "it carries an option beyond -u, -q and -v, or a git option before push"
+    return None
+
+
+def _origin_refused(remote_url: Callable[[str], str | None], upstream: str) -> str | None:
+    """Why origin is not the role's own repository, by every address a push to it really uses."""
+    urls = (remote_url("origin") or "").splitlines()
+    # RULE: a clone whose origin is not the role's repository pushes nothing
+    if not urls or not all(same_repository(url, upstream) for url in urls):
+        return f"origin does not push only to {upstream}"
+    return None
+
+
+def _specs_refused(specs: list[str], git: Callable[..., str | None]) -> str | None:
+    """Why a refspec of a branches-mode push may write a ref no builder writes, or None."""
+    kept = _kept(git)
+    if kept is None:
+        return "the clone does not know origin's default branch; run `git remote set-head origin --auto`"
+    for spec in specs:
+        name = _destination(spec, git)
+        # RULE: only a branch of this clone reaches a branch of origin
+        if name is None:
+            return f"{spec} is not a branch of this clone, or `<src>:refs/heads/<name>` in full"
+        # RULE: main master and batch branches are never pushed
+        if name in kept or name.startswith(BATCH):
+            return f"{name} is not a builder's branch"
+    return None
+
+
+def _in_branches(
+    command: str,
+    push: Push,
+    plain: bool,
+    reader: Reader | None,
+    git: Callable[..., str | None] | None,
+    upstream: str,
+) -> tuple[str, str] | None:
+    """A push in branches mode: None for a builder's own branch, and otherwise a refusal."""
+    if not plain or reader is None or git is None:
+        why: str | None = f"it is not a lone push the guard can read, such as {SHAPE}"
+    else:
+        why = _own_branch_push(command, push, upstream, reader[0], git)
+    # RULE: any other push is refused not asked
+    return ("deny", f"This push is refused: {why}. A builder pushes `git push -u origin <branch>`.") if why else None
+
+
 def decide(
     command: str,
     upstream: str,
@@ -684,8 +785,10 @@ def decide(
     deletes_set_up: Callable[[str | None, str | None], bool] | None = None,
     merges: bool = False,
     merges_only: bool = False,
+    branches: Callable[[str | None], Callable[..., str | None]] | None = None,
 ) -> tuple[str, str] | None:
     """("deny" or "ask", why) for a command with a push or a merge in it, or None when it may run.
+    `branches`, given in branches mode, runs git in the folder a push runs in.
     `in_folder` reads another folder's remotes, or answers None when it cannot; `alias` reads
     what a git alias runs. With `only_deletes`, a readable push is judged only on whether it
     deletes a branch. `deletes_set_up(folder, remote)` says whether the clone's own settings
@@ -707,6 +810,9 @@ def decide(
     if only_deletes:
         # RULE: without the guard a push the guard cannot read is refused
         return None if plain else ("deny", f"This push is not in a plain shape the guard can judge. Run {SHAPE}.")
+    if branches is not None:
+        reader = _reader_for(folder, (remote_url, default_remote), in_folder)
+        return _in_branches(command, pushes[0], plain, reader, branches(folder), upstream)
     return _by_remotes(pushes[0], plain, folder, upstream, own_clone, (remote_url, default_remote), in_folder)
 
 
@@ -796,9 +902,11 @@ def answer(
     merges: bool = False,
     merges_only: bool = False,
     stay_in: str | None = None,
+    branches: bool = False,
 ) -> dict[str, Any]:
     """Claude Code's hook answer: a refusal, a question, or nothing so the command runs.
-    `stay_in` is a builder's own folder: its gh and git stay with the upstream there."""
+    `stay_in` is a builder's own folder: its gh and git stay with the upstream there. With
+    `branches`, a builder's own branch goes to origin and any other push is refused."""
     if hook_input.get("tool_name") != "Bash":
         return {}
     command = str((hook_input.get("tool_input") or {}).get("command", ""))
@@ -820,6 +928,9 @@ def answer(
         path = cwd if folder is None else os.path.join(cwd, os.path.expanduser(folder))
         return _configured_deletes(_git_at(path), remote or _reader(path)[1]())
 
+    def git_in(folder: str | None) -> Callable[..., str | None]:
+        return _git_at(cwd if folder is None else os.path.join(cwd, os.path.expanduser(folder)))
+
     remote_url, default_remote = _reader(cwd)
     verdict = decide(
         command,
@@ -833,6 +944,7 @@ def answer(
         deletes_set_up=deletes_set_up,
         merges=merges,
         merges_only=merges_only,
+        branches=git_in if branches else None,
     )
     return _said(verdict)
 
@@ -869,6 +981,7 @@ def main() -> int:
         merges=options.merges,
         merges_only=mode == MERGES_ONLY,
         stay_in=options.stay_in,
+        branches=mode == BRANCHES,
     )
     if out:
         sys.stdout.write(json.dumps(out))

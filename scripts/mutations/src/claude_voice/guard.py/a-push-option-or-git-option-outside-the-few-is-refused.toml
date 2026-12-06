@@ -1,0 +1,5 @@
+[[rule]]
+name = "a push option or git option outside the few is refused"
+file = "src/claude_voice/guard.py"
+find = '^    if _segments\(command\)\[-1\]\[:2\] != \["git", "push"\] or any\($'
+replace = '    if any('
