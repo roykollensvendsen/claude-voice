@@ -239,6 +239,8 @@ What the batches have taught us:
   doc tests.
 - When members are waiting, the next batch is built right after a merge, not at
   a fixed hour.
+- Finish a resolved pick with `git commit --no-edit`; never set `core.editor`.
+  The session hook refuses a git setting that runs a program.
 
 A session the bridge starts for a role on this repository cannot merge either.
 Before each shell command, the guard refuses `gh pr merge` in any spelling, and
