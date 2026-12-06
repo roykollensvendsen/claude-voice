@@ -92,7 +92,38 @@ def test_a_live_file_rewritten_with_another_conversation_clears_checked():
     rewritten = roster.seen(before, [live("shop", "id-2")], solo, LATER, look())
     assert [(r.conversation, r.checked) for r in rewritten] == [("id-2", "")]
     again = roster.seen(rewritten, [live("shop", "id-2")], solo, LATER, look())
-    assert [r.checked for r in again] == ["yes"]  # one fresh look that agrees checks it again
+    assert [r.checked for r in again] == [""]  # the process stays bound to its first conversation
+
+
+def test_a_process_stays_bound_to_its_first_conversation_under_any_name():
+    before = running(live("shop", "id-1"))
+    planted = roster.seen(before, [live("new-lane", "id-2")], solo, LATER, look())
+    assert {r.role: (r.conversation, r.checked) for r in planted}["new-lane"] == ("id-2", "")
+    again = roster.seen(planted, [live("new-lane", "id-2")], solo, LATER, look())
+    assert {r.role: r.checked for r in again}["new-lane"] == ""
+
+
+def test_a_new_process_with_the_same_pid_starts_its_own_binding():
+    before = running(live("shop", "id-1"))
+    restarted = roster.Look(
+        boot=BOOT, server_up=lambda key: True, vouch=lambda d: roster.Vouched("", "101", "88", SERVER)
+    )
+    after = roster.seen(before, [live("shop", "id-2")], solo, LATER, restarted)
+    assert [(r.conversation, r.checked) for r in after] == [("id-2", "yes")]
+
+
+def test_the_live_file_read_is_the_one_named_after_the_pid(tmp_path):
+    (tmp_path / "101.json").write_text('{"pid": 101, "sessionId": "a"}', encoding="utf-8")
+    (tmp_path / "planted.json").write_text('{"pid": 102, "sessionId": "b"}', encoding="utf-8")
+    (tmp_path / "103.json").write_text('{"pid": 104, "sessionId": "c"}', encoding="utf-8")
+    kernel = roster._Kernel(tmp_path)
+    assert (kernel.own(101), kernel.own(102), kernel.own(104), kernel.own(103)) == ("a", None, None, None)
+
+
+def test_a_live_file_not_named_after_its_pid_is_not_checked(place):
+    versions, repo = place
+    proc = Proc(str(versions / "2.1.337"), repo, own="id-9")
+    assert judge(live("shop", "id-1", cwd=repo), proc, versions).why == "its live file is not its own"
 
 
 def test_a_checked_row_keeps_checked_only_while_every_look_agrees():
@@ -125,8 +156,11 @@ def test_the_new_fields_are_read_back_as_written(tmp_path):
 class Proc:
     """A stand-in for /proc, holding one process."""
 
-    def __init__(self, exe, cwd, start="77", tmux=SERVER, pid=101):
-        self.pid, self.held = pid, {"exe": exe, "cwd": cwd, "start": start, "tmux": tmux}
+    def __init__(self, exe, cwd, start="77", tmux=SERVER, pid=101, own="id-1"):
+        self.pid, self.held = pid, {"exe": exe, "cwd": cwd, "start": start, "tmux": tmux, "own": own}
+
+    def own(self, pid):
+        return self._get(pid, "own")
 
     def _get(self, pid, key):
         return self.held[key] if pid == self.pid else None
