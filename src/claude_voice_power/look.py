@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from .logind import Logind
+from .logind import Logind, Session
 
 IDLE_LIMIT_USEC = 10 * 60 * 1_000_000  # a guess: ten minutes without input means nobody is at it
 
@@ -32,13 +32,8 @@ def look(logind: Logind, machine: str, now_usec: int, check_inhibitors: bool = T
             remote.append(session.name)
         elif not session.graphical:
             text.append(f"{session.name} on {session.tty or 'a text login'}")
-        elif session.locked or not session.active:
-            # RULE: a locked screen with a login open needs the machine name in the yes
-            found.needs_name = True
-            found.notes.append(f"{machine}'s screen is locked, with {session.name} logged in")
-        elif not (session.idle and session.idle_since and now_usec - session.idle_since >= IDLE_LIMIT_USEC):
-            # RULE: a machine in use by someone at it is never shut down or restarted
-            found.refused = f"Someone is using {machine} right now, so I'll leave it."
+        else:
+            _judge_seat(found, session, machine, now_usec)
     if remote:
         found.notes.append(f"{len(remote)} remote login: {', '.join(remote)}")
     if text:
@@ -50,6 +45,22 @@ def look(logind: Logind, machine: str, now_usec: int, check_inhibitors: bool = T
     if check_inhibitors:
         _note_inhibitors(found, logind)
     return found
+
+
+def _judge_seat(found: Look, session: Session, machine: str, now_usec: int) -> None:
+    """A login at the machine's own screen: locked, or in use by someone sitting at it."""
+    if session.locked or not session.active:
+        # RULE: a locked screen with a login open needs the machine name in the yes
+        found.needs_name = True
+        found.notes.append(f"{machine}'s screen is locked, with {session.name} logged in")
+    elif not _idle_past_limit(session, now_usec):
+        # RULE: a machine in use by someone at it is never shut down or restarted
+        found.refused = f"Someone is using {machine} right now, so I'll leave it."
+
+
+def _idle_past_limit(session: Session, now_usec: int) -> bool:
+    """Whether the session has had no input for IDLE_LIMIT_USEC or longer."""
+    return bool(session.idle and session.idle_since and now_usec - session.idle_since >= IDLE_LIMIT_USEC)
 
 
 def _note_inhibitors(found: Look, logind: Logind) -> None:
