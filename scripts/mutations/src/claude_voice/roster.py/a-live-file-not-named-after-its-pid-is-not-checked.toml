@@ -1,0 +1,5 @@
+[[rule]]
+name = "a live file not named after its pid is not checked"
+file = "src/claude_voice/roster.py"
+find = '^    if proc\.own\(pid\) != str\(d\.get\("sessionId"\) or ""\):$'
+replace = '    if False:'
