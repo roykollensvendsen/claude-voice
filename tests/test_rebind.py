@@ -139,7 +139,8 @@ def test_the_tmux_shape_cv_up_all_builds_is_matched_by_the_command_line(tmp_path
 def test_a_forged_live_file_naming_the_id_with_another_command_line_is_not_bound(tmp_path):
     live = tmp_path / "sessions"
     live.mkdir()
-    (live / f"{NEW_PID}.json").write_text(json.dumps({"pid": NEW_PID, "sessionId": ID, "cwd": FOLDER}))
+    forged = json.dumps({"pid": NEW_PID, "sessionId": ID, "cwd": FOLDER})
+    (live / f"{NEW_PID}.json").write_text(forged, encoding="utf-8")
     world = World(tmp_path, [seen(argv=(CLI, "--remote-control"))])
     world.binder().look()
     assert bound_to(world) == OLD_PID and world.asked == []
