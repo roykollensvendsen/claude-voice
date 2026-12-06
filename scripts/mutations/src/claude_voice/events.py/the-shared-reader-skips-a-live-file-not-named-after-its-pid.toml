@@ -1,0 +1,5 @@
+[[rule]]
+name = "the shared reader skips a live file not named after its pid"
+file = "src/claude_voice/events.py"
+find = '^        if f\.stem != str\(pid\):$'
+replace = '        if False:'
