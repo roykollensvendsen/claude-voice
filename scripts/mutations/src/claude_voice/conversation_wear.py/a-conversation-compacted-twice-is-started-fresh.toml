@@ -1,0 +1,5 @@
+[[rule]]
+name = "a conversation compacted twice is started fresh"
+file = "src/claude_voice/conversation_wear.py"
+find = '^        if self\.compactions > MOST_COMPACTIONS:$'
+replace = '        if False:'
