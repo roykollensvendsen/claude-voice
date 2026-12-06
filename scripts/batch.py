@@ -75,6 +75,7 @@ import functools
 import importlib.util
 import json
 import re
+import string
 import subprocess
 import sys
 from collections.abc import Callable, Iterable, Sequence
@@ -299,10 +300,16 @@ def pinned(members: Iterable[Member]) -> list[str]:
     return out
 
 
-def branch_name(taken: set[str]) -> str:
+def branch_name(taken: set[str], rebuild: int | None = None) -> str:
     """integration/batch<N>, one past the highest batch number among the names `taken`.
 
-    batch11c, a rebuild of batch 11, counts as 11; a name with no batch number counts as none."""
+    batch11c, a rebuild of batch 11, counts as 11; a name with no batch number counts as none.
+    With `rebuild`, the batch skill's rebuild name instead: that number with the first letter
+    from b on that no name in `taken` holds, so an older batch branch is never pushed over."""
+    if rebuild is not None:
+        # RULE: a rebuilt batch keeps its number and takes the next free letter
+        letter = next(c for c in string.ascii_lowercase[1:] if f"{BATCH}batch{rebuild}{c}" not in taken)
+        return f"{BATCH}batch{rebuild}{letter}"
     numbers = [int(m.group(1)) for name in taken if (m := NUMBERED.fullmatch(name))]
     # RULE: the batch branch is numbered one past the highest batch and never reuses a name
     highest = max(numbers, default=0)
@@ -803,9 +810,17 @@ class Where:
 
 
 def build(
-    gh: Gh, repo: str, url: str, work: Path, body_file: Path, where: Where, owner_yes: Sequence[str]
+    gh: Gh,
+    repo: str,
+    url: str,
+    work: Path,
+    body_file: Path,
+    where: Where,
+    owner_yes: Sequence[str],
+    rebuild: int | None = None,
 ) -> list[str]:
-    """Build the batch in `work`, a new clone of `url`, and return the two commands that publish it."""
+    """Build the batch in `work`, a new clone of `url`, and return the two commands that publish it.
+    With `rebuild`, it is that batch built again, under its number and the next free letter."""
     vouched = attested(owner_yes)
     built = datetime.now().astimezone().isoformat()
     rows = read_jsonl(where.state / CHECKS_LOG)
@@ -845,7 +860,7 @@ def build(
             "the batch would fail the quality job: " + "; ".join(found) + "; split it in the member that adds it"
         )
     heads = git(work, "ls-remote", "--heads", "origin", f"{BATCH}*")
-    branch = branch_name({line.split("refs/heads/")[-1] for line in heads.splitlines()})
+    branch = branch_name({line.split("refs/heads/")[-1] for line in heads.splitlines()}, rebuild)
     git(work, "branch", branch, tip)
     record = Recorded(branch, base, entries)
     kept = local_record(where.state, branch)
@@ -1070,6 +1085,7 @@ def main(argv: Sequence[str] | None = None, gh: Gh = real_gh) -> int:
     one.add_argument("--body", type=Path, required=True, help="where to write the batch's body")
     one.add_argument("--owner-yes", action="append", default=[], metavar="N:SHA")
     one.add_argument("--origin", help="where to clone from; GitHub's address for --repo when left out")
+    one.add_argument("--rebuild", type=int, metavar="N", help="build batch N again, as batchNb, then c")
     for name in ("bisect", "merge-list", "verify", "close"):
         step = steps.add_parser(name)
         step.add_argument("--pr", type=int, required=True, help="the batch's pull request")
@@ -1085,7 +1101,7 @@ def main(argv: Sequence[str] | None = None, gh: Gh = real_gh) -> int:
     try:
         if args.step == "build":
             url = args.origin or json.loads(gh(["repo", "view", args.repo, "--json", "sshUrl"]))["sshUrl"]
-            lines = build(gh, args.repo, url, args.work, args.body, where, args.owner_yes)
+            lines = build(gh, args.repo, url, args.work, args.body, where, args.owner_yes, args.rebuild)
         elif args.step == "bisect":
             lines = [bisect(gh, args.repo, args.pr, args.work, args.copy, args.command, _run)]
         elif args.step == "merge-list":
