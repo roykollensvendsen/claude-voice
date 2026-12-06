@@ -114,6 +114,9 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The phone page's yes for a refused call follows the page secret while the bridge runs.
+  `claude-voice page-secret new` turns it on without a restart, and a removed secret turns
+  it off at once. Before, the bridge decided once, when it started (#623).
 - A paired machine that turns away the hub's key, such as a phone whose app was
   installed fresh, is no longer reported as asleep or offline. The voice says the
   machine was probably reinstalled and how to pair it again. `machines list`

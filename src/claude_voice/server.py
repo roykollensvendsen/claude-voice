@@ -3488,7 +3488,7 @@ def _refusals(
     store: Store,
     matched: Callable[[denials.Refusal], None],
     tell: Callable[[str, str], None],
-    yes_on: bool,
+    yes_on: bool | Callable[[], bool],
 ) -> hook_records.Refusals | None:
     """The owner's queue of refused calls, or None where the bridge was given no place for it.
     The copies of Claude Code a session may run are found once, as the bridge starts; the
@@ -3511,7 +3511,7 @@ def _refusals(
     )
 
 
-def _page_yes(oauth: OAuthProvider | None, watcher: events.LiveWatcher, yes_on: bool) -> bool:
+def _page_yes(oauth: OAuthProvider | None, watcher: events.LiveWatcher, yes_on: bool) -> bool | Callable[[], bool]:
     """Whether the page's yes is taken, wired to the page secret a served bridge holds."""
     page = oauth.page_secret if oauth is not None else None
     if page is None:
@@ -3519,7 +3519,8 @@ def _page_yes(oauth: OAuthProvider | None, watcher: events.LiveWatcher, yes_on: 
     # each change the bridge sees is news for the voice, never naming it (#623 k1)
     page.on_change = lambda said: watcher.record("claude-voice", "page_secret", said)
     # A served bridge without a usable page secret never takes the page's yes (#623 p2).
-    return page_secret.phone_yes(yes_on, page)
+    # RULE: the phone's yes follows the page secret while the bridge runs
+    return lambda: page_secret.phone_yes(yes_on, page)
 
 
 def _session_teller(
