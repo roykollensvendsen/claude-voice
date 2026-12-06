@@ -43,14 +43,19 @@ BRIDGE_KINDS = {
 
 def read_registry(live_dir: Path) -> list[dict[str, Any]]:
     """Every readable entry in Claude Code's registry of sessions, each with a whole-number pid,
-    whether its process still runs or not. The one reader of those files (#286)."""
+    whether its process still runs or not. The one reader of those files (#286). Claude Code
+    names each file after its process, so a file under any other name is not that process's
+    record and is skipped (#639)."""
     out = []
     for f in sorted(live_dir.glob("*.json")) if live_dir.is_dir() else []:
         try:
             d = json.loads(f.read_text(encoding="utf-8"))
-            int(d["pid"])
+            pid = int(d["pid"])
         except (ValueError, KeyError, TypeError, OSError):
             continue  # unreadable
+        # RULE: the shared reader skips a live file not named after its pid
+        if f.stem != str(pid):
+            continue
         out.append(d)
     return out
 
