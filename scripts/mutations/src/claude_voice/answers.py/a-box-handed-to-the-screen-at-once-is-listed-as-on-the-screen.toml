@@ -1,0 +1,5 @@
+[[rule]]
+name = "a box handed to the screen at once is listed as on the screen"
+file = "src/claude_voice/answers.py"
+find = '^\s*return _held\(book, p\) or p\.get\("state"\) == "on_screen"$'
+replace = '    return _held(book, p)'

@@ -1,0 +1,5 @@
+[[rule]]
+name = "the sweep keeps a box on the screen past the grace time"
+file = "src/claude_voice/prompts.py"
+find = '^\s*if prompt\.get\("state"\) == "on_screen":$'
+replace = '        if False:'
