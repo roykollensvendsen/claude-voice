@@ -1,0 +1,5 @@
+[[rule]]
+name = "only a process Claude Code keeps as the role is rebound"
+file = "src/claude_voice/rebind.py"
+find = '^        hits = \[s for s in found if fits\(held, s, self\.kernel, self\.is_claude\) and self\.kept\(\*record\)\]$'
+replace = '        hits = [s for s in found if fits(held, s, self.kernel, self.is_claude)]'

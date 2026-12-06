@@ -31,8 +31,8 @@ ASK_SECONDS = 5.0
 
 NOT_BOUND = (
     "Refused: this process is not a role the bridge started, so it can hold no claim."
-    " A role brought back with cv up is not known here yet: start it fresh with start_role,"
-    " or its claim lapses after two hours without movement."
+    " A role brought back with cv up is known again once the bridge can prove its new process."
+    " If that fails, start it fresh with start_role, or its claim lapses after two hours without movement."
 )
 NO_BRIDGE = "No bridge is listening for claims here; is it running on this machine?"
 NO_DOOR_HERE = "Claims are not available on Windows: this system cannot name the process that asks."

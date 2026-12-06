@@ -27,6 +27,10 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 - A plugin's approval keeps the commit it was given at, and when. `plugins_status`
   flags a plugin approved at newer code than it runs. Nothing that decides whether a
   plugin runs reads the commit (#626).
+- A role brought back with `cv up` can hold and release its own claims again. On its
+  next claim call, the bridge binds the role to its new process, but only when the
+  kernel and Claude Code's own list prove it is that role woken. A record now keeps
+  the boot it was made under, so this also works after a reboot (#622).
 - The bridge's log has one line when a client opens a listen stream, naming
   the changes it asks to hear about. A second line, when the stream closes,
   counts the tool list changes sent meanwhile (#405).
