@@ -106,6 +106,7 @@ from .oauth import ACCESS_TTL, MIN_ACCESS_TTL, SCOPE, OAuthProvider, PublicClien
 from .presence import Presence
 from .serve import idle_watch as idle_watch_step  # `idle_watch` names a build_server argument
 from .serve import news_watch, refusal_watch
+from .serve import stalled_watch as stalled_watch_step  # `stalled_watch` names a build_server argument
 from .sessions import SessionBusy, SessionClosed, SessionManager
 from .store import SessionNotFound, Store
 from .terminals import NOT_LOCAL, Terminals
@@ -1325,8 +1326,6 @@ def build_server(
 
     stalled_settings = repos.stalled_prompt
     watching_stalled, read_tmux = _stalled_parts(stalled_watch, stalled_tmux, stalled_settings.after_min, manager.clock)
-    panes = renames.Tmux(run=read_tmux)  # only ever asked where a session runs, never to type
-    approvals_seen: dict[str, float] = {}  # when each of the bridge's own approvals was first seen
 
     def managers_of(programme: org.Programme | None, rows: list[dict[str, Any]], place: Any) -> list[str]:
         """The names the running sessions of `programme`'s manager role answer to."""
@@ -1338,103 +1337,6 @@ def build_server(
             return at.programme is programme and at.role is not None and at.role.code == "manager"
 
         return [address(d) for d in rows if leads(d)]
-
-    def pane_question(d: dict[str, Any]) -> stalled.Asked | None:
-        """The question on the session's tmux pane, read and never typed into; None when it is
-        in no pane or shows none."""
-        found = panes.pane(int(d["pid"])) if d.get("pid") else None
-        if found is None:
-            return None
-        try:
-            return stalled.parse_pane(stalled.read_pane(found[1], read_tmux))
-        except (OSError, subprocess.SubprocessError):
-            return None
-
-    def live_question(d: dict[str, Any]) -> stalled.Asked | None:
-        """What a waiting session asks: from the prompt the bridge holds or its transcript, else
-        from its pane."""
-        box = answers.waiting_on(d, prompt_book, projects_dir)
-        if box and box.get("question"):
-            return stalled.Asked(str(box["question"]), [str(o.get("label")) for o in box["options"]])
-        held = prompt_book.items.get(box["prompt_id"]) if box and box.get("prompt_id") else None
-        if held is not None:
-            return stalled.Asked(f"{held.get('tool')}: {held.get('input')}", ["Yes", "No"])
-        return pane_question(d)
-
-    def holds(sid: str) -> bool:
-        """Whether a hook holds a prompt of this session, so it can be answered by voice."""
-        open_ones = (p for p in prompt_book.items.values() if p["session"] == sid and p["answer"] is None)
-        return any(prompt_book.hook_waits(p) for p in open_ones)
-
-    def waiting_now() -> list[tuple[stalled.Waiting, list[str]]]:
-        """Each prompt a session waits on, with the names its manager answers to."""
-        chart = org_now()
-        rows = reachable()
-        place = chart.placer()
-        out = []
-        for d in rows:
-            changed = d.get("statusUpdatedAt")
-            if d.get("status") != "waiting" or not isinstance(changed, int | float):
-                continue
-            at = place(d)
-            names = managers_of(at.programme, rows, place)
-            sid = str(d.get("sessionId"))
-            text_ok = at.programme is None or at.programme.stalled_prompt_text
-            item = stalled.Waiting(
-                f"{sid}:{changed}",
-                str(d.get("name")),
-                changed / 1000,
-                functools.partial(live_question, d),
-                holds(sid),
-                text_ok,
-                bool(names),
-            )
-            out.append((item, names))
-        pending = manager.approvals.pending() if manager.approvals is not None else []
-        now = manager.clock()
-        for key in list(approvals_seen):
-            if key not in {r["id"] for r in pending}:
-                del approvals_seen[key]
-        for req in pending:
-            since = approvals_seen.setdefault(req["id"], now)
-            # RULE: an approval for an unknown session does not silence the others
-            try:
-                own = store.get_session(req["session_id"])
-            except SessionNotFound:
-                own = {}
-            at = place({"cwd": own.get("project_path"), "name": own.get("label")})
-            names = managers_of(at.programme, rows, place)
-            asked = stalled.Asked(f"{req.get('tool')}: {req.get('input')}", ["Yes", "No"])
-            text_ok = at.programme is None or at.programme.stalled_prompt_text
-            path = own.get("project_path")
-            label = str(own.get("label") or (Path(str(path)).name if path else "a session"))
-            key = f"approval:{req['id']}"
-            read = functools.partial(stalled.same, asked)
-            item = stalled.Waiting(key, label, since, read, True, text_ok, bool(names))
-            out.append((item, names))
-        return out
-
-    def stalled_now() -> list[tuple[str, str]]:
-        """Each line for a manager, with the name it goes to; the voice's lines are recorded here."""
-        found = waiting_now()
-        names = {item.key: who for item, who in found}
-        away = PRESENCE[0].away(app_open=api.HUB.listening())
-        to_managers, to_voice = watching_stalled.look([item for item, _ in found], away)
-        with looking:  # a look writes the same database; wait for it rather than share it
-            for text in to_voice:
-                watcher.record("claude-voice", "stalled_prompt", text)
-        return [(name, line) for item, line in to_managers for name in names.get(item.key, [])]
-
-    async def tell_stalled() -> None:
-        """Say once that a session has waited past the limit on a question while nobody is at
-        the laptop (docs/event-api.md, "A question left waiting")."""
-        if not stalled_settings.enabled:
-            return
-        for name, line in await asyncio.to_thread(stalled_now):
-            # RULE: a line to a manager about a waiting question never holds up the watch
-            sent = asyncio.ensure_future(tell_one(name, line))
-            in_flight.add(sent)
-            sent.add_done_callback(in_flight.discard)
 
     async def tell_one(name: str, line: str, what: str = "a waiting question") -> None:
         """Send one session one line, giving up after a while: it may still arrive, so it is
@@ -2938,6 +2840,23 @@ def build_server(
         watching_idle=watching_idle,
         watching_one_idle=watching_one_idle,
         watching_quiet=watching_quiet,
+    )
+    tell_stalled = stalled_watch_step.register(
+        watcher=watcher,
+        looking=looking,
+        in_flight=in_flight,
+        prompt_book=prompt_book,
+        projects_dir=projects_dir,
+        manager=manager,
+        store=store,
+        presence=PRESENCE,
+        org_now=org_now,
+        managers_of=managers_of,
+        reachable=reachable,
+        tell_one=tell_one,
+        stalled_settings=stalled_settings,
+        watching_stalled=watching_stalled,
+        read_tmux=read_tmux,
     )
 
     @tool(annotations=READ_ONLY)
