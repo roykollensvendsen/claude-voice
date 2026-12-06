@@ -20,7 +20,7 @@ def setup(tmp_path):
     (tmp_path / "src" / "billing").mkdir(parents=True)
     live = tmp_path / "live"
     live.mkdir()
-    (live / "x.json").write_text(
+    (live / f"{PID}.json").write_text(
         json.dumps({"pid": PID, "sessionId": "sid-1", "cwd": str(tmp_path / "src" / "billing"), "name": "billing-ab"}),
         encoding="utf-8",
     )

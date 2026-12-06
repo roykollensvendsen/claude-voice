@@ -1,11 +1,9 @@
 """A short, stable number per session, so the owner can say "number 3" and see the same 3 on screen."""
 
-import json
-import os
-
 import httpx
 import pytest
 from fakes import FakeClaude
+from live_files import live_session, session_file, session_pid
 from mcp.client import Client
 
 from claude_voice.oauth import OAuthProvider
@@ -13,7 +11,6 @@ from claude_voice.server import build_app, build_server
 from claude_voice.sessions import SessionManager
 from claude_voice.store import QUIET, Store
 
-PID = os.getpid()
 SECRET = "s3cret-token-for-the-number-tests-x"
 BEARER = {"Authorization": f"Bearer {SECRET}"}
 HOST = "https://bridge.example"
@@ -35,14 +32,13 @@ def world(tmp_path):
 
 
 def running(world, name, sid):
-    (world / "live" / f"{name}.json").write_text(
-        json.dumps({"pid": PID, "sessionId": sid, "cwd": str(world / "home" / "app"), "name": name, "status": "idle"}),
-        encoding="utf-8",
-    )
+    live = world / "live"
+    record = {"pid": session_pid(live, name), "sessionId": sid, "cwd": str(world / "home" / "app"), "name": name}
+    live_session(live, {**record, "status": "idle"})
 
 
 def gone(world, name):
-    (world / "live" / f"{name}.json").unlink()
+    session_file(world / "live", name).unlink()
 
 
 def bridge(world, clock):
