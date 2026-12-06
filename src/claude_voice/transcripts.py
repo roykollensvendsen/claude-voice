@@ -156,6 +156,18 @@ def continued_in(session_id: str, cwd: str, projects_dir: Path = PROJECTS_DIR) -
 # What Claude Code's registry says a session waits for when it is a permission box.
 PERMISSION_WAITS = frozenset({"permission prompt", "sandbox request", "worker request"})
 Asked = tuple[str, dict[str, Any]] | None  # an open question's tool call id and its input
+TAIL_BYTES = 262144  # what is read of a transcript to see what its session does now
+
+
+def _tail(path: Path) -> list[str] | None:
+    """The lines of a transcript's last TAIL_BYTES, or None when it cannot be read."""
+    try:
+        with path.open("rb") as f:
+            f.seek(0, 2)
+            f.seek(max(f.tell() - TAIL_BYTES, 0))
+            return f.read().decode(errors="replace").splitlines()
+    except OSError:
+        return None
 
 
 def open_question(
@@ -172,13 +184,8 @@ def open_question(
     # RULE: a session waiting on a permission prompt has no open question
     if waiting_for in PERMISSION_WAITS:
         return None
-    path = transcript_path(projects_dir, cwd, session_id)
-    try:
-        with path.open("rb") as f:
-            f.seek(0, 2)
-            f.seek(max(f.tell() - 262144, 0))
-            tail = f.read().decode(errors="replace").splitlines()
-    except OSError:
+    tail = _tail(transcript_path(projects_dir, cwd, session_id))
+    if tail is None:
         return None
     asked: Asked = None
     for line in tail:
@@ -230,13 +237,8 @@ def _first_question(asked: dict[str, Any]) -> dict[str, Any]:
 def pending_tool(session_id: str, cwd: str, projects_dir: Path = PROJECTS_DIR) -> str | None:
     """The tool a session asked to use and has had no result for yet, if any: when the session
     waits, that is a permission prompt for it (an AskUserQuestion is a question instead)."""
-    path = transcript_path(projects_dir, cwd, session_id)
-    try:
-        with path.open("rb") as f:
-            f.seek(0, 2)
-            f.seek(max(f.tell() - 262144, 0))
-            tail = f.read().decode(errors="replace").splitlines()
-    except OSError:
+    tail = _tail(transcript_path(projects_dir, cwd, session_id))
+    if tail is None:
         return None
     asked: dict[str, str] = {}
     for line in tail:
@@ -282,13 +284,8 @@ def doing_line(session_id: str, cwd: str, projects_dir: Path = PROJECTS_DIR) -> 
     question = open_question(session_id, cwd, projects_dir)
     if question:
         return clip("waiting on a choice: " + question["text"], 160)
-    path = transcript_path(projects_dir, cwd, session_id)
-    try:
-        with path.open("rb") as f:
-            f.seek(0, 2)
-            f.seek(max(f.tell() - 262144, 0))
-            tail = f.read().decode(errors="replace").splitlines()
-    except OSError:
+    tail = _tail(transcript_path(projects_dir, cwd, session_id))
+    if tail is None:
         return ""
     for line in reversed(tail):
         try:
