@@ -241,6 +241,8 @@ What the batches have taught us:
   a fixed hour.
 - Finish a resolved pick with `git commit --no-edit`; never set `core.editor`.
   The session hook refuses a git setting that runs a program.
+- After a body edit, re-run the run the edit started, never the older one: a
+  re-run replays its own event's body.
 
 A session the bridge starts for a role on this repository cannot merge either.
 Before each shell command, the guard refuses `gh pr merge` in any spelling, and
