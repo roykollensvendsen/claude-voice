@@ -148,6 +148,34 @@ def test_a_cd_behind_a_wrapper_is_followed(home, tmp_path, wrapper):
     assert said(f"{wrapper} cd {shlex.quote(str(tmp_path))} && gh pr list", home)
 
 
+@pytest.mark.parametrize(
+    "line",
+    [
+        "{{ cd {away}; }} && gh pr list",
+        "! cd {away}; gh pr list",
+        "if cd {away}; then gh pr list; fi",
+        "if true; then cd {away}; fi; gh pr list",
+        "if false; then true; else cd {away}; fi; gh pr list",
+        "if false; then true; elif cd {away}; then gh pr list; fi",
+        "while cd {away}; do gh pr list; break; done",
+        "until cd {away}; do true; done; gh pr list",
+        "time cd {away}; gh pr list",
+        "time -p cd {away}; gh pr list",
+    ],
+)
+def test_a_cd_behind_a_shell_keyword_is_followed(home, tmp_path, line):
+    assert said(line.format(away=shlex.quote(str(tmp_path))), home)
+
+
+@pytest.mark.parametrize("keyword", ["then", "do", "else", "{", "!", "time"])
+def test_a_command_behind_a_shell_keyword_is_read_as_the_command_itself(home, keyword):
+    assert said(f"if true; {keyword} gh pr list -R other/repo; fi", home)
+
+
+def test_a_plain_cd_behind_a_shell_keyword_inside_the_folder_still_passes(home):
+    assert said("if cd .worktrees/task; then gh pr list; fi", home) is None
+
+
 @pytest.mark.parametrize("move", ["cd $AWAY", "cd ~other", "cd `echo x`", 'cd "$(echo x)"', "cd .worktrees/$T"])
 def test_a_cd_whose_folder_the_shell_fills_in_is_refused(home, move):
     # folders named as the words are written, so only the shell's filling in can tell them apart
