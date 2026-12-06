@@ -189,6 +189,14 @@ def test_the_batch_branch_is_numbered_one_past_the_highest_batch_and_never_reuse
     )
 
 
+def test_a_rebuilt_batch_keeps_its_number_and_takes_the_next_free_letter():
+    """The batch skill: a rebuild is integration/batchNb, then c, and never pushes over an older one."""
+    assert batch.branch_name({"integration/batch13"}, rebuild=13) == "integration/batch13b"
+    taken = {"integration/batch12", "integration/batch12b", "integration/batch12c", "integration/batch13"}
+    assert batch.branch_name(taken, rebuild=12) == "integration/batch12d"
+    assert batch.branch_name(taken) == "integration/batch14"
+
+
 def test_a_failing_prefix_is_run_again_before_a_culprit_is_named():
     # pull requests 2 and 5 disagree: every prefix that holds both fails
     calls = []
