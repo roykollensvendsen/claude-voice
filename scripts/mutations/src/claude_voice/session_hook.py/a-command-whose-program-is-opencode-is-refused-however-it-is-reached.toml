@@ -1,0 +1,5 @@
+[[rule]]
+name = "a command whose program is opencode is refused however it is reached"
+file = "src/claude_voice/session_hook.py"
+find = '^    return DENY if runs_opencode\(command\) else None$'
+replace = '    return None'

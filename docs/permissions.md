@@ -296,6 +296,19 @@ but names `main` or `master` is refused too, from the forms under `other pushes`
   process by its number with `kill <pid>` still asks. The `xargs` rule also
   refuses a few harmless forms, such as `xargs echo kill`. A refusal costs a
   reworded command, and a miss costs another session's work.
+- **Running OpenCode.** The `opencode` CLI signs in with the stored login of the
+  owner's OpenCode service. Any session could then start OpenCode sessions, or
+  answer a request with `always`. Only the bridge runs it, from its own process.
+  The table refuses the plain name, `opencode2`, the installed folder under
+  home, and `npx`, `bunx`, `pnpm dlx`, `npm exec` and `yarn dlx`. The session
+  hook also refuses any command whose program's base name starts with
+  `opencode`, including after `~`, `$HOME`, a launcher such as `timeout` or
+  `env`, and inside `bash -c` or `eval`. OpenCode's config, data, state and
+  cache folders are in the owner-run group. Its login and service files are
+  secrets. This is a slip guard only, since every session runs as the same
+  user. A session can still reach the server some other way, such as a copied
+  binary under another name. The real fix is a system user for each session
+  (#640), or a server password the CLI doesn't store.
 - **History that cannot be got back.** A hard reset, discarding changes with
   `checkout --`, `git clean -f`, deleting or moving a branch, forcing a
   worktree away, and a `git switch` with `-f`, `--force`, `--discard-changes`

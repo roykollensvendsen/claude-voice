@@ -90,6 +90,9 @@ SECRET_FILES = (
     "*.local/share/ntfy/*",
     "*.local/state/ntfy/*",
     "*.local/state/messages-mcp/sent.jsonl*",
+    "*.config/opencode/*",
+    "*.local/share/opencode/auth*",
+    "*.local/state/opencode/service.json*",
 )
 #: What a secret looks like: tokens by their prefix, key headers, long hex or base64 runs,
 #: and a secret's name set to a value. A 40-character hex run is a commit, and allowed.
@@ -659,6 +662,42 @@ def _push(command: str) -> str | None:
     return DENY if pushes_away(command) else None
 
 
+#: Programs that run a command given after them, often after a value of their own.
+LAUNCHERS = WRAPPERS | {"timeout", "stdbuf", "setsid", "ionice", "flock", "xargs", "chrt", "taskset", "unbuffer"}
+#: Package runners that fetch and run a program named after them.
+RUNNERS = frozenset({"npx", "bunx", "pnpx", "pnpm", "npm", "yarn", "bun"})
+
+
+def _program_is_opencode(words: list[str]) -> bool:
+    """Whether a command's program is OpenCode: its own name, or a name after a launcher or a
+    package runner, whose base name starts with `opencode`, so `opencode2` and `opencode-ai` too."""
+    names = [os.path.basename(w) for w in words]
+    at = next((i for i, w in enumerate(words) if not ASSIGNMENT.match(w) and w not in KEYWORDS), len(words))
+    if at == len(words):
+        return False
+    if names[at] not in LAUNCHERS | RUNNERS:
+        return names[at].startswith("opencode")
+    return any(name.startswith("opencode") for name in names[at + 1 :])
+
+
+def _part_runs_opencode(part: str, depth: int) -> bool:
+    words = _words(part)
+    inner = _inner(words)
+    if inner is None or depth >= 3:
+        return _program_is_opencode(words)
+    return runs_opencode(inner, depth + 1)
+
+
+def runs_opencode(command: str, depth: int = 0) -> bool:
+    """Whether any command in `command`, a shell's -c string or an eval included, runs OpenCode."""
+    return any(_part_runs_opencode(part, depth) for part in SEPARATORS.split(command))
+
+
+def _opencode(command: str) -> str | None:
+    # RULE: a command whose program is opencode is refused however it is reached
+    return DENY if runs_opencode(command) else None
+
+
 def decision(hook_input: dict[str, Any], *, tmp_root: Path, repos: Sequence[str], terms: Path | None) -> str | None:
     """allow, ask, deny, or None to leave the command to Claude Code's own rules."""
     if hook_input.get("tool_name") != "Bash":
@@ -667,6 +706,7 @@ def decision(hook_input: dict[str, Any], *, tmp_root: Path, repos: Sequence[str]
     cwd = str(hook_input.get("cwd") or "/")
     session_id = str(hook_input.get("session_id") or "")
     for judge in (
+        lambda: _opencode(command),
         lambda: _code_setting(command),
         lambda: _push(command),
         # RULE: a path spelled in the shell's own quoting is judged as bash reads it
@@ -698,6 +738,17 @@ PUSH_REFUSED = (
     "a push that deletes or forces a branch on the remote; a branch is deleted only on the owner's yes, "
     "asked through the manager"
 )
+OPENCODE_REFUSED = (
+    "OpenCode, which signs in with the owner's stored login; only the bridge runs it, from its own process"
+)
+
+
+def _deny_reason(command: str) -> str:
+    """Why a command was refused, by the judge that refused it."""
+    if _push(command):
+        return PUSH_REFUSED
+    # RULE: the refusal says opencode acts as the owner
+    return OPENCODE_REFUSED if runs_opencode(command) else REASONS[DENY]
 
 
 def answer(hook_input: dict[str, Any], *, tmp_root: Path, repos: Sequence[str], terms: Path | None) -> dict[str, Any]:
@@ -710,10 +761,8 @@ def answer(hook_input: dict[str, Any], *, tmp_root: Path, repos: Sequence[str], 
         said = ASK if removes_a_tree(command) or ISSUE.search(command) else None
     if said is None:
         return {}
-    reason = REASONS[said]
-    if said == DENY and _push(command):
-        reason = PUSH_REFUSED
-    elif said == ASK and NOTE.search(command):
+    reason = _deny_reason(command) if said == DENY else REASONS[said]
+    if said == ASK and NOTE.search(command):
         reason = NOTE_ASKED
     return {
         "hookSpecificOutput": {

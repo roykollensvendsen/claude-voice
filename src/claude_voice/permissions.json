@@ -221,6 +221,19 @@
       "Bash(killall *)",
       "Bash(xargs*kill*)"
     ],
+    "running OpenCode, which acts with the owner's stored login": [
+      "Bash(opencode)",
+      "Bash(opencode *)",
+      "Bash(opencode2*)",
+      "Bash({home}/.opencode/bin/*)",
+      "Bash(npx*opencode*)",
+      "Bash(bunx*opencode*)",
+      "Bash(pnpm*dlx*opencode*)",
+      "Bash(npm*exec*opencode*)",
+      "Bash(yarn*dlx*opencode*)",
+      "Bash(node_modules/.bin/opencode*)",
+      "Bash(./node_modules/.bin/opencode*)"
+    ],
     "history that cannot be got back": [
       "Bash(git reset --hard*)",
       "Bash(git checkout -- *)",
@@ -342,7 +355,9 @@
       ".local/state/claude-voice/bridge.db*", ".local/state/claude-voice/sessions.toml",
       ".local/state/claude-voice/update-test-runs.json",
       ".config/uv/**", ".config/pip/**", ".pip/**", ".npmrc",
-      ".vimrc", ".config/nvim/**", ".emacs", ".emacs.d/**"
+      ".vimrc", ".config/nvim/**", ".emacs", ".emacs.d/**",
+      ".opencode/**", ".config/opencode/**", ".local/share/opencode/**", ".local/state/opencode/**",
+      ".cache/opencode/**"
     ],
     "any clone": [
       ".git/hooks/**", ".git/config", ".claude/settings.json", ".claude/settings.local.json",
@@ -448,7 +463,10 @@
       "*.local/share/sms-bridge/*",
       "*.local/share/ntfy/*",
       "*.local/state/ntfy/*",
-      "*.local/state/messages-mcp/sent.jsonl*"
+      "*.local/state/messages-mcp/sent.jsonl*",
+      "*.config/opencode/*",
+      "*.local/share/opencode/auth*",
+      "*.local/state/opencode/service.json*"
     ],
     "read tool only": [
       "*.config/personal-terms*"
