@@ -1,19 +1,17 @@
 """fleet_recap: every session in one call, each with one line on what it is doing."""
 
 import json
-import os
 
 import pytest
 from claude_agent_sdk import project_key_for_directory
 from fakes import FakeClaude, result
+from live_files import live_session, session_file, session_pid
 from mcp.client import Client
 
 from claude_voice.server import build_server
 from claude_voice.sessions import SessionManager
 from claude_voice.store import Store
 from claude_voice.transcripts import doing_line
-
-PID = os.getpid()
 
 
 @pytest.fixture
@@ -24,21 +22,11 @@ def world(tmp_path):
     return tmp_path
 
 
-def running(world, name, project, sid, status="busy", kind="interactive", pid=PID, waiting_for="input needed"):
-    (world / "live" / f"{name}.json").write_text(
-        json.dumps(
-            {
-                "pid": pid,
-                "sessionId": sid,
-                "cwd": str(world / "home" / project),
-                "name": name,
-                "status": status,
-                "kind": kind,
-                "waitingFor": waiting_for if status == "waiting" else None,
-            }
-        ),
-        encoding="utf-8",
-    )
+def running(world, name, project, sid, status="busy", kind="interactive", waiting_for="input needed"):
+    live = world / "live"
+    record = {"pid": session_pid(live, name), "sessionId": sid, "cwd": str(world / "home" / project), "name": name}
+    waiting = waiting_for if status == "waiting" else None
+    live_session(live, {**record, "status": status, "kind": kind, "waitingFor": waiting})
 
 
 def transcript(world, project, sid, entries):
@@ -85,7 +73,7 @@ def test_doing_names_an_open_question(world):
 
 async def test_one_call_covers_running_and_bridge_sessions(world):
     running(world, "billing-1", "billing", "s1", status="busy")
-    running(world, "export-1", "export", "s2", status="waiting", pid=PID)
+    running(world, "export-1", "export", "s2", status="waiting")
     transcript(world, "billing", "s1", [says("Fixing the export totals. More detail.")])
     transcript(world, "export", "s2", [asks("Merge it now?", "Ja", "Nei")])
     store = Store(world / "b.db")
@@ -123,7 +111,7 @@ def test_a_date_or_number_with_a_full_stop_does_not_end_the_sentence(world):
 async def test_a_session_on_remote_control_carries_the_link_that_opens_it_in_the_claude_app(world):
     running(world, "billing-ab", "billing", "s1", status="idle")
     running(world, "export-cd", "export", "s2", status="idle")
-    path = world / "live" / "billing-ab.json"
+    path = session_file(world / "live", "billing-ab")
     entry = json.loads(path.read_text(encoding="utf-8"))
     entry["bridgeSessionId"] = "session_01AbCdEf"
     path.write_text(json.dumps(entry), encoding="utf-8")
