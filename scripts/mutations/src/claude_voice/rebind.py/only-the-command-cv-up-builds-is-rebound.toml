@@ -1,0 +1,5 @@
+[[rule]]
+name = "only the command cv up builds is rebound"
+file = "src/claude_voice/rebind.py"
+find = '^    if s\.argv\[1:\] not in shapes\(held\):$'
+replace = '    if False:'

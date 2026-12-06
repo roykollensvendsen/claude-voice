@@ -1,0 +1,5 @@
+[[rule]]
+name = "a live bound process is never rebound"
+file = "src/claude_voice/rebind.py"
+find = '^    return kernel\.ticks\(int\(held\.get\("pid"\) or 0\)\) != str\(held\.get\("started"\)\)$'
+replace = '    return True'

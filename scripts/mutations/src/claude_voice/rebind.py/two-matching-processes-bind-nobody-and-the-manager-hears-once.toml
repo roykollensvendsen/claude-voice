@@ -1,0 +1,5 @@
+[[rule]]
+name = "two matching processes bind nobody and the manager hears once"
+file = "src/claude_voice/rebind.py"
+find = '^        if len\(hits\) > 1:$'
+replace = '        if False:'
