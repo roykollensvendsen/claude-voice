@@ -1,0 +1,5 @@
+[[rule]]
+name = "a process stays bound to its first conversation under any name"
+file = "src/claude_voice/roster.py"
+find = '^    before = next\(\(r for r in kept if r\.pid and \(r\.pid, r\.started\) == \(row\.pid, row\.started\)\), None\)$'
+replace = '    before = None'
