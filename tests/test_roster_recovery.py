@@ -172,6 +172,11 @@ def test_a_planted_live_file_with_a_dead_pid_is_never_restorable(place):
     assert judge(d, roster.PROC, versions).why == "its process is not running"
 
 
+#: The bridge reads a session's process from Linux's /proc, so these run on Linux only.
+linux_proc = pytest.mark.skipif(sys.platform == "win32", reason="reads a process through /proc")
+
+
+@linux_proc
 def test_a_planted_live_file_with_a_foreign_pid_is_never_restorable(place):
     versions, repo = place
     d = {**live("shop", "id-1", cwd=os.getcwd()), "pid": os.getpid(), "procStart": roster.PROC.start(os.getpid())}
@@ -255,6 +260,7 @@ def test_a_replaced_program_fails_closed_and_says_so(place):
     assert judge(live("shop", "id-1", cwd=repo), proc, versions).why == "its program was replaced"
 
 
+@linux_proc
 def test_the_folder_trusted_for_claude_is_one_sessions_may_not_write():
     """The exe rule trusts Claude Code's versions folder. A session that could write there could
     plant a program the rule accepts, so the runs-as-owner deny list must cover it."""
