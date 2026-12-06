@@ -1,0 +1,5 @@
+[[rule]]
+name = "a voice approval keeps the commit the question was asked at"
+file = "src/claude_voice/plugin_desk.py"
+find = '^        plugins\.approve\(spec, asked\["listing"\], self\.approvals, commit=asked\["commit"\]\)$'
+replace = '        plugins.approve(spec, asked["listing"], self.approvals)'

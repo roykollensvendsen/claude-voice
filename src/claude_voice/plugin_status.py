@@ -187,15 +187,22 @@ def _short(commit: str | None) -> str:
 
 
 def refresh_versions(
-    plugins: Iterable[Any], read: Callable[[str], str | None], now: float, fresh: bool = False
+    plugins: Iterable[Any],
+    read: Callable[[str], str | None],
+    now: float,
+    fresh: bool = False,
+    approval: Callable[[Any], dict[str, Any]] | None = None,
 ) -> None:
-    """Read each plugin's checkout HEAD, unless it was read less than REFRESH_SECONDS ago and
-    `fresh` is not asked. Runs git through `read`, so call it on a thread."""
+    """Read each plugin's checkout HEAD, and with `approval` the commit it was approved at,
+    unless they were read less than REFRESH_SECONDS ago and `fresh` is not asked. Runs git
+    through `read`, so call it on a thread."""
     for plugin in plugins:
         at = getattr(plugin, "on_disk_at", None)
         # RULE: a plugin checkout is read at most once in its interval unless asked fresh
         if fresh or at is None or now - at >= REFRESH_SECONDS:
             plugin.on_disk, plugin.on_disk_at = read(plugin.spec.cwd), now
+            if approval is not None:
+                plugin.approval = approval(plugin.spec)
 
 
 def _unloaded(plugin: Any) -> list[str]:
@@ -226,9 +233,26 @@ def version_flags(plugin: Any) -> list[dict[str, Any]]:
                 "say": f"{name} runs older code than its checkout. Restart it with plugin_restart.",
             }
         )
+    if _newer_approved(plugin):
+        found.append(
+            {
+                "kind": "newer_approved",
+                "say": f"{name} was approved at newer code than it runs. Restart it with plugin_restart.",
+            }
+        )
     if unloaded := _unloaded(plugin):
         found.append(_unloaded_flag(plugin, unloaded))
     return found
+
+
+def _newer_approved(plugin: Any) -> bool:
+    """Whether the owner approved another commit after the running plugin started. Both times
+    are on the wall clock; an approval that kept no commit or time is never flagged."""
+    approval = getattr(plugin, "approval", None) or {}
+    commit, at = approval.get("commit"), approval.get("approved_at")
+    running, started = getattr(plugin, "commit", None), getattr(plugin, "started_at", None)
+    # RULE: an approval newer than the running plugin is flagged with a restart
+    return bool(commit and running and commit != running and at is not None and started is not None and at > started)
 
 
 def _unloaded_flag(plugin: Any, tools: list[str]) -> dict[str, Any]:
@@ -247,6 +271,8 @@ def _unloaded_flag(plugin: Any, tools: list[str]) -> dict[str, Any]:
 def version_entry(plugin: Any) -> dict[str, Any]:
     """The plugin's versions and flags, from what was last read."""
     version = {"running": _short(getattr(plugin, "commit", None)), "on_disk": _short(getattr(plugin, "on_disk", None))}
+    if approved := (getattr(plugin, "approval", None) or {}).get("commit"):
+        version["approved"] = _short(approved)
     return {"version": version, "flags": version_flags(plugin)}
 
 
