@@ -181,6 +181,7 @@ LAYERS = {
     "quiet": 3,  # the silent-manager look, built on idle's episode memory
     "tree": 3,  # the session tree, which reads the running sessions through events
     "server": 4,  # where it is all put together
+    "hook_install": 4,  # installs the phone hook from the clone the settings name, for the command line
     **dict.fromkeys(("cli", "cv"), 5),  # the command lines
 }
 EXCEPTION = re.compile(r"^\s*ratchet-exception:\s*([a-z_]+)", re.IGNORECASE | re.MULTILINE)
