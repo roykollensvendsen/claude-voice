@@ -136,6 +136,13 @@ def test_the_tmux_shape_cv_up_all_builds_is_matched_by_the_command_line(tmp_path
     assert world.asked == [("builder", ID, FOLDER)]
 
 
+def test_the_tmux_shape_carries_the_settings_the_role_started_with(tmp_path):
+    """cv up --all now hands a role its recorded settings, so the shape it builds has them too."""
+    held = record(settings='{"permissions": {}}')
+    tail = ("--resume", ID, "-n", "builder", "--model", "opus", "--settings", '{"permissions": {}}')
+    assert tail in rebind.shapes(held)
+
+
 def test_a_forged_live_file_naming_the_id_with_another_command_line_is_not_bound(tmp_path):
     live = tmp_path / "sessions"
     live.mkdir()

@@ -189,6 +189,17 @@ async def test_a_launched_role_keeps_the_process_it_started_as(tmp_path, world):
     assert held["pid"] == PID and held["started"] == lineage.start_ticks(PID)
 
 
+async def test_a_launched_role_record_keeps_the_exact_settings_it_started_with(tmp_path, world):
+    """cv up --all hands them back on a resume, checked against the fingerprint beside them."""
+    ready_clone(world)
+    starter = Starter(world[2])
+    async with Client(bridge(tmp_path, world, starter)) as c:
+        await c.call_tool("start_role", {"role": "contribute"})
+    held = Store(tmp_path / "b.db").get_setting("role:contribute")
+    assert held["settings"] == starter.calls[0]["settings"]
+    assert hashlib.sha256(held["settings"].encode("utf-8")).hexdigest() == held["settings_sha256"]
+
+
 async def test_a_launched_role_record_keeps_the_boot_it_started_under(tmp_path, world):
     """Its boot id says which boot; its boot time turns start ticks into a wall-clock time."""
     ready_clone(world)
