@@ -1,5 +1,5 @@
 [[rule]]
 name = "a live file rewritten with another conversation clears checked"
 file = "src/claude_voice/roster.py"
-find = '^        if _rewritten\(kept\.get\(slot\), row\):$'
+find = '^        if row\.conversation != row\.first:$'
 replace = '        if False:'
