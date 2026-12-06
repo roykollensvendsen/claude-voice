@@ -337,7 +337,7 @@ def check_run(name, conclusion="SUCCESS", url="https://run/7", started="2026-11-
 
 #: The other jobs a real batch run reports as passed, besides quality and the gate.
 OTHER_JOBS = ("scope", "commits", "checks (3.12)", "checks (3.13)", "windows", "clean-install")
-OTHER_JOBS += ("template", "voice-checks", "red-first")
+OTHER_JOBS += ("template", "voice-checks", "red-first", "tool-surface")
 
 
 def batch_view(body, head, conclusion="SUCCESS", state="OPEN"):

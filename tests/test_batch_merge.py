@@ -124,7 +124,7 @@ class Batch:
 
 #: The jobs a real batch run reports besides quality and the gate, as on #615.
 BATCH_JOBS = ("scope", "commits", "windows", "clean-install", "template", "voice-checks")
-BATCH_JOBS += ("checks (3.12)", "checks (3.13)", "red-first")
+BATCH_JOBS += ("checks (3.12)", "checks (3.13)", "red-first", "tool-surface")
 
 
 def check(name, conclusion="SUCCESS"):
