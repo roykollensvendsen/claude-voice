@@ -1,5 +1,5 @@
 [[rule]]
 name = "a delivery to a manager never holds up the watch"
-file = "src/claude_voice/server.py"
+file = "src/claude_voice/serve/idle_watch.py"
 find = '    tell_manager\(flag, name\)$'
 replace = 'await deliver(name, flag.to_manager())'
