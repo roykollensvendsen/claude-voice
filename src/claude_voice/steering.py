@@ -118,8 +118,15 @@ def _level_of_command(command: str, cwd: str, home: str) -> int:
 
 
 def _level_of_word(word: str, cwd: str, home: str) -> int:
-    words = [word] + ([word.split("=", 1)[1]] if "=" in word else [])
-    return max(_level_of_text(w, cwd, home) for w in words)
+    level = _level_of_text(word, cwd, home)
+    if "=" not in word:
+        return level
+    value = word.split("=", 1)[1]
+    # Bash globs `--include=*.md` as one word, so `*.md` alone never reaches a file in the folder.
+    # RULE: an option's value with a glob is judged by the names it holds
+    if word.startswith("-") and EXPANDS.search(value):
+        return max([level] + [found for marker, found in MARKERS if marker in value])
+    return max(level, _level_of_text(value, cwd, home))
 
 
 def _level_of_text(word: str, cwd: str, home: str) -> int:

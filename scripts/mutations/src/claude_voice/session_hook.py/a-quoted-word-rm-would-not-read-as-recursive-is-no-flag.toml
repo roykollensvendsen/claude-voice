@@ -1,0 +1,5 @@
+[[rule]]
+name = "a quoted word rm would not read as recursive is no flag"
+file = "src/claude_voice/session_hook.py"
+find = '^    if BUILT\.search\(word\):$'
+replace = '    if BUILT.search(word) or QUOTING.search(word):'

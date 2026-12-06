@@ -78,6 +78,11 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Two harmless commands no longer ask the owner through the session hook. One is a quoted
+  word that starts with a dash, such as `"---"` in a jq filter, after a word the shell
+  builds. The other is a glob in an option's value, such as grep's `--include=*.md`, which
+  was matched against CLAUDE.md in the folder. Every spelling rm reads as recursive still
+  asks, and a value or an assignment that names a steering file is judged as before.
 - A step of the bridge's background loop that fails is now logged, once until
   its failure changes, instead of dropped. The reader warm-up logs its failure
   too. Ported from kelno's fork, with thanks (#286).
