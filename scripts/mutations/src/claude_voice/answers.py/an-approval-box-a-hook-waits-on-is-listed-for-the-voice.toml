@@ -1,5 +1,5 @@
 [[rule]]
 name = "an approval box a hook waits on is listed for the voice"
 file = "src/claude_voice/answers.py"
-find = '^\s*if p\["kind"\] == "approval" and p\["answer"\] is None and session in \(None, p\["session"\]\) and book\.hook_waits\(p\)$'
+find = '^\s*if p\["kind"\] == "approval" and _listed\(book, p\) and session in \(None, p\["session"\]\)$'
 replace = '        if False'

@@ -1,0 +1,5 @@
+[[rule]]
+name = "answering a box on the screen gives 410 and never answered true"
+file = "src/claude_voice/api.py"
+find = '^\s*if not answers\.settle\(self\.book, prompt, body, by, HUB\.publish\):$'
+replace = '        if False:'

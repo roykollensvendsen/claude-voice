@@ -8,6 +8,9 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A terminal session's approval box stays on the voice's list once it shows on the
+  laptop's screen, marked "on the screen, answer there". No phone, page or voice
+  answer can reach it, since no hook is left to carry one (#628).
 - The bridge's log has one line when a client opens a listen stream, naming
   the changes it asks to hear about. A second line, when the stream closes,
   counts the tool list changes sent meanwhile (#405).
