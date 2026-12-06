@@ -1,0 +1,5 @@
+[[rule]]
+name = "a handover line is short and printable"
+file = "src/claude_voice/handover.py"
+find = '^        if not line\.strip\(\) or len\(line\) > LONGEST or UNPRINTABLE\.search\(line\):$'
+replace = '        if False:'
