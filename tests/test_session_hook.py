@@ -828,6 +828,37 @@ def test_a_mention_of_gits_program_variables_is_left_alone(tmp_root, command):
 @pytest.mark.parametrize(
     "command",
     [
+        "GIT_EXEC_PATH=/tmp/x git status",
+        "GIT_PROXY_COMMAND=/tmp/x git fetch origin",
+        "GIT_TEMPLATE_DIR=/tmp/x git init y",
+        "PAGER=/tmp/x git log",
+        "EDITOR=/tmp/x git commit",
+        "VISUAL=/tmp/x git commit",
+        "SSH_ASKPASS=/tmp/x git fetch",
+        "export PAGER=/tmp/x",
+        "env VISUAL=/tmp/x git commit",
+        "bash -c 'GIT_PROXY_COMMAND=/tmp/x git fetch'",
+    ],
+)
+def test_a_program_git_takes_from_a_general_or_further_variable_is_refused(tmp_root, command):
+    assert decide(command, tmp_root) == "deny"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "echo $EDITOR",
+        "MYPAGER=less true",
+        "NO_PAGER=1 true",
+    ],
+)
+def test_a_name_that_only_ends_like_a_program_variable_is_left_alone(tmp_root, command):
+    assert decide(command, tmp_root) is None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
         "git config remote.origin.mirror true",
         "git config remote.origin.push :b",
         "git remote add --mirror=push copy https://example.com/a.git",
