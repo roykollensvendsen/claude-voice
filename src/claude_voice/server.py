@@ -2240,6 +2240,8 @@ def build_server(
         pinned: dict[str, Any] = {"folder": real}
         # RULE: a launched role's record keeps the fingerprint of the settings it started with
         pinned["settings_sha256"] = start.fingerprint
+        # RULE: a launched role record keeps the exact settings it started with
+        pinned["settings"] = start.settings
         # RULE: a launched role record keeps the model it started on
         pinned["model"] = start.model
         # RULE: a launched role record keeps the permission mode it started in

@@ -21,6 +21,10 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   next claim call, the bridge binds the role to its new process, but only when the
   kernel and Claude Code's own list prove it is that role woken. A record now keeps
   the boot it was made under, so this also works after a reboot (#622).
+- A role `cv up --all` brings back gets the exact settings it was started with, so
+  it never comes back with wider rights. The bridge keeps them in the role's record,
+  beside their hash. If they are missing or changed, the role is not brought back,
+  and the line says to start it again with `start_role` (#627).
 - The bridge's log has one line when a client opens a listen stream, naming
   the changes it asks to hear about. A second line, when the stream closes,
   counts the tool list changes sent meanwhile (#405).

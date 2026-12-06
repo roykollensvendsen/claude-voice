@@ -100,7 +100,8 @@ def shapes(held: dict[str, Any]) -> list[tuple[str, ...]]:
     conversation = str(held.get("id"))
     out: list[tuple[str, ...]] = [("--bg", "--resume", conversation)]
     if held.get("model"):
-        out.append(("--resume", conversation, "-n", str(held.get("name")), "--model", str(held["model"])))
+        tail = ("--settings", str(held["settings"])) if isinstance(held.get("settings"), str) else ()
+        out.append(("--resume", conversation, "-n", str(held.get("name")), "--model", str(held["model"]), *tail))
     return out
 
 
