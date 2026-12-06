@@ -51,6 +51,8 @@ PLACE_VARIABLES = ("GIT_DIR", "GIT_WORK_TREE")
 #: `git remote` commands that point a remote at an address.
 POINTING = (["remote", "add"], ["remote", "set-url"])
 WRAPPERS = frozenset({"env", "command", "exec", "builtin"})
+#: Shell words that may stand before a command, which still runs in the same shell.
+KEYWORDS = frozenset({"{", "!", "if", "then", "elif", "else", "while", "until", "do", "time"})
 #: Shell words that set a variable for the commands after them.
 DECLARERS = frozenset({"export", "declare", "typeset", "readonly", "local"})
 #: Where a builder's task folders live, inside its own clone and kept out of git.
@@ -110,7 +112,7 @@ def _commands(command: str, cwd: str) -> Iterator[tuple[list[str], str]]:
     shell = _Shell(cwd)
     for at in range(0, len(pieces), 2):
         beside = {pieces[at - 1] if at else "", pieces[at + 1] if at + 1 < len(pieces) else ""}
-        words = shlex.split(pieces[at])
+        words = _past_keywords(shlex.split(pieces[at]))
         moved = _moved(words, shell.here)
         if moved is None:
             yield words, shell.here
@@ -119,6 +121,14 @@ def _commands(command: str, cwd: str) -> Iterator[tuple[list[str], str]]:
             shell.here = moved
         if at + 1 < len(pieces):
             shell.passes(pieces[at + 1])
+
+
+def _past_keywords(words: list[str]) -> list[str]:
+    """The command after any shell words that open a group, a branch or a loop, or time it."""
+    # RULE: a command behind a shell keyword is read as the command itself
+    while words and words[0] in KEYWORDS:
+        words = words[2:] if words[:2] == ["time", "-p"] else words[1:]
+    return words
 
 
 class Unfollowed(ValueError):

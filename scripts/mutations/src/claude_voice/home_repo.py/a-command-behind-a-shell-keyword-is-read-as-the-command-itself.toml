@@ -1,0 +1,5 @@
+[[rule]]
+name = "a command behind a shell keyword is read as the command itself"
+file = "src/claude_voice/home_repo.py"
+find = '^    while words and words\[0\] in KEYWORDS:$'
+replace = "    while False:"
