@@ -1,0 +1,5 @@
+[[rule]]
+name = "an old file without the new fields still reads"
+file = "src/claude_voice/roster.py"
+find = '^        if isinstance\(r, dict\) and set\(REQUIRED\) <= set\(r\)$'
+replace = '        if isinstance(r, dict) and set(FIELDS) <= set(r)'

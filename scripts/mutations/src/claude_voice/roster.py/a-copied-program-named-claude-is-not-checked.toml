@@ -1,0 +1,5 @@
+[[rule]]
+name = "a copied program named claude is not checked"
+file = "src/claude_voice/roster.py"
+find = '^    if not \(lexical\.is_relative_to\(base\) and real\.is_relative_to\(base\)\) or lexical == base:$'
+replace = '    if False:'

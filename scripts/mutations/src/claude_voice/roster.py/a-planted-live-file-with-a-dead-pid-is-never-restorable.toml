@@ -1,0 +1,5 @@
+[[rule]]
+name = "a planted live file with a dead pid is never restorable"
+file = "src/claude_voice/roster.py"
+find = '^    if started is None or str\(d\.get\("procStart"\) or ""\) != started:$'
+replace = '    if False:'
