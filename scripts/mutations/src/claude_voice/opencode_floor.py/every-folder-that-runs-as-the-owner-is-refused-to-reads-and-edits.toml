@@ -1,0 +1,5 @@
+[[rule]]
+name = "every folder that runs as the owner is refused to reads and edits"
+file = "src/claude_voice/opencode_floor.py"
+find = '^        refused \|= \{place: "deny", f"\{place\}/\*\*": "deny"\}$'
+replace = "        refused |= {}"
