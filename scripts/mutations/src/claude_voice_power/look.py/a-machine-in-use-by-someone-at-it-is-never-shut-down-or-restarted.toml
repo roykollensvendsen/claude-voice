@@ -1,5 +1,5 @@
 [[rule]]
 name = "a machine in use by someone at it is never shut down or restarted"
 file = "src/claude_voice_power/look.py"
-find = "found.refused = f\"Someone is using"
-replace = "pass"
+find = '^    elif not _idle_past_limit\(session, now_usec\):$'
+replace = '    elif False:'
