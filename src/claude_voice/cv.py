@@ -30,6 +30,7 @@ from . import (
     role_up,
     roles,
     roster,
+    tmuxing,
     transcript_files,
     worker_cap,
 )
@@ -110,7 +111,7 @@ def peek(row: roster.Row, live: Mapping[str, dict[str, Any]], run: Run) -> list[
     if not target:
         raise Refused(f"{row.role} is running, but not in tmux, so cv cannot show it. Look at its own terminal")
     try:
-        screen = run(["tmux", "capture-pane", "-p", "-J", "-t", pane(target)])
+        screen = run(tmuxing.argv("capture-pane", "-p", "-J", "-t", pane(target)))
     except (OSError, subprocess.SubprocessError) as exc:
         said = str(getattr(exc, "stderr", "") or exc).strip()
         raise Refused(f"tmux could not show {row.role} ({said}). See whether it still runs with `cv ls`") from exc

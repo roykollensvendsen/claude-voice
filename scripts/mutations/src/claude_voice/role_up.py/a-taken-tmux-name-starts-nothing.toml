@@ -1,5 +1,5 @@
 [[rule]]
 name = "a taken tmux name starts nothing"
 file = "src/claude_voice/role_up.py"
-find = '^    if box\.run\(\["tmux", "has-session", "-t", f"=\{r\.role\}"\]\)\[0\] == 0:$'
+find = '^    if box\.run\(tmuxing\.argv\("has-session", "-t", f"=\{r\.role\}"\)\)\[0\] == 0:$'
 replace = '    if False:'
