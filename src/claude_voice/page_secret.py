@@ -7,9 +7,9 @@ The file is read again only when its inode, modification time or size changes. E
 the bridge sees is news for the voice and a line in the log, so a change the owner did not
 make shows at once. The secret itself is never logged or said.
 
-Known limit: the deny rules and the session hook read command text. A script that builds
-the file's name, or Python that imports this module and calls `new`, gets past them. Sessions
-running as users of their own (#44) are the real fix.
+Known limit: the deny rules and the session hook read command text, so they guard against
+slips rather than a determined session. Running each working session as a system user of its
+own (#640) is the real fix.
 """
 
 from __future__ import annotations
