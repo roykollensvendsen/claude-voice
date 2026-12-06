@@ -215,6 +215,14 @@ def test_a_cd_inside_a_loop_branch_or_group_is_refused(home, tmp_path, line):
     assert said("for i in 1 2; do git status; done; cd .worktrees/task && gh pr list", home) is None
 
 
+def test_a_cd_a_branch_skips_or_a_loop_repeats_cannot_let_a_command_out(home, tmp_path):
+    # the guard used to follow each cd once: here the shell ends outside while the guard thought it inside
+    skipped = f"if false; then true; cd {shlex.quote(str(home))}; fi; gh pr list"
+    assert said(skipped, home, cwd=tmp_path)
+    repeated = "for i in 1 2 3; do true; cd ..; done; gh pr list"
+    assert said(repeated, home, cwd=home / ".worktrees" / "task")
+
+
 @pytest.mark.parametrize(
     "line",
     [
