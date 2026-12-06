@@ -85,7 +85,7 @@ class SlowCourier:
 def world(tmp_path):
     (tmp_path / "home" / "billing").mkdir(parents=True)
     (tmp_path / "live").mkdir()
-    (tmp_path / "live" / "billing-ab.json").write_text(
+    (tmp_path / "live" / f"{PID}.json").write_text(
         json.dumps({"pid": PID, "sessionId": "s1", "cwd": str(tmp_path / "home" / "billing"), "name": "billing-ab"}),
         encoding="utf-8",
     )
