@@ -78,6 +78,8 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `ratchet.py measure --fast` gives only the code-only measures in seconds. It used to drop the
+  flag and run the suite and every mutation, in silence. With `--out` it is refused (#645).
 - A step of the bridge's background loop that fails is now logged, once until
   its failure changes, instead of dropped. The reader warm-up logs its failure
   too. Ported from kelno's fork, with thanks (#286).

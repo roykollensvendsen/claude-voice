@@ -716,7 +716,14 @@ def main() -> int:
     if args.mutation == "selected" and args.skip_mutation:
         parser.error("--mutation selected runs the selected rules; it cannot also skip the mutation run")
     selected = args.mutation == "selected"
+    # RULE: a fast measure never writes levels
+    if args.action == "measure" and args.fast and args.out:
+        parser.error("--fast measures only what the code shows; levels written from it would read as a full record")
     stop_cleanly()
+    if args.action == "measure" and args.fast:
+        # RULE: a fast measure gives only what the code shows
+        print(json.dumps(static_measures(SOURCE), indent=2, sort_keys=True))
+        return 0
     if args.action == "measure":
         now = measure(args.skip_mutation)
         if args.out:
