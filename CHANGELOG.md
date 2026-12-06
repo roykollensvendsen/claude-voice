@@ -44,6 +44,10 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   another option, or goes anywhere but the role's own repository (#617).
 - The mutation check runs one row alone with `--row <name>`, so a builder can
   prove a fixed test before a push. Such a run writes no evidence.
+- The doctor checks that the owner's OpenCode server refuses a call made without its
+  password (401), calling it once on this computer and reading only the status. It says
+  "not running" when no server is up. It also names any machine OpenCode lists of its own,
+  and says that OpenCode's pair links can't be seen from outside.
 - The bridge's log has one line when a client opens a listen stream, naming
   the changes it asks to hear about. A second line, when the stream closes,
   counts the tool list changes sent meanwhile (#405).
