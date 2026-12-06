@@ -5,6 +5,7 @@ under its own name, with no permission mode given. Each one not brought back is 
 with one short reason.
 """
 
+import hashlib
 import json
 from dataclasses import replace
 from pathlib import Path
@@ -38,8 +39,9 @@ def transcript(projects, r):
 class Machine:
     """A stand-in computer: tmux sessions start at once and come back with their name."""
 
-    def __init__(self, tmp_path, rows=(), cap=None, taken=(), screen="❯ ", agents=()):
+    def __init__(self, tmp_path, rows=(), cap=None, taken=(), screen="❯ ", agents=(), records=()):
         (tmp_path / "repo").mkdir(exist_ok=True)
+        self.records = list(records)
         self.projects = tmp_path / "projects"
         self.ran, self.running, self.taken = [], [], set(taken)
         self.cap_after, self.screen, self.agents_list = cap, screen, list(agents)
@@ -71,6 +73,7 @@ class Machine:
             run=self.run,
             cap=self.cap,
             manager=more.pop("manager", lambda r: r.role == "boss"),
+            records=lambda: list(self.records),
             sleep=lambda s: None,
             clock=iter(range(1000)).__next__,
         )
@@ -246,6 +249,67 @@ def test_cv_up_takes_a_role_or_all_never_both(tmp_path, argv):
             make=lambda home: pytest.fail("nothing may start"),
             make_all=lambda home: pytest.fail("nothing may start"),
         )
+
+
+SETTINGS = json.dumps({"permissions": {"deny": ["Bash(git push:*)"]}})
+
+
+def started_with(r, settings=SETTINGS, **more):
+    """The bridge's record of starting the row's role with `settings`, as launch_role writes it."""
+    sha = hashlib.sha256(settings.encode("utf-8")).hexdigest()
+    return {"name": r.role, "id": r.conversation, "settings_sha256": sha, "settings": settings, **more}
+
+
+def test_a_role_comes_back_with_the_exact_settings_it_was_started_with(tmp_path):
+    r = row(tmp_path, "shop")
+    machine = Machine(tmp_path, [r], records=[started_with(r)])
+    assert role_up.up_all([r], machine.box()) == "1 session back."
+    assert machine.started()[0][-2:] == ["--settings", SETTINGS]
+
+
+def test_a_role_recorded_with_settings_never_comes_back_without_them(tmp_path):
+    """A record from before the settings were kept has a fingerprint but no settings."""
+    r = row(tmp_path, "shop")
+    held = started_with(r)
+    del held["settings"]
+    machine = Machine(tmp_path, [r], records=[held])
+    said = role_up.up_all([r], machine.box())
+    assert said == "0 sessions back. 1 not: shop (its record keeps no settings; start it again with start_role)."
+    assert machine.started() == []
+
+
+def test_a_resume_passes_settings_only_when_they_match_the_recorded_fingerprint(tmp_path):
+    r = row(tmp_path, "shop")
+    machine = Machine(tmp_path, [r], records=[started_with(r, settings_sha256="0" * 64)])
+    said = role_up.up_all([r], machine.box())
+    assert said == "0 sessions back. 1 not: shop (its settings changed; start it again with start_role)."
+    assert machine.started() == []
+
+
+def test_a_row_the_bridge_did_not_start_as_a_role_comes_back_with_no_settings(tmp_path):
+    r = row(tmp_path, "shop")
+    machine = Machine(tmp_path, [r], records=[started_with(row(tmp_path, "store"))])
+    assert role_up.up_all([r], machine.box()) == "1 session back."
+    assert "--settings" not in machine.started()[0]
+
+
+def test_a_row_named_like_a_role_but_on_another_conversation_is_not_resumed(tmp_path):
+    """The role was started again since; its old conversation would come back without its settings."""
+    r = row(tmp_path, "shop")
+    machine = Machine(tmp_path, [r], records=[started_with(r, id=IDS["gone"])])
+    said = role_up.up_all([r], machine.box())
+    assert "shop (its record is for another conversation; start it again with start_role)" in said
+    assert machine.started() == []
+
+
+def test_the_records_cv_up_all_reads_are_the_bridge_s_role_records(tmp_path):
+    from claude_voice.store import Store
+
+    store = Store(tmp_path / "bridge.db")
+    store.set_setting("role:shop", {"name": "shop", "id": IDS["shop"]})
+    store.set_setting("role:other", "not a record")
+    found = role_up.role_records(role_up._Settings(tmp_path / "bridge.db"), {"shop": {}, "other": {}, "none": {}})
+    assert found == [{"name": "shop", "id": IDS["shop"]}]
 
 
 def test_the_folder_comes_from_the_row_and_must_still_be_there(tmp_path):
