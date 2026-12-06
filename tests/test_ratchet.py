@@ -183,6 +183,50 @@ def test_a_module_that_imports_from_a_higher_layer_is_a_breach(tmp_path):
     assert set(found) == {"low (layer 0) imports high (layer 1)", "loose has no layer"}
 
 
+def _package_with_a_part(tmp_path, part_source: str):
+    """A package with two top modules and a sub-package `serve` holding one module."""
+    pkg = tmp_path / "pkg"
+    (pkg / "serve").mkdir(parents=True)
+    (pkg / "__init__.py").write_text("", encoding="utf-8")
+    (pkg / "serve" / "__init__.py").write_text("", encoding="utf-8")
+    (pkg / "low.py").write_text("", encoding="utf-8")
+    (pkg / "server.py").write_text("from .serve import part\n", encoding="utf-8")
+    (pkg / "serve" / "part.py").write_text(part_source, encoding="utf-8")
+    return pkg
+
+
+SUB_LAYERS = {"low": 0, "serve": 1, "server": 2}
+
+
+def test_a_module_in_a_sub_package_is_held_to_its_sub_package_s_layer(tmp_path):
+    spellings = [
+        "from .. import server",
+        "from ..server import build",
+        "from pkg import server",
+        "from pkg.server import build",
+        "import pkg.server",
+    ]
+    for text in spellings:
+        pkg = _package_with_a_part(tmp_path / str(spellings.index(text)), text + "\n")
+        found = ratchet.layer_breaches(pkg, SUB_LAYERS)
+        assert found == ["serve.part (layer 1) imports server (layer 2)"], text
+
+
+def test_a_sub_package_module_that_imports_below_it_is_no_breach(tmp_path):
+    pkg = _package_with_a_part(tmp_path, "from .. import low\nfrom ..low import x\nimport pkg.low\n")
+    assert ratchet.layer_breaches(pkg, SUB_LAYERS) == []
+
+
+def test_a_sub_package_module_with_no_layer_is_named(tmp_path):
+    pkg = _package_with_a_part(tmp_path, "")
+    assert ratchet.layer_breaches(pkg, {"low": 0, "server": 2}) == ["serve.part has no layer"]
+
+
+def test_a_cycle_through_a_sub_package_is_counted(tmp_path):
+    pkg = _package_with_a_part(tmp_path, "from .. import server\n")
+    assert ratchet.cycles(pkg) == 1
+
+
 def test_the_bridge_keeps_to_its_layers():
     assert ratchet.layer_breaches(ratchet.PACKAGE, ratchet.LAYERS) == []
 
