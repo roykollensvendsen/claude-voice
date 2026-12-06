@@ -53,6 +53,10 @@ POINTING = (["remote", "add"], ["remote", "set-url"])
 WRAPPERS = frozenset({"env", "command", "exec", "builtin"})
 #: Shell words that may stand before a command: a group, a test, a branch, a loop or a timer.
 KEYWORDS = frozenset({"{", "!", "if", "then", "elif", "else", "while", "until", "do", "time"})
+#: Shell words that open a loop, a branch or a group, whose commands may run many times or none.
+OPENERS = frozenset({"{", "if", "case", "for", "select", "while", "until"})
+#: The words that close one.
+CLOSERS = frozenset({"}", "fi", "esac", "done"})
 #: Shell words that set a variable for the commands after them.
 DECLARERS = frozenset({"export", "declare", "typeset", "readonly", "local"})
 #: Where a builder's task folders live, inside its own clone and kept out of git.
@@ -94,6 +98,22 @@ class _Shell:
         self.here = cwd
         self.kept: list[str] = []
         self.ticking = False
+        self.depth = 0  # how many loops, branches and groups the guard is inside
+
+    def reads(self, words: list[str]) -> None:
+        """A part that opens a loop, a branch or a group goes one deeper; one that closes it comes out."""
+        first = words[0] if words else ""
+        if first in OPENERS:
+            self.depth += 1
+        elif first in CLOSERS:
+            self.depth = max(0, self.depth - 1)
+
+    def follows(self, moved: str) -> str:
+        """Where the shell stands after a plain cd to `moved`. Raises Unfollowed inside a block."""
+        # RULE: a cd inside a loop branch or group is refused
+        if self.depth:
+            raise Unfollowed("it changes folder inside a loop, branch or group, which the guard cannot follow")
+        return moved
 
     def passes(self, separator: str) -> None:
         """A ( or $( or opening backtick keeps where the shell stood; its close goes back there."""
@@ -113,12 +133,13 @@ def _commands(command: str, cwd: str) -> Iterator[tuple[list[str], str]]:
     for at in range(0, len(pieces), 2):
         beside = {pieces[at - 1] if at else "", pieces[at + 1] if at + 1 < len(pieces) else ""}
         words = shlex.split(pieces[at])
+        shell.reads(words)
         moved = _moved(words, shell.here)
         if moved is None:
             yield _unkeyworded(words), shell.here
         # RULE: a cd in a pipe or background part does not move the guard
         elif not beside & APART:
-            shell.here = moved
+            shell.here = shell.follows(moved)
         if at + 1 < len(pieces):
             shell.passes(pieces[at + 1])
 

@@ -113,6 +113,8 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   refused, as it already was when the setting stood in front of one git command. A change
   of folder behind a shell word such as `if`, `then`, `do` or `{` is refused too, and the
   command behind such a word is checked as itself.
+- A builder's change of folder anywhere inside a loop, an `if`, a `case` or a `{ }` group
+  is refused, since the shell may run it many times or not at all (#642).
 - The session hook refuses `PAGER`, `EDITOR`, `VISUAL` and `SSH_ASKPASS` set before a git
   command, and `GIT_PROXY_COMMAND`, `GIT_EXEC_PATH` and `GIT_TEMPLATE_DIR` anywhere: git
   runs the program each one names.
