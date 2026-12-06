@@ -124,6 +124,9 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 - The session hook refuses a command that sets LESSOPEN or MANPAGER, as it already
   did for PAGER and EDITOR. less runs LESSOPEN's program on each file, and git help
   opens its pages through MANPAGER.
+- A claim call no longer asks Claude Code about the same woken role each time.
+  Its answer is kept for thirty seconds, so a role that is not yet kept costs
+  one program start in that time, not one per call.
 - A step of the bridge's background loop that fails is now logged, once until
   its failure changes, instead of dropped. The reader warm-up logs its failure
   too. Ported from kelno's fork, with thanks (#286).

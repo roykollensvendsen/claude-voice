@@ -1,0 +1,5 @@
+[[rule]]
+name = "Claude Code is asked about one record at most once in thirty seconds"
+file = "src/claude_voice/rebind.py"
+find = '^        if before is not None and now - before\[0\] < KEPT_SECONDS:$'
+replace = '        if False:'
