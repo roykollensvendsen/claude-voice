@@ -157,6 +157,7 @@ LAYERS = {
             "conversation_wear",
             "grants",
             "claims",
+            "opencode_floor",
             # the short private note a role's old conversation leaves for its fresh start
             "handover",
         ),

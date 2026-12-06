@@ -48,6 +48,9 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   password (401), calling it once on this computer and reading only the status. It says
   "not running" when no server is up. It also names any machine OpenCode lists of its own,
   and says that OpenCode's pair links can't be seen from outside.
+- The bridge can write the permission floor for an OpenCode session it starts, one private
+  file per session in its own state folder. Shell commands and edits ask first, other
+  folders are refused, and so are the owner's private folders. Nothing starts OpenCode yet.
 - The bridge's log has one line when a client opens a listen stream, naming
   the changes it asks to hear about. A second line, when the stream closes,
   counts the tool list changes sent meanwhile (#405).
