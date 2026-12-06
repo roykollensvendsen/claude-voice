@@ -1,0 +1,5 @@
+[[rule]]
+name = "a typed approval keeps the commit its checkout is at"
+file = "src/claude_voice/cli.py"
+find = '^    plugins\.approve\(spec, listing, commit=\(\(gitstatus\.read\(spec\.cwd\) or \{\}\)\.get\("commit"\) or \{\}\)\.get\("hash"\)\)$'
+replace = '    plugins.approve(spec, listing)'

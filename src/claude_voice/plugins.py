@@ -21,7 +21,9 @@ import hashlib
 import json
 import logging
 import os
+import re
 import threading
+import time
 from collections.abc import AsyncIterator, Callable
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -299,9 +301,33 @@ def _manifest_tools(spec: PluginSpec) -> dict[str, list[str]]:
     return {"manifest_tools": list(found.tools)} if found.name == spec.name else {}
 
 
-def approve(spec: PluginSpec, listing: dict[str, dict[str, Any]], path: Path | None = None) -> None:
-    _write(spec.name, {**_record(spec, listing), **_manifest_tools(spec)}, path)
-    log.info("plugin %s approved", spec.name)
+def approve(
+    spec: PluginSpec, listing: dict[str, dict[str, Any]], path: Path | None = None, commit: str | None = None
+) -> None:
+    """Approve the plugin as it is. `commit`, its checkout's HEAD at the approval, is kept with
+    the time it was given, for `plugins_status` to show; nothing that decides what runs reads it."""
+    entry = {**_record(spec, listing), **_manifest_tools(spec)}
+    # RULE: an approval keeps the commit it was given at
+    if commit:
+        entry.update(commit=commit, approved_at=time.time())
+    _write(spec.name, entry, path)
+    log.info("plugin %s approved at %s", spec.name, commit or "an unknown commit")
+
+
+#: A commit as git names it, in full or shortened.
+COMMIT = re.compile(r"[0-9a-f]{7,64}")
+
+
+def approval_of(spec: PluginSpec, path: Path | None = None) -> dict[str, Any]:
+    """The commit the plugin was approved at and when, on the wall clock; both None when the
+    approval kept none, or kept something that is not a commit and a time."""
+    found = _approval(spec, path)
+    commit, at = found.get("commit"), found.get("approved_at")
+    at = None if isinstance(at, bool) else at  # JSON's true is no time
+    # RULE: an approval commit that is not a commit is never read
+    if not (isinstance(commit, str) and COMMIT.fullmatch(commit) and isinstance(at, int | float)):
+        return {"commit": None, "approved_at": None}
+    return {"commit": commit, "approved_at": float(at)}
 
 
 def migrate_branches(specs: list[PluginSpec], path: Path | None = None) -> list[tuple[str, str]]:
@@ -429,6 +455,8 @@ class Plugin:
         self.on_disk_at: float | None = None  # when that was read, on the monotonic clock
         self.all_tools: list[str] = []  # every tool its listing named, offered or not
         self.rules: str | None = None  # its own instructions, as its listing gave them
+        self.started_at: float | None = None  # when it was offered, on the wall clock
+        self.approval: dict[str, Any] = {}  # the commit it was approved at and when, as last read
         self._failure: Exception | None = None
         self._down = False  # its latest start failed, and that was logged once
         self.last_failure: Exception | None = None  # what made the latest call fail, for a caller to tell apart
@@ -891,6 +919,7 @@ def present(server: Any, plugin: Plugin, listing: dict[str, dict[str, Any]], com
     """Offer a checked plugin's tools to the voice, and log at which commit it was accepted."""
     plugin.offered = offer(server, plugin, listing)
     plugin.commit = plugin.on_disk = commit  # read once just now; a refresh reads it again later
+    plugin.started_at = time.time()  # the clock an approval's time is kept on
     log.info("plugin %s accepted again unchanged at %s", plugin.spec.name, commit or "an unknown commit")
     log.info("plugin %s offers %s", plugin.spec.name, ", ".join(plugin.offered))
 

@@ -222,7 +222,8 @@ class Desk:
             return _no(refused or f"There is no plugin called {name}.")
         if self._commit(spec.cwd) != asked["commit"]:
             return _no(f"{name}'s code changed after the question, so nothing was approved. Ask again.")
-        plugins.approve(spec, asked["listing"], self.approvals)
+        # RULE: a voice approval keeps the commit the question was asked at
+        plugins.approve(spec, asked["listing"], self.approvals, commit=asked["commit"])
         self._seen = plugins.read_approvals(self.approvals)  # started below, not picked up again
         log.info("plugin %s approved by voice at %s", name, asked["commit"])
         started = await self.restart(name)

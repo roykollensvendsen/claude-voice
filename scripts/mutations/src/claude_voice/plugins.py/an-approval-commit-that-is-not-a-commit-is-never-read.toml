@@ -1,0 +1,5 @@
+[[rule]]
+name = "an approval commit that is not a commit is never read"
+file = "src/claude_voice/plugins.py"
+find = '^    if not \(isinstance\(commit, str\) and COMMIT\.fullmatch\(commit\) and isinstance\(at, int \| float\)\):$'
+replace = '    if not (commit and at):'
