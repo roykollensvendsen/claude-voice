@@ -68,7 +68,7 @@ def bridge_with(tmp_path, pids):
     """A bridge whose courier is `deliver`, in a world of its own each time; and its clock."""
     made = []
 
-    def make(deliver):
+    def make(deliver, **extra):
         here = tmp_path / str(len(made))
         made.append(here)
         root = here / "src"
@@ -96,6 +96,7 @@ def bridge_with(tmp_path, pids):
             org_folders=[],
             idle_watch=idle.Watch(state, clock=clock, hour=lambda t: 12),
             manager_delivery_seconds=0.05,
+            **extra,
         )
         return server, clock
 
