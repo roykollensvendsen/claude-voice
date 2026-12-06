@@ -1,0 +1,5 @@
+[[rule]]
+name = "pairing again clears the turned away key"
+file = "src/claude_voice/machines.py"
+find = '^    _refused_mark\(folder, spec\.name\)\.unlink\(missing_ok=True\)$'
+replace = '    pass'

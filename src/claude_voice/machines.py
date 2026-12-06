@@ -36,6 +36,11 @@ Whois = Callable[[str], "tuple[str, str] | None"]
 Ping = Callable[[str], bool]
 #: What the owner does when a device is on the network but its app is not running.
 APP_CLOSED = "open the claude-voice app on {name}"
+#: What the owner hears when a machine answers the hub's key with 401: a fresh install has a new pairing.
+KEY_REFUSED = (
+    "{name} refused this hub's key; it was probably reinstalled. "
+    "Open its app, tap 'Show a pairing code', then run `{run} machines approve {name}`"
+)
 
 
 def url(spec: MachineSpec) -> str:
@@ -53,6 +58,11 @@ def http_client(spec: MachineSpec, headers: dict[str, str]) -> Any:
 
 def _key_file(folder: Path, name: str) -> Path:
     return folder.expanduser() / "machines" / name / "key"
+
+
+def _refused_mark(folder: Path, name: str) -> Path:
+    """Beside the key: there when the machine last turned the key away, until it is approved again."""
+    return folder.expanduser() / "machines" / name / "key-refused"
 
 
 def _approvals_file(folder: Path) -> Path:
@@ -142,6 +152,8 @@ async def pair(
         say("Not approved.")
         return {"approved": False}
     _write_private(_key_file(folder, spec.name), key + "\n")
+    # RULE: pairing again clears the turned away key
+    _refused_mark(folder, spec.name).unlink(missing_ok=True)
     approval = {"node": node[0], "seen_as": node[1], "address": spec.address, "listing": listing}
     _write_private(_approvals_file(folder), json.dumps({**_approvals(folder), spec.name: approval}, indent=2) + "\n")
     log.info("machine %s (%s) approved with %d tools", spec.name, node[1], len(listing))
@@ -156,6 +168,8 @@ def state(spec: MachineSpec, folder: Path = FOLDER) -> str:
         return f"not approved; run: {invocation.command()} machines approve {spec.name}"
     if approval.get("address") != spec.address:
         return f"approved at another address; run: {invocation.command()} machines approve {spec.name}"
+    if _refused_mark(folder, spec.name).exists():
+        return KEY_REFUSED.format(name=spec.name, run=invocation.command())
     tools = ", ".join(plugins.exposed_name(spec.name, t) for t in sorted(approval.get("listing", {})))
     return f"approved, as {approval.get('seen_as')}; tools {tools}"
 
@@ -175,22 +189,40 @@ class Machine(plugins.Plugin):
         http: Http,
         whois: Whois,
         ping: Ping = tailnet.ping,
+        folder: Path | None = None,
     ) -> None:
         listing = approval["listing"]
         as_plugin = PluginSpec(spec.name, "", [], "", sorted(listing), spec.timeout)
         super().__init__(as_plugin, lambda params: None)
         self.machine, self.approval, self.key, self.http, self.whois = spec, approval, key, http, whois
-        self.ping = ping
+        self.ping, self.folder = ping, folder
         self.access = access.Held()
+        self.key_refused = False
+
+    def _watched(self, spec: MachineSpec, headers: dict[str, str]) -> Any:
+        """The machine's HTTP client, which notes a 401: the MCP client reports it only as an error."""
+        client = self.http(spec, headers)
+        hooks = getattr(client, "event_hooks", None)
+        if hooks is not None:
+            client.event_hooks = {**hooks, "response": [*hooks.get("response", []), self._answered]}
+        return client
+
+    async def _answered(self, response: Any) -> None:
+        # RULE: a machine that turns away the hub's key is said to need pairing again
+        if response.status_code == 401:
+            self.key_refused = True
+            if self.folder is not None:
+                _write_private(_refused_mark(self.folder, self.machine.name), "401\n")
 
     @contextlib.asynccontextmanager
     async def open(self) -> AsyncIterator[Any]:
         name = self.machine.name
+        self.key_refused = False
         node = await _whois(self.whois, self.machine.address)
         # RULE: the hub talks only to the machine Tailscale says it approved
         if node is None or node[0] != self.approval["node"]:
             raise Refused(f"{name} at {self.machine.address} is not the machine you approved")
-        async with _session(self.machine, self.key, self.http) as client:
+        async with _session(self.machine, self.key, self._watched) as client:
             # RULE: a machine whose tools changed is not called until approved again
             if tools_fingerprint(await _listing(client)) != tools_fingerprint(self.approval["listing"]):
                 raise Refused(f"{name} now offers other tools than you approved")
@@ -221,7 +253,7 @@ class Machine(plugins.Plugin):
         try:
             answer = await super().call(tool, arguments)
         except RuntimeError as exc:
-            said = await self._unreached(str(exc))
+            said = str(exc) if self.key_refused else await self._unreached(str(exc))
             warning = await self._warning(tool)
             raise RuntimeError(f"{said}. {warning}" if warning else said) from None
         warning = await self._warning(tool)
@@ -248,6 +280,8 @@ class Machine(plugins.Plugin):
         refused = _refusal(exc)
         if refused is not None:
             return f"{refused}; to approve it again, run on the hub: {invocation.command()} machines approve {name}"
+        if self.key_refused:
+            return KEY_REFUSED.format(name=name, run=invocation.command())
         return f"{name} did not answer; it may be asleep, offline, or not running `claude-voice agent`"
 
     async def _unreached(self, said: str) -> str:
@@ -352,7 +386,7 @@ def start_approved(
             run = invocation.command()
             log.info("machine %s is not approved; run: %s machines approve %s", spec.name, run, spec.name)
             continue
-        machine = Machine(spec, approval, key, http, whois, ping)
+        machine = Machine(spec, approval, key, http, whois, ping, folder)
         machine.offered = plugins.offer(server, machine, approval["listing"])
         _offer_permissions(server, machine)
         started.append(machine)
