@@ -13,6 +13,7 @@ session, so neither is taken on its word.
 
 from __future__ import annotations
 
+import json
 import os
 import tomllib
 from collections.abc import Callable, Iterable
@@ -57,6 +58,7 @@ class Row:
     started: str = ""  # the pid's start time, in clock ticks after boot
     server: str = ""  # its tmux server, as "socket,pid"
     boot: str = ""  # the boot id it was seen running in
+    first: str = ""  # the conversation its process was first seen running
 
 
 FIELDS = tuple(f.name for f in fields(Row))
@@ -123,9 +125,10 @@ def seen(
     for d in filter(_is_role, live):
         row = _row(d, organisation(d), now, look.vouch(d), look.boot)
         slot = (row.organisation, row.role)
+        row = replace(row, first=_first(kept.values(), row))
         # RULE: a live file rewritten with another conversation clears checked
-        if _rewritten(kept.get(slot), row):
-            row = replace(row, checked="", why="its conversation changed; the next look checks it again")
+        if row.conversation != row.first:
+            row = replace(row, checked="", why="its process began with another conversation")
         # RULE: a conversation is listed under one role only
         kept = {key: r for key, r in kept.items() if r.conversation != row.conversation}
         kept[slot] = row
@@ -141,11 +144,14 @@ def _settled(kept: dict[tuple[str, str], Row], running: set[tuple[str, str]], lo
     return [kept[key] for key in sorted(kept)]
 
 
-def _rewritten(before: Row | None, row: Row) -> bool:
-    """Whether the same process, by pid and start time, now names another conversation."""
-    if before is None or not row.pid:
-        return False
-    return (before.pid, before.started) == (row.pid, row.started) and before.conversation != row.conversation
+def _first(kept: Iterable[Row], row: Row) -> str:
+    """The conversation this process, by pid and start time, was first seen running, under any
+    name. A session can write its own live file, so a new name or conversation never resets it."""
+    if not row.pid:
+        return row.conversation
+    # RULE: a process stays bound to its first conversation under any name
+    before = next((r for r in kept if r.pid and (r.pid, r.started) == (row.pid, row.started)), None)
+    return (before.first or before.conversation) if before else row.conversation
 
 
 def _gone(row: Row, look: Look) -> str:
@@ -171,10 +177,22 @@ class Proc(Protocol):
     def cwd(self, pid: int) -> str | None: ...
     def start(self, pid: int) -> str | None: ...
     def tmux(self, pid: int) -> str | None: ...
+    def own(self, pid: int) -> str | None: ...
 
 
 class _Kernel:
-    """The real /proc."""
+    """The real /proc, and Claude Code's own live file for each pid."""
+
+    def __init__(self, live: Path) -> None:
+        self.live = live
+
+    def own(self, pid: int) -> str | None:
+        """The conversation in the live file named after `pid`, the one Claude Code writes."""
+        try:
+            found = json.loads((self.live / f"{pid}.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        return str(found.get("sessionId") or "") if isinstance(found, dict) and found.get("pid") == pid else None
 
     def exe(self, pid: int) -> str | None:
         try:
@@ -198,7 +216,7 @@ class _Kernel:
             return None
 
 
-PROC: Proc = _Kernel()
+PROC: Proc = _Kernel(Path.home() / ".claude" / "sessions")
 
 
 def tmux_server(environ: bytes) -> str:
@@ -273,7 +291,20 @@ def vouch(
 
 def _why(d: dict[str, Any], proc: Proc, pid: int, versions: Path | None) -> str:
     """Why the running process is not Claude Code working in the live file's folder."""
-    return _program_why(proc.exe(pid), versions) or _folder_why(str(d.get("cwd") or ""), proc.cwd(pid))
+    return (
+        _program_why(proc.exe(pid), versions)
+        or _folder_why(str(d.get("cwd") or ""), proc.cwd(pid))
+        or _own_why(d, proc, pid)
+    )
+
+
+def _own_why(d: dict[str, Any], proc: Proc, pid: int) -> str:
+    """Why the live file is not the process's own: Claude Code names it after the pid, and any
+    other file there could be planted."""
+    # RULE: a live file not named after its pid is not checked
+    if proc.own(pid) != str(d.get("sessionId") or ""):
+        return "its live file is not its own"
+    return ""
 
 
 def _pid(d: dict[str, Any]) -> int:
