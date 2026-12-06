@@ -214,6 +214,12 @@ class Machine(plugins.Plugin):
             if self.folder is not None:
                 _write_private(_refused_mark(self.folder, self.machine.name), "401\n")
 
+    def turned_away(self) -> str | None:
+        """What to say when the machine last turned the hub's key away, seen now or marked since."""
+        name, folder = self.machine.name, self.folder
+        marked = folder is not None and _refused_mark(folder, name).exists()
+        return KEY_REFUSED.format(name=name, run=invocation.command()) if self.key_refused or marked else None
+
     @contextlib.asynccontextmanager
     async def open(self) -> AsyncIterator[Any]:
         name = self.machine.name
