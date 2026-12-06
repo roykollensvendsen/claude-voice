@@ -165,6 +165,15 @@ def test_the_voice_question_tool_refuses_a_box_on_the_screen_before_its_kind_che
     assert status == 410 and said["say"] == answers.ON_SCREEN_SAY and said["answered"] is False
 
 
+def test_an_answered_question_is_refused_as_on_the_screen_before_its_choice_is_read():
+    book, _, _ = book_with(kind="question")
+    asked = book.items["p1"]
+    asked["hook"]["waiting"] = True  # a hook still holds it, so only the answer itself refuses
+    asked["answer"] = {"answer": "a"}
+    status, said = answers.answer(book, "p1", "not an option", None)
+    assert status == 410 and said == {"answered": False, "status": 410, "say": answers.ON_THE_SCREEN}
+
+
 async def _on_screen(c):
     made = (await c.post("/api/v1/prompts", json=APPROVAL, headers=BEARER)).json()
     await c.post(f"/api/v1/prompts/{made['id']}/close", json={"how": "screen"}, headers=BEARER)
