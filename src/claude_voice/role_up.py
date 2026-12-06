@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import doctor, permissions, role_lock, role_start, roster, transcript_files, transcripts
+from . import doctor, permissions, role_lock, role_start, roster, tmuxing, transcript_files, transcripts
 
 #: A conversation id as Claude Code writes it.
 CONVERSATION = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
@@ -402,7 +402,7 @@ def restore_command(cli: str, r: roster.Row, model: str, settings: str | None = 
     No permission mode is given."""
     tail = [cli, "--resume", r.conversation, "-n", r.role, "--model", model]
     tail += ["--settings", settings] if settings is not None else []
-    return ["tmux", "new-session", "-d", "-s", r.role, "-c", r.folder, "--", *tail]
+    return tmuxing.argv("new-session", "-d", "-s", r.role, "-c", r.folder, "--", *tail)
 
 
 def role_records(store: Any, table: dict[str, Any]) -> list[dict[str, Any]]:
@@ -460,7 +460,7 @@ def _busy(r: roster.Row, box: Box) -> str | None:
     if any(e.get("sessionId") == r.conversation or e.get("name") == r.role for e in [*box.live(), *listed]):
         return "it is already running"
     # RULE: a taken tmux name starts nothing
-    if box.run(["tmux", "has-session", "-t", f"={r.role}"])[0] == 0:
+    if box.run(tmuxing.argv("has-session", "-t", f"={r.role}"))[0] == 0:
         return "the name is taken in tmux"
     return box.cap()
 
@@ -477,7 +477,7 @@ def _back(r: roster.Row, box: Box) -> str | None:
 
 
 def _screen(r: roster.Row, box: Box) -> str | None:
-    code, screen = box.run(["tmux", "capture-pane", "-p", "-t", f"={r.role}:"])
+    code, screen = box.run(tmuxing.argv("capture-pane", "-p", "-t", f"={r.role}:"))
     # RULE: a resumed session on a trust screen is reported as waiting
     if code or any(words in screen for words in SCREENS) or PROMPT not in screen:
         return f"waiting on a screen; look with cv peek {r.role}"
