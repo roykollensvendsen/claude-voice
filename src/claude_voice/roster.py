@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import os
 import stat
+import sys
 import tomllib
 from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, field, fields, replace
@@ -262,7 +263,11 @@ def owners_socket(path: str, uid: int | None = None, lstat: Callable[[str], os.s
         sock, folder = lstat(path), lstat(os.path.dirname(path))
     except OSError:
         return False
-    owner = os.getuid() if uid is None else uid
+    if uid is None:
+        if sys.platform == "win32":  # no user ids there, so no socket of the owner's to find
+            return False
+        uid = os.getuid()
+    owner = uid
     # RULE: a socket owned by another user is ignored
     if not _owned(sock, owner, stat.S_ISSOCK):
         return False
