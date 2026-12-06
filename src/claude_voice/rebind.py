@@ -25,6 +25,8 @@ log = logging.getLogger(__name__)
 
 #: Across boots, how much later than the record a process must start to count as later.
 MARGIN_SECONDS = 2.0
+#: How long Claude Code's answer about one record is kept: asking starts a program, on the door's thread.
+KEPT_SECONDS = 30.0
 BOOT_ID = Path("/proc/sys/kernel/random/boot_id")
 
 
@@ -159,9 +161,21 @@ class Rebinder:
         kernel: Kernel | None = None,
         clock: Callable[[], float] = time.time,
     ) -> None:
-        self.store, self.roles, self.is_claude, self.kept, self.tell = store, roles, is_claude, kept, tell
-        self.kernel, self.clock = kernel or Kernel(), clock
+        self.store, self.roles, self.is_claude, self.tell = store, roles, is_claude, tell
+        self.kernel, self.clock, self.ask = kernel or Kernel(), clock, kept
         self.warned: set[tuple[str, str]] = set()
+        self.answers: dict[tuple[str, str, str], tuple[float, bool]] = {}
+
+    def kept(self, name: str, conversation: str, folder: str) -> bool:
+        """Claude Code's answer about one record, asked again only once KEPT_SECONDS have passed."""
+        record, now = (name, conversation, folder), self.clock()
+        before = self.answers.get(record)
+        # RULE: Claude Code is asked about one record at most once in thirty seconds
+        if before is not None and now - before[0] < KEPT_SECONDS:
+            return before[1]
+        said = self.ask(*record)
+        self.answers[record] = (now, said)
+        return said
 
     def look(self) -> None:
         """Bind each role whose recorded process is dead to the one process that proves it is
