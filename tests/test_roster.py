@@ -22,8 +22,9 @@ def solo(d):
 
 
 def test_a_running_session_is_written_as_a_row():
-    rows = roster.seen([], [live("shop", "id-1")], solo, NOW)
-    assert rows == [roster.Row("solo", "shop", "/work/shop", "id-1", "shop:@1.%1", NOW)]
+    (row,) = roster.seen([], [live("shop", "id-1")], solo, NOW)
+    assert [getattr(row, f) for f in roster.REQUIRED] == ["solo", "shop", "/work/shop", "id-1", "shop:@1.%1", NOW]
+    assert (row.state, row.checked) == ("running", "")  # with no look of its own, nothing is checked
 
 
 def test_a_session_is_listed_under_its_programme():
@@ -43,7 +44,10 @@ def test_a_background_or_unnamed_session_is_not_a_role():
 
 def test_a_role_that_has_gone_stays_in_the_sessions_file():
     before = roster.seen([], [live("shop", "id-1")], solo, NOW)
-    assert roster.seen(before, [], solo, LATER) == before
+    after = roster.seen(before, [], solo, LATER)
+    assert [(r.role, r.conversation, r.last_seen) for r in after] == [
+        (r.role, r.conversation, r.last_seen) for r in before
+    ]
 
 
 def test_a_new_conversation_replaces_the_role_s_old_one():
