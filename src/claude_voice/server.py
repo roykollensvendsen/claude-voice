@@ -65,6 +65,7 @@ from . import (
     machines,
     mailbox,
     metrics,
+    opencode_doctor,
     org,
     page_secret,
     permissions,
@@ -2163,6 +2164,7 @@ def build_server(
         )
         report["checks"] += [*config.check_paths(repos), launch.check(repos.sessions, find_program, desktop)]
         report["checks"].append(doctor.unrecorded_builders(running_builders(), set(launched_roles())))
+        report["checks"] += opencode_doctor.checks(host)
         return report
 
     def running_builders() -> list[tuple[str, str]]:
