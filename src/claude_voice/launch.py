@@ -14,6 +14,7 @@ from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from typing import Any
 
+from . import tmuxing
 from .config import LAUNCHES, Sessions
 
 # The terminals tried in order, each with how it is told the folder and the command.
@@ -23,7 +24,7 @@ TERMINALS = (
     ("konsole", ["konsole", "--workdir", "{cwd}", "-e"]),
     ("xterm", ["xterm", "-e"]),
 )
-TMUX = ["tmux", "new-session", "-d", "-s", "{name}", "-c", "{cwd}"]
+TMUX = tmuxing.argv("new-session", "-d", "-s", "{name}", "-c", "{cwd}")
 SETTING = "sessions"
 
 
@@ -44,7 +45,7 @@ def terminal_for(
         for program, template in TERMINALS:
             if find(program):
                 return [part.format(**fill) for part in template], "window"
-    if find("tmux"):
+    if tmuxing.present(find):
         return [part.format(**fill) for part in TMUX], "tmux"
     return None, None
 

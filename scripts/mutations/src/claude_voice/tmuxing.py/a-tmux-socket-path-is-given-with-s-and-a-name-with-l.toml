@@ -1,0 +1,5 @@
+[[rule]]
+name = "a tmux socket path is given with -S and a name with -L"
+file = "src/claude_voice/tmuxing.py"
+find = '    flag = "-S" if "/" in socket else "-L"'
+replace = '    flag = "-L"'
