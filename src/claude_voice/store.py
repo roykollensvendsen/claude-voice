@@ -211,6 +211,16 @@ class Store:
         with self.db:
             self.db.execute("INSERT OR REPLACE INTO settings VALUES (?, ?, ?)", (key, json.dumps(value), self.clock()))
 
+    def replace_setting(self, key: str, was: Any, value: Any) -> bool:
+        """Write `value` only if the stored value is still `was`, in one statement, so a write
+        by another thread or process in between is never overwritten. False when it was not."""
+        with self.db:
+            done = self.db.execute(
+                "UPDATE settings SET value = ?, updated_at = ? WHERE key = ? AND value = ?",
+                (json.dumps(value), self.clock(), key, json.dumps(was)),
+            )
+        return done.rowcount == 1
+
     def save_call_totals(self, rows: list[tuple[str, str, int, int, list[int]]], flushed_to: str) -> None:
         """Set each (day, tool)'s counts, and the time they are counted up to, in one transaction."""
         with self.db:
