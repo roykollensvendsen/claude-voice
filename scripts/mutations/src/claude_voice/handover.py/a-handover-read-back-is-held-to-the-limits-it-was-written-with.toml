@@ -1,0 +1,5 @@
+[[rule]]
+name = "a handover read back is held to the limits it was written with"
+file = "src/claude_voice/handover.py"
+find = '^    if len\(raw\) > MOST_BYTES or _unfit\(lines\):$'
+replace = '    if len(raw) > MOST_BYTES:'

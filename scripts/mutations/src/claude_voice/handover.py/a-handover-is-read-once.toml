@@ -1,0 +1,5 @@
+[[rule]]
+name = "a handover is read once"
+file = "src/claude_voice/handover.py"
+find = '^        os\.unlink\(path\)$'
+replace = '        pass'
