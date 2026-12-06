@@ -1,0 +1,5 @@
+[[rule]]
+name = "a cd behind a shell keyword is refused"
+file = "src/claude_voice/home_repo.py"
+find = '^    if words\[0\] in KEYWORDS:$'
+replace = "    if False:"

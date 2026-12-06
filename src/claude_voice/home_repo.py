@@ -51,6 +51,8 @@ PLACE_VARIABLES = ("GIT_DIR", "GIT_WORK_TREE")
 #: `git remote` commands that point a remote at an address.
 POINTING = (["remote", "add"], ["remote", "set-url"])
 WRAPPERS = frozenset({"env", "command", "exec", "builtin"})
+#: Shell words that may stand before a command: a group, a test, a branch, a loop or a timer.
+KEYWORDS = frozenset({"{", "!", "if", "then", "elif", "else", "while", "until", "do", "time"})
 #: Shell words that set a variable for the commands after them.
 DECLARERS = frozenset({"export", "declare", "typeset", "readonly", "local"})
 #: Where a builder's task folders live, inside its own clone and kept out of git.
@@ -113,7 +115,7 @@ def _commands(command: str, cwd: str) -> Iterator[tuple[list[str], str]]:
         words = shlex.split(pieces[at])
         moved = _moved(words, shell.here)
         if moved is None:
-            yield words, shell.here
+            yield _unkeyworded(words), shell.here
         # RULE: a cd in a pipe or background part does not move the guard
         elif not beside & APART:
             shell.here = moved
@@ -133,9 +135,13 @@ def _moved(words: list[str], here: str) -> str | None:
     if any(word.startswith("CDPATH=") for word in words):
         raise Unfollowed("it sets CDPATH, so the guard cannot tell where a cd leads")
     # RULE: a cd behind a wrapper is followed
-    _, words = _environment(words)
-    if words[:1] not in (["cd"], ["pushd"], ["popd"]):
+    _, plain = _environment(_unkeyworded(words))
+    if plain[:1] not in (["cd"], ["pushd"], ["popd"]):
         return None
+    # RULE: a cd behind a shell keyword is refused
+    if words[0] in KEYWORDS:
+        raise Unfollowed("it changes folder behind a shell keyword, which the guard cannot follow; put the cd alone")
+    words = plain
     # RULE: a change of folder the guard cannot follow is refused
     if words[0] != "cd" or len(words) != 2 or words[1].startswith("-"):
         raise Unfollowed("it changes folder in a way the guard cannot follow; use one plain cd <folder>")
@@ -160,7 +166,7 @@ def _why(upstream: str, what: str) -> str:
 def _elsewhere(words: list[str], upstream: str, folder: str, here: str) -> str | None:
     env, words = _environment(words)
     if not words or words[0] in DECLARERS:
-        return _later(env, words, upstream)
+        return _later(env, words, upstream) or _later_place(env, words, folder, here)
     tool = os.path.basename(words[0])
     if tool == "gh":
         return _gh(env, words[1:], upstream, folder, here)
@@ -176,6 +182,24 @@ def _later(env: dict[str, str], words: list[str], upstream: str) -> str | None:
     if "GH_REPO" in env and repo_name(env["GH_REPO"]) != repo_name(upstream):
         return f"it sets GH_REPO to {env['GH_REPO'] or 'nothing'} for the commands after it"
     return None
+
+
+def _later_place(env: dict[str, str], words: list[str], folder: str, here: str) -> str | None:
+    """Why a part that sets git's folder or work tree for the commands after it is refused, or None."""
+    env = env | _environment([word for word in words[1:] if not word.startswith("-")])[0]
+    for place in _git_places(env, [], here):
+        # RULE: a git folder set for later commands lies inside the builders own folder
+        if not inside(place, folder):
+            return f"it sets git to use {place} for the commands after it, outside {folder}"
+    return None
+
+
+def _unkeyworded(words: list[str]) -> list[str]:
+    """The command itself, without the shell keywords in front of it."""
+    # RULE: a command behind a shell keyword is read as the command itself
+    while words and words[0] in KEYWORDS:
+        words = words[1:]
+    return words
 
 
 def _environment(words: list[str]) -> tuple[dict[str, str], list[str]]:

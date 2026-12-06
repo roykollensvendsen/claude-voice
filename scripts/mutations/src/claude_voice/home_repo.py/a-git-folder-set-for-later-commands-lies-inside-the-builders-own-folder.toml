@@ -1,0 +1,6 @@
+[[rule]]
+name = "a git folder set for later commands lies inside the builders own folder"
+file = "src/claude_voice/home_repo.py"
+find = '^        if not inside\(place, folder\):$'
+occurrence = 1
+replace = "        if False:"
