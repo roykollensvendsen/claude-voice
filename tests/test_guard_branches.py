@@ -198,6 +198,22 @@ def test_a_push_option_or_git_option_outside_the_few_is_refused(tmp_path, comman
     assert judge(clone(tmp_path), command) == "deny"
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        "GIT_DIR=/elsewhere git push -u origin feat/x",
+        "GIT_DIR=/elsewhere/.git git push origin feat/x",
+        "env GIT_DIR=/elsewhere git push origin feat/x",
+        "export GIT_DIR=/elsewhere; git push origin feat/x",
+        "GIT_WORK_TREE=/elsewhere git push origin feat/x",
+        "git --git-dir /elsewhere push origin feat/x",
+    ],
+)
+def test_a_push_through_another_clone_s_git_folder_is_refused(tmp_path, command):
+    """Another clone's origin may lead anywhere, so naming its folder refuses the push."""
+    assert judge(clone(tmp_path), command) == "deny"
+
+
 def test_a_clone_whose_origin_is_not_the_role_s_repository_pushes_nothing(tmp_path):
     assert judge(clone(tmp_path, origin=FORK), "git push origin feat/x") == "deny"
 
