@@ -142,3 +142,9 @@ def test_the_bridges_doctor_report_holds_the_opencode_checks():
     from claude_voice import server
 
     assert "opencode_doctor.checks(host)" in inspect.getsource(server)
+
+
+def test_a_bridge_in_the_suite_never_reaches_the_owners_opencode():
+    from claude_voice import server
+
+    assert server.opencode_doctor is not opencode_doctor
