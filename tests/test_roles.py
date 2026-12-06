@@ -10,6 +10,7 @@ from pathlib import Path
 import httpx
 import pytest
 from fakes import FakeClaude
+from live_files import live_session, session_pid
 from mcp.client import Client
 
 from claude_voice import guard, lineage, roles
@@ -109,12 +110,8 @@ class Starter:
 
     async def __call__(self, cwd, name, model=None, effort=None, prompt=None, settings=None, **how):
         self.calls.append({"cwd": cwd, "name": name, "prompt": prompt, "settings": settings, "how": how})
-        (self.live / f"{name}.json").write_text(
-            json.dumps(
-                {"pid": PID, "sessionId": f"sid-{name}", "cwd": cwd, "name": name, "kind": "bg", "status": "busy"}
-            ),
-            encoding="utf-8",
-        )
+        record = {"pid": session_pid(self.live, name), "sessionId": f"sid-{name}", "cwd": cwd, "name": name}
+        live_session(self.live, {**record, "kind": "bg", "status": "busy"})
 
 
 class Stopper:
@@ -185,8 +182,9 @@ async def test_a_launched_role_keeps_the_process_it_started_as(tmp_path, world):
     async with Client(bridge(tmp_path, world, Starter(world[2]))) as c:
         out = (await c.call_tool("start_role", {"role": "contribute"})).structured_content
     held = Store(tmp_path / "b.db").get_setting("role:contribute")
+    pid = session_pid(world[2], out["name"])
     assert held["id"] == out["claude_session_id"]
-    assert held["pid"] == PID and held["started"] == lineage.start_ticks(PID)
+    assert held["pid"] == pid and held["started"] == lineage.start_ticks(pid)
 
 
 async def test_a_roles_own_settings_file_reaches_its_session(tmp_path, world):

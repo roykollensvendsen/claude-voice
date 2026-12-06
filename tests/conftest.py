@@ -236,6 +236,22 @@ def no_owner_env_file(tmp_path_factory, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def claude_pid():
+    """A factory of pids that run until the test ends, one per stand-in Claude Code session, so
+    each session's live file can be named after its own process, as Claude Code names it. No
+    process starts until a test asks for one."""
+    import live_files
+
+    stand_ins = live_files.StandIns()
+    live_files.current = stand_ins
+    try:
+        yield stand_ins
+    finally:
+        live_files.current = None
+        stand_ins.close()
+
+
+@pytest.fixture(autouse=True)
 def no_real_claude_sign_in(monkeypatch):
     """The work page asks Claude Code when its sign-in runs out. The suite answers that it
     cannot say, so no test runs the owner's Claude Code or depends on the owner's sign-in date."""

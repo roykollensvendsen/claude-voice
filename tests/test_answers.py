@@ -8,6 +8,7 @@ import httpx
 import pytest
 from claude_agent_sdk import project_key_for_directory
 from fakes import FakeClaude
+from live_files import live_session
 from mcp.client import Client
 
 from claude_voice import answers, prompts
@@ -50,7 +51,7 @@ def server(tmp_path):
         "status": "waiting",
         "cwd": str(tmp_path / "home"),
     }
-    (live / "1.json").write_text(json.dumps({**row, "waitingFor": "input needed"}), encoding="utf-8")
+    live_session(live, {**row, "waitingFor": "input needed"})
     store = Store(tmp_path / "b.db")
     oauth = OAuthProvider(store, SECRET, HOST, static_token=SECRET)
     m = SessionManager(store, project_root=tmp_path / "home", client_factory=FakeClaude())

@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import sys
 
 import pytest
+from live_files import live_session, session_pid
 from mcp.client import Client
 from test_role_up import CLI, ID, Claude, _state, machine, place  # noqa: F401 - place is a fixture
 from test_roles import PID, FakeClaude, ReadyHost, Starter, Stopper, bridge, ready_clone, world  # noqa: F401
@@ -26,10 +26,10 @@ def chart(builder: bool) -> org.Chart:
 
 
 def running(live, name=NAME, sid="sid-running"):
-    (live / f"{name}.json").write_text(
-        json.dumps({"pid": PID, "sessionId": sid, "cwd": "/elsewhere", "name": name, "kind": "bg", "status": "idle"}),
-        encoding="utf-8",
-    )
+    """A session of that name running elsewhere, in a process of its own; its pid."""
+    record = {"pid": session_pid(live, name), "sessionId": sid, "cwd": "/elsewhere", "name": name}
+    live_session(live, {**record, "kind": "bg", "status": "idle"})
+    return record["pid"]
 
 
 @pytest.fixture
@@ -128,8 +128,8 @@ async def test_at_the_worker_cap_a_builder_start_is_refused_naming_the_sessions_
 ):
     ready_clone(world)
     placed(builder=True)
-    running(world[2], name="b8")
-    starter, out = await started(tmp_path, world, cap=2, kernel=[PID, OTHER])
+    b8 = running(world[2], name="b8")
+    starter, out = await started(tmp_path, world, cap=2, kernel=[b8, OTHER])
     said = out.content[0].text
     assert out.is_error and "2 Claude Code sessions run, and the cap is 2" in said
     assert "b8" in said and f"process {OTHER}" in said and starter.calls == []
@@ -280,8 +280,8 @@ def led(programme: str = "cv") -> org.Chart:
 async def heard_after_start(tmp_path, made, monkeypatch, chart):
     monkeypatch.setattr(org, "load", lambda folders: chart)
     ready_clone(made)
-    lead = {"pid": PID, "sessionId": "sid-lead", "cwd": str(made[0]), "name": LEAD, "kind": "bg", "status": "idle"}
-    (made[2] / f"{LEAD}.json").write_text(json.dumps(lead), encoding="utf-8")
+    lead = {"pid": session_pid(made[2], LEAD), "sessionId": "sid-lead", "cwd": str(made[0]), "name": LEAD}
+    live_session(made[2], {**lead, "kind": "bg", "status": "idle"})
     heard: list[tuple[str, str]] = []
 
     async def deliver(name, line):
@@ -351,11 +351,12 @@ def gap_bridge(tmp_path, made, monkeypatch, launched=False):
     monkeypatch.setattr(org, "load", lambda folders: led())
     home, _, live, table = made
     for name in (NAME, LEAD):
-        row = {"pid": PID, "sessionId": f"sid-{name}", "cwd": str(home), "name": name, "kind": "bg", "status": "idle"}
-        (live / f"{name}.json").write_text(json.dumps(row), encoding="utf-8")
+        row = {"pid": session_pid(live, name), "sessionId": f"sid-{name}", "cwd": str(home), "name": name}
+        live_session(live, {**row, "kind": "bg", "status": "idle"})
     store = Store(tmp_path / "b.db")
     if launched:
-        store.set_setting("role:contribute", {"name": NAME, "id": f"sid-{NAME}", "pid": PID, "started": "1"})
+        held = {"name": NAME, "id": f"sid-{NAME}", "pid": session_pid(live, NAME), "started": "1"}
+        store.set_setting("role:contribute", held)
     heard: list[tuple[str, str]] = []
 
     async def deliver(name, line):
