@@ -54,6 +54,9 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The shipped rules no longer carry Write asks on the files that steer the next
+  session. Claude Code judges the Write tool by Edit rules, so the Edit asks beside
+  them already ask for both. An update drops the old Write asks once (#620).
 - Asking a session answers the Claude app within 8 seconds, down from 10,
   counted from the start of the call with delivery included. A slower delivery
   is answered "sending", and a late answer comes as a reply. The same ask

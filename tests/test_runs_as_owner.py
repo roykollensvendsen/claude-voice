@@ -324,9 +324,9 @@ def test_memory_voice_text_and_a_repos_own_skills_stay_editable(rules, path):
     "name", [".claude/skills/x/SKILL.md", "CLAUDE.md", "sub/CLAUDE.md", ".claude/CLAUDE.md", "AGENTS.md"]
 )
 def test_a_tracked_file_that_steers_the_next_session_is_asked_in_a_clone(rules, name):
-    for tool in ("Edit", "Write"):
-        for where in (f"/{REPO}/{name}", f"{REPO}/{name}"[1:]):
-            assert any(_covers(rule, f"{tool}({where})") for rule in rules.ask), (tool, where)
+    """Claude Code judges the Edit and Write tools alike by Edit rules, so an Edit ask holds both."""
+    for where in (f"/{REPO}/{name}", f"{REPO}/{name}"[1:]):
+        assert any(_covers(rule, f"Edit({where})") for rule in rules.ask), where
 
 
 @posix_rules
