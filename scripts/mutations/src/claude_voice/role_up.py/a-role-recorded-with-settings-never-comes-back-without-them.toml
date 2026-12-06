@@ -1,0 +1,5 @@
+[[rule]]
+name = "a role recorded with settings never comes back without them"
+file = "src/claude_voice/role_up.py"
+find = '^    if not isinstance\(text, str\):$'
+replace = '    if False:'

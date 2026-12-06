@@ -1,0 +1,5 @@
+[[rule]]
+name = "a resume passes settings only when they match the recorded fingerprint"
+file = "src/claude_voice/role_up.py"
+find = '^    if hashlib\.sha256\(text\.encode\("utf-8"\)\)\.hexdigest\(\) != held\.get\("settings_sha256"\):$'
+replace = '    if False:'
