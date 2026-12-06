@@ -13,7 +13,6 @@ import os
 import re
 import secrets
 import socket
-import sqlite3
 import subprocess
 import sys
 import threading
@@ -105,6 +104,7 @@ from .grants import Grants
 from .metrics import METRICS
 from .oauth import ACCESS_TTL, MIN_ACCESS_TTL, SCOPE, OAuthProvider, PublicClientMetadata
 from .presence import Presence
+from .serve import idle_watch as idle_watch_step  # `idle_watch` names a build_server argument
 from .serve import news_watch, refusal_watch
 from .sessions import SessionBusy, SessionClosed, SessionManager
 from .store import SessionNotFound, Store
@@ -1322,75 +1322,6 @@ def build_server(
     watching_idle = _idle_watch(idle_watch, manager.clock)
     watching_quiet = quiet.Watch(watching_idle.state, clock=watching_idle.clock, hour=watching_idle.hour)
     watching_one_idle = idle.RoleWatch(watching_idle.state, clock=watching_idle.clock, hour=watching_idle.hour)
-
-    def live_claims() -> list[dict[str, Any]] | None:
-        """The live claims; None when the record cannot be read just now."""
-        try:
-            return claims.Claims(manager.store, lambda _role: None).live()
-        except sqlite3.Error:
-            return None
-
-    def idle_now() -> tuple[list[tuple[idle.Flag | idle.RoleFlag, list[str]]], list[idle.Flag]]:
-        """Each flag for a manager with the names its sessions answer to, and each for the voice,
-        recorded as news here."""
-        chart = org_now()
-        rows = reachable()
-        place = chart.placer()
-        whole, to_voice = watching_idle.look(chart, rows, place)
-        one_idle = watching_one_idle.look(chart, rows, place, live_claims())
-        # RULE: one idle builder holding nothing is told to its manager beside the whole programme flag
-        to_managers: list[idle.Flag | idle.RoleFlag] = [*whole, *one_idle]
-        silent = watching_quiet.look(chart, rows, place)
-        with looking:  # a look writes the same database; wait for it rather than share it
-            for flag in to_voice:
-                watcher.record(flag.programme.code, "idle_builders", flag.to_voice())
-            for quiet_flag in silent:
-                watcher.record(quiet_flag.programme.code, "silent_manager", quiet_flag.to_voice())
-
-        def managers(flag: idle.Flag | idle.RoleFlag) -> list[str]:
-            def leads(d: dict[str, Any]) -> bool:
-                at = place(d)
-                return at.programme is flag.programme and at.role is not None and at.role.code == "manager"
-
-            return [address(d) for d in rows if leads(d)]
-
-        return [(flag, managers(flag)) for flag in to_managers], to_voice
-
-    async def tell_idle() -> None:
-        """Tell each programme's manager, and the voice where the programme asks, that every
-        builder has sat idle while work waits (docs/org-chart.md, "Idle builders")."""
-        to_managers, _ = await asyncio.to_thread(idle_now)
-        for flag, names in to_managers:
-            if not names:
-                log.info("idle builders in %s; no manager is running to tell", flag.programme.code)
-            for name in names:
-                # RULE: a delivery to a manager never holds up the watch
-                tell_manager(flag, name)
-
-    def tell_manager(flag: idle.Flag | idle.RoleFlag, name: str) -> None:
-        """Send one manager the flag on a task of its own, so a courier that hangs holds up
-        nothing else; a message the courier never tried is tried again next minute."""
-
-        async def bounded() -> dict[str, Any]:
-            try:
-                # RULE: a delivery to a manager gives up after its time
-                return await asyncio.wait_for(deliver(name, flag.to_manager()), manager_delivery_seconds)
-            except TimeoutError:  # it may still arrive, so it is not sent again
-                return {"delivered": None, "detail": "no answer in time; it may have arrived"}
-
-        sent = asyncio.ensure_future(bounded())
-        in_flight.add(sent)
-
-        def done(task: asyncio.Future[Any]) -> None:
-            in_flight.discard(task)
-            out = task.result() if not task.cancelled() and task.exception() is None else {}
-            said = out.get("detail") if out.get("delivered") is None else out.get("delivered")
-            log.info("idle builders in %s told to %s: %s", flag.programme.code, name, said)
-            # RULE: a message the courier never tried is sent again next minute
-            if not out.get("delivered") and out.get("attempted") is False:
-                (watching_idle if isinstance(flag, idle.Flag) else watching_one_idle).again(flag.key)
-
-        sent.add_done_callback(done)
 
     stalled_settings = repos.stalled_prompt
     watching_stalled, read_tmux = _stalled_parts(stalled_watch, stalled_tmux, stalled_settings.after_min, manager.clock)
@@ -2993,6 +2924,20 @@ def build_server(
         tell_one=tell_one,
         reachable=reachable,
         address=address,
+    )
+    tell_idle = idle_watch_step.register(
+        watcher=watcher,
+        looking=looking,
+        in_flight=in_flight,
+        store=manager.store,
+        org_now=org_now,
+        reachable=reachable,
+        address=address,
+        deliver=deliver,
+        manager_delivery_seconds=manager_delivery_seconds,
+        watching_idle=watching_idle,
+        watching_one_idle=watching_one_idle,
+        watching_quiet=watching_quiet,
     )
 
     @tool(annotations=READ_ONLY)

@@ -1,5 +1,5 @@
 [[rule]]
 name = "a message the courier never tried is sent again next minute"
-file = "src/claude_voice/server.py"
+file = "src/claude_voice/serve/idle_watch.py"
 find = 'if not out.get\("delivered"\) and out.get\("attempted"\) is False:'
 replace = 'if False:'
