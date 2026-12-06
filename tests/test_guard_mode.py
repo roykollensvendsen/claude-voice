@@ -54,12 +54,21 @@ def test_with_the_push_mode_field_a_push_to_the_owners_own_repo_asks():
 
 
 @pytest.mark.parametrize(
-    ("value", "flag"), [("own-clone", True), ("fork-only", False), ("Own-Clone", False), ("", False)]
+    ("value", "mode"),
+    [
+        ("own-clone", "own-clone"),
+        ("branches", "branches"),
+        ("fork-only", None),
+        ("Own-Clone", None),
+        ("Branches", None),
+        ("", None),
+    ],
 )
-def test_own_clone_mode_is_on_only_when_the_role_entry_names_it_exactly(value, flag):
+def test_own_clone_mode_is_on_only_when_the_role_entry_names_it_exactly(value, mode):
+    """Branches mode (v1.4) is named the same way; any other spelling leaves fork-only on."""
     role = {"guard": True, "upstream": UPSTREAM, **({"push_mode": value} if value else {})}
     command = roles.guard_settings(role)
-    assert command and ("--push-mode own-clone" in command) is flag
+    assert command and (f"--push-mode {mode}" in command if mode else "--push-mode" not in command)
 
 
 @pytest.mark.parametrize(
