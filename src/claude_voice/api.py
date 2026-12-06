@@ -725,13 +725,14 @@ class EventApi:
         prompt["routed"] = routed
 
     def _public(self, prompt: dict[str, Any]) -> dict[str, Any]:
-        return {k: v for k, v in prompt.items() if k not in ("done", "answer", "raw_input", "cwd", "hook")}
+        return {k: v for k, v in prompt.items() if k not in ("done", "loop", "answer", "raw_input", "cwd", "hook")}
 
     async def prompts_route(self, request: Request) -> Response:
         if request.method == "GET":
             if not await self._allowed(request):
                 return JSONResponse({"error": "sign in first"}, 401)
-            open_ = [self._public(p) for p in self.prompts.values() if p["answer"] is None]
+            # RULE: the phone page never lists a box on the screen
+            open_ = [self._public(p) for p in self.prompts.values() if self.book.answerable(p)]
             open_ += self.remote_prompts()
             return JSONResponse({"prompts": open_}, headers={"Cache-Control": "no-store"})
         if not await self._bearer(request):  # only the hook on this computer opens prompts
@@ -745,6 +746,7 @@ class EventApi:
             "asked_at": now_iso(),
             "answer": None,
             "done": asyncio.Event(),
+            "loop": asyncio.get_running_loop(),  # where the hook's wait runs, to wake it from any thread
         }
         if kind == "question":
             prompt["question"] = self._question(body)
@@ -798,7 +800,13 @@ class EventApi:
         reason = self._fits(prompt, body)
         if reason:
             return JSONResponse({"error": reason}, 409)
-        answers.settle(prompt, body, "page" if self._cookie(request) else "bearer", HUB.publish)
+        return self._settle(prompt, body, "page" if self._cookie(request) else "bearer")
+
+    def _settle(self, prompt: dict[str, Any], body: dict[str, Any], by: str) -> Response:
+        """Record the answer, or refuse it when the prompt no longer waits."""
+        # RULE: answering a box on the screen gives 410 and never answered true
+        if not answers.settle(self.book, prompt, body, by, HUB.publish):
+            return JSONResponse({"answered": False, "say": answers.ON_SCREEN_SAY}, 410)
         return JSONResponse({"id": prompt["id"], "answered": True})
 
     async def refused_list(self, request: Request) -> Response:
@@ -844,6 +852,9 @@ class EventApi:
         prompt = self.prompts.get(request.path_params["prompt"])
         if prompt is None:
             return JSONResponse({"error": "this prompt is gone"}, 404)
+        # RULE: a wait on a box on the screen is refused and does not list it as waiting
+        if prompt.get("state") == "on_screen":
+            return JSONResponse({"answered": False, "say": answers.ON_SCREEN_SAY}, 410)
         seconds = min(float(request.query_params.get("seconds", "30") or 30), 60.0)
         with self.book.waiting(prompt):
             back = await self._wait_while_away(prompt, seconds)
