@@ -9,7 +9,7 @@ import pytest
 from fakes import FakeClaude
 from mcp.client import Client
 
-from claude_voice import stalled
+from claude_voice import roster, stalled
 from claude_voice.presence import Desktop, Presence
 from claude_voice.server import build_server
 from claude_voice.sessions import SessionManager
@@ -73,6 +73,8 @@ class FakeTmux:
 
     def __call__(self, command):
         self.commands.append(command)
+        if command[1] == "-S":  # aimed at a server by its socket; the fake has only one
+            command = [command[0], *command[3:]]
         if command[:2] == ["tmux", "list-panes"]:
             return "".join(f"{pid} work %{i}\n" for i, pid in enumerate(self.pids))
         if command[:2] == ["tmux", "capture-pane"]:
@@ -171,6 +173,19 @@ async def test_a_waiting_session_is_never_typed_into(bridge):
         clock.now += 60
     assert ["tmux", "capture-pane", "-p", "-J", "-t", "%1"] in tmux.commands
     assert not any("send-keys" in part for command in tmux.commands for part in command)
+
+
+async def test_a_waiting_session_s_pane_is_read_on_the_tmux_server_the_sessions_file_recorded(tmp_path, pids):
+    voice = "/run/user/1000/tmux-1000/voice"
+    sessions_file = tmp_path / "sessions.toml"
+    row = roster.Row("acme", "fix-gripper", str(tmp_path), "fix-gripper-id", "", "now", server=f"{voice},9,0")
+    roster.write(sessions_file, [row])
+    server, _, tmux, clock = make_bridge(tmp_path, pids, Delivered(), sessions_file=sessions_file)
+    for _ in range(3):
+        await asyncio.wait_for(server.stalled_check(), 5)
+        clock.now += 60
+    assert ["tmux", "-S", voice, "capture-pane", "-p", "-J", "-t", "%1"] in tmux.commands
+    assert all(command[1:3] == ["-S", voice] for command in tmux.commands)
 
 
 class Stuck:

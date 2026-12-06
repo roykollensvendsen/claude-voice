@@ -81,6 +81,17 @@ def test_a_pane_is_read_with_its_wrapped_lines_joined():
     assert not any("send-keys" in part for command in commands for part in command)
 
 
+def test_a_pane_is_read_on_the_tmux_server_it_was_recorded_on():
+    commands = []
+
+    def run(command):
+        commands.append(command)
+        return BOXED
+
+    assert stalled.read_pane("%3", run, socket="/tmp/tmux-1000/voice") == BOXED
+    assert commands == [["tmux", "-S", "/tmp/tmux-1000/voice", "capture-pane", "-p", "-J", "-t", "%3"]]
+
+
 def test_pane_text_is_quoted_with_its_quote_marks_neutralised():
     found = stalled.Asked("Say \"yes\" or 'no'?", ["Yes"])
     assert stalled.said_question(found) == "'Say ʼyesʼ or ʼnoʼ?'. Options: 1 Yes."

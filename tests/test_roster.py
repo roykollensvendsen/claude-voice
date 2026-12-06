@@ -1,5 +1,6 @@
 """The sessions file: one row per role, kept so the sessions can be brought back."""
 
+import dataclasses
 import os
 import stat
 import sys
@@ -102,6 +103,23 @@ def test_a_row_missing_a_field_is_skipped(tmp_path):
     whole = roster.dump(roster.seen([], [live("store", "id-2")], solo, NOW))
     path.write_text('[[session]]\nrole = "shop"\n\n' + whole, encoding="utf-8")
     assert [r.role for r in roster.read(path)] == ["store"]
+
+
+def test_a_session_s_recorded_tmux_socket_is_found_by_its_conversation(tmp_path):
+    path = tmp_path / "sessions.toml"
+    (shop,) = roster.seen([], [live("shop", "id-1")], solo, NOW)
+    store = roster.Row("solo", "store", "/work", "id-2", "", NOW)
+    roster.write(path, [dataclasses.replace(shop, server="/tmp/tmux-1000/default,77"), store])
+    assert roster.socket_of(path, "id-1") == "/tmp/tmux-1000/default"
+    assert roster.socket_of(path, "id-2") is None  # no server recorded: tmux's default
+
+
+def test_a_session_with_no_readable_row_has_no_recorded_socket(tmp_path):
+    path = tmp_path / "sessions.toml"
+    assert roster.socket_of(None, "id-1") is None
+    assert roster.socket_of(path, "id-1") is None  # no file yet
+    path.write_text("not = [toml", encoding="utf-8")
+    assert roster.socket_of(path, "id-1") is None
 
 
 def test_a_file_that_is_not_toml_says_what_to_do(tmp_path):

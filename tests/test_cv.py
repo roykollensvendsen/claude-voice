@@ -13,8 +13,8 @@ NOW = "2026-11-16T10:00+00:00"
 PYPROJECT = Path(__file__).parent.parent / "pyproject.toml"
 
 
-def row(organisation, role, conversation, tmux="", folder="/work"):
-    return roster.Row(organisation, role, folder, conversation, tmux, NOW)
+def row(organisation, role, conversation, tmux="", folder="/work", server=""):
+    return roster.Row(organisation, role, folder, conversation, tmux, NOW, server=server)
 
 
 @pytest.fixture
@@ -105,6 +105,23 @@ def test_cv_peek_shows_the_last_20_lines_of_the_role_s_pane(home, capsys):
     assert cv_main(home, "peek", "manager", tmux=tmux) == 0
     assert capsys.readouterr().out.splitlines() == [f"line {n}" for n in range(10, 30)]
     assert tmux.ran == [["tmux", "capture-pane", "-p", "-J", "-t", "%4"]]
+
+
+def test_cv_peek_reads_the_pane_on_the_tmux_server_the_sessions_file_recorded(home, capsys):
+    keep(home, row("voice", "manager", "a", server="/run/user/1000/tmux-1000/voice,4242,0"))
+    running(home, "a", tmux="voice:@4.%4")
+    tmux = Tmux("hello\n")
+    assert cv_main(home, "peek", "manager", tmux=tmux) == 0
+    assert tmux.ran == [["tmux", "-S", "/run/user/1000/tmux-1000/voice", "capture-pane", "-p", "-J", "-t", "%4"]]
+
+
+def test_a_pane_on_the_default_server_is_still_captured_after_the_socket_is_set(home, capsys):
+    """A session started before the bridge's own server is read where the sessions file saw it."""
+    keep(home, row("voice", "manager", "a", server="/tmp/tmux-1000/default,77"))
+    running(home, "a", tmux="work:@1.%1")
+    tmux = Tmux("hello\n")
+    assert cv_main(home, "peek", "manager", tmux=tmux) == 0
+    assert tmux.ran == [["tmux", "-S", "/tmp/tmux-1000/default", "capture-pane", "-p", "-J", "-t", "%1"]]
 
 
 def test_cv_peek_takes_an_organisation_and_a_role(home, capsys):

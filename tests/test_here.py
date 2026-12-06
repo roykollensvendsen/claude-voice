@@ -89,7 +89,7 @@ class FakeTerminals:
     def __init__(self, answer=terminals.RAISED):
         self.answer, self.opened = answer, []
 
-    def open(self, session_id, running, pane_of):
+    def open(self, session_id, running, pane_of, socket_of=None):
         self.opened.append(session_id)
         return self.answer
 

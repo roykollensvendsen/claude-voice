@@ -7,6 +7,7 @@ import os
 import pytest
 from mcp.client import Client
 
+from claude_voice import renames, roster
 from claude_voice.server import build_server
 from claude_voice.sessions import SessionManager
 from claude_voice.store import Store
@@ -27,17 +28,22 @@ class FakeTmux:
     def __init__(self, live, panes=None):
         self.live, self.panes, self.typed, self.renamed = live, panes or {}, [], []
 
-    def pane(self, pid):
+        self.sockets = []  # the tmux server each call was aimed at
+
+    def pane(self, pid, socket=None):
+        self.sockets.append(("pane", socket))
         return self.panes.get(pid)
 
-    def type(self, pane, text):
+    def type(self, pane, text, socket=None):
+        self.sockets.append(("type", socket))
         self.typed.append((pane, text))
         for f in self.live.glob("*.json"):
             d = json.loads(f.read_text(encoding="utf-8"))
             if self.panes.get(d["pid"], (None, None))[1] == pane and text.startswith("/rename "):
                 f.write_text(json.dumps({**d, "name": text.removeprefix("/rename ")}), encoding="utf-8")
 
-    def rename(self, old, new):
+    def rename(self, old, new, socket=None):
+        self.sockets.append(("rename", socket))
         self.renamed.append((old, new))
 
 
@@ -60,7 +66,7 @@ def live(tmp_path, root):
     return d
 
 
-def server(tmp_path, root, live, tmux=None, deliver=None):
+def server(tmp_path, root, live, tmux=None, deliver=None, sessions_file=None):
     m = SessionManager(Store(tmp_path / "b.db"), project_root=root)
     srv = build_server(
         m,
@@ -69,6 +75,7 @@ def server(tmp_path, root, live, tmux=None, deliver=None):
         deliver=deliver or Recorder(),
         read_transcript=lambda sid, directory: [],
         tmux=tmux or FakeTmux(live),
+        sessions_file=sessions_file,
     )
     return srv
 
@@ -117,7 +124,34 @@ async def test_a_message_to_an_old_name_arrives_once_claude_code_has_the_new_one
     assert deliver.sent == [("word-garden-curriculum", "old")]
 
 
-@pytest.mark.parametrize("bad", ["", "word garden", "-flag", "wg/x", "æøå", "a" * 65, "wg;rm"])
+async def test_a_rename_types_into_the_pane_on_the_tmux_server_the_sessions_file_recorded(tmp_path, root, live):
+    sessions_file = tmp_path / "sessions.toml"
+    row = roster.Row("solo", "word-garden", str(root), "wg-id", "", "now", server="/run/user/1000/tmux-1000/voice,9,0")
+    roster.write(sessions_file, [row])
+    tmux = FakeTmux(live, {os.getpid(): ("word-garden", "%1")})
+    async with Client(server(tmp_path, root, live, tmux=tmux, sessions_file=sessions_file)) as c:
+        out = await call(c, "rename_session", session="word-garden", new_name="word-garden-curriculum")
+    assert out["claude_code"] == "renamed"
+    voice = "/run/user/1000/tmux-1000/voice"
+    assert tmux.sockets == [("pane", voice), ("type", voice), ("rename", voice)]
+
+
+def test_the_pane_finder_aims_every_call_at_the_server_it_is_given():
+    ran = []
+
+    def run(command):
+        ran.append(command)
+        return "4242 work %3\n"
+
+    panes = renames.Tmux(run=run)
+    voice = "/run/user/1000/tmux-1000/voice"
+    assert panes.pane(4242, socket=voice) == ("work", "%3")
+    panes.type("%3", "/rename x", socket=voice)
+    panes.rename("work", "x", socket=voice)
+    assert [command[:3] for command in ran] == [["tmux", "-S", voice]] * 5
+
+
+@pytest.mark.parametrize("bad",["", "word garden", "-flag", "wg/x", "æøå", "a" * 65, "wg;rm"])
 async def test_a_session_name_is_letters_digits_dots_underscores_and_dashes(tmp_path, root, live, bad):
     async with Client(server(tmp_path, root, live)) as c:
         res = await c.call_tool("rename_session", {"session": "word-garden", "new_name": bad})

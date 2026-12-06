@@ -145,6 +145,24 @@ def test_a_tmux_socket_tmux_could_read_as_an_option_is_refused(socket):
         tmuxing.argv("ls", socket=socket)
 
 
+@pytest.mark.parametrize(
+    ("server", "socket"),
+    [
+        ("/run/user/1000/tmux-1000/voice,4242,0", "/run/user/1000/tmux-1000/voice"),
+        ("/tmp/tmux-1000/default,77", "/tmp/tmux-1000/default"),
+        ("/tmp/a,b/default,4242", "/tmp/a"),
+    ],
+)
+def test_a_recorded_tmux_server_gives_its_socket_path(server, socket):
+    assert tmuxing.recorded(server) == socket
+
+
+@pytest.mark.parametrize("server", ["", ",4242", "voice,4242", "-L,4242"])
+def test_a_recorded_tmux_server_is_used_only_as_an_absolute_socket_path(server):
+    """No recorded server, or one that is not a full path, leaves the call on tmux's default server."""
+    assert tmuxing.recorded(server) is None
+
+
 def test_tmux_is_found_by_its_one_name():
     asked = []
     assert tmuxing.present(lambda name: asked.append(name) or "/usr/bin/tmux") is True

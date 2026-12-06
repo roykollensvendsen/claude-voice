@@ -37,6 +37,8 @@ class Tmux:
 
     def __call__(self, command):
         self.asked.append(command)
+        if command[1] == "-S":  # aimed at a server by its socket; the fake has only one
+            command = [command[0], *command[3:]]
         assert command[:2] == ["tmux", "list-clients"]
         session = command[command.index("-t") + 1].lstrip("=")
         return "".join(f"{tty}\n" for tty in self.attached.get(session, []))
@@ -150,7 +152,7 @@ def test_a_session_is_found_among_the_running_ones_by_its_id():
     t, windows, _ = desk(Windows([term(2, "✳ garage-door")]))
     panes = []
 
-    def pane_of(pid):
+    def pane_of(pid, socket=None):
         panes.append(pid)
 
     assert t.open("s-1", [{**LIVE, "sessionId": "other"}, LIVE], pane_of) == RAISED  # no encoding: a terminal
@@ -159,8 +161,25 @@ def test_a_session_is_found_among_the_running_ones_by_its_id():
 
 def test_a_session_that_is_not_running_is_not_started():
     t, windows, spawned = desk(Windows([term(2, "✳ garage-door")]))
-    assert t.open("gone", [LIVE], lambda pid: None) == (409, {"reason": "not_running"})  # no encoding: a terminal
+    assert t.open("gone", [LIVE], lambda pid, socket=None: None) == (409, {"reason": "not_running"})  # no encoding
     assert windows.raised == [] and spawned == []
+
+
+VOICE = "/run/user/1000/tmux-1000/voice"
+
+
+def test_a_tmux_session_is_attached_on_the_server_the_sessions_file_recorded():
+    t, _, spawned = desk(Windows([]), attached={})
+    found = []
+
+    def pane_of(pid, socket=None):
+        found.append(socket)
+        return ("garage", "%4")
+
+    opened = t.open("s-1", [LIVE], pane_of, socket_of=lambda d: VOICE)  # no encoding: a terminal
+    assert opened == (200, {"done": "attached"}) and found == [VOICE]
+    assert t.run.asked[0][:3] == ["tmux", "-S", VOICE]
+    assert spawned == [["gnome-terminal", "--", "tmux", "-S", VOICE, "attach-session", "-t", "=garage"]]
 
 
 def test_a_session_name_is_read_out_of_the_title_claude_code_gives_its_terminal():
