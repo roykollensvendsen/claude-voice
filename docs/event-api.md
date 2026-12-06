@@ -26,12 +26,25 @@ Every call needs one of these:
   bridge's login secret or an OAuth access token the bridge issued. A native app
   or a script uses this.
 - **A sign-in cookie**: a page served by the bridge itself (see *Serving the
-  UI*) signs in once and is then remembered for 30 days.
+  UI*) signs in once with the page secret and is then remembered for 30 days.
 
 | Call | Body | Answer |
 | --- | --- | --- |
-| `POST /api/v1/signin` | `{"secret": "<login secret>"}` | `204` and a cookie `cv_ui`. `401` for a wrong secret, `429` after five wrong tries in ten minutes |
+| `POST /api/v1/signin` | `{"secret": "<page secret>"}` | `204` and a cookie `cv_ui`. `401` for a wrong secret, `429` after five wrong tries in ten minutes, `503` naming the fix while there is no usable page secret, `409` when it changed mid-sign-in |
 | `POST /api/v1/signout` | — | `204`; the cookie stops working |
+
+The page signs in with a secret of its own, not with the bridge's login secret.
+The owner makes it by typing `claude-voice page-secret new` in a terminal. It is
+shown there once and kept in a file only the owner can read. No session can read
+it, write it or run that command. A new page secret ends every cookie at once, and
+the voice hears of the change. Treat the page secret like the login secret: either
+one lets its holder act as the owner. `claude-voice page-secret status` and
+`claude-voice check` say whether it is in place. The OAuth consent form takes the
+page secret too.
+
+The session hook stops `page-secret new` however a command spells it. A session
+that imports the code that makes it, from Python, is not stopped; loading only
+merged code (#44) is the real fix.
 
 The cookie cannot be read by scripts (`HttpOnly`) and is only sent to the same
 site (`SameSite=Strict`). It is marked `Secure` when the request came in over

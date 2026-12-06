@@ -335,6 +335,7 @@
       ".config/claude-voice/config.toml", ".config/claude-voice/roles.toml",
       ".config/claude-voice/machines/**", ".config/claude-voice/plugins/**",
       ".config/claude-voice/orgs/**", ".config/claude-voice/ask-waivers.toml",
+      ".config/claude-voice/page-secret",
       ".config/gh/config.yml",
       ".config/messages-mcp/door.toml", ".config/messages-mcp/send.toml", ".config/messages-mcp/matrix-login.json",
       ".config/ntfy/server.yml",
@@ -430,6 +431,7 @@
     "files": [
       "*.config/claude-voice/env*",
       "*.config/claude-voice/machines/*",
+      "*.config/claude-voice/page-secret*",
       "*.config/dreame*",
       "*.config/tv-mcp*",
       "*.config/heatpump-mcp*",

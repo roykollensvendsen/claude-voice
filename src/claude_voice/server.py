@@ -66,6 +66,7 @@ from . import (
     mailbox,
     metrics,
     org,
+    page_secret,
     permissions,
     phone_hook,
     plugin_desk,
@@ -980,9 +981,12 @@ def build_server(
     in_flight: set[asyncio.Future[Any]] = set()  # the bridge's own deliveries still under way
     # the session a yes is for hears it; reachable is defined further down, and read at each yes
     told = _session_teller(lambda: reachable(), deliver, manager_delivery_seconds, in_flight)
-    refusals = _refusals(
-        projects_dir, refusals_state, launched_roles, manager.store, count_refusal, told, repos.refused_yes
-    )
+    page = oauth.page_secret if oauth is not None else None
+    if page is not None:  # each change the bridge sees is news for the voice, never naming it (#623 k1)
+        page.on_change = lambda said: watcher.record("claude-voice", "page_secret", said)
+    # A served bridge without a usable page secret never takes the page's yes (#623 p2).
+    yes_on = repos.refused_yes if page is None else page_secret.phone_yes(repos.refused_yes, page)
+    refusals = _refusals(projects_dir, refusals_state, launched_roles, manager.store, count_refusal, told, yes_on)
 
     @contextlib.asynccontextmanager
     async def lifespan(_server):
@@ -3385,6 +3389,7 @@ def build_server(
             # the page's yes for one refused call; the voice carries a bearer and is refused there
             refused=getattr(refusals, "decide", None),
             offers=getattr(refusals, "offers", None),
+            page_secret=oauth.page_secret,
         ).routes(mcp)
 
     mcp.prompt_book = prompt_book  # type: ignore[attr-defined]  # for tests
@@ -3640,10 +3645,15 @@ def serve_forever(cfg: Config) -> None:
         return
 
     token = cfg.token or ""
-    # The token doubles as the login secret on the OAuth consent page and as a
-    # static bearer token for local MCP clients.
+    # The token is the static bearer token for local MCP clients. The page and the OAuth
+    # consent form sign in with the page's own secret, which no session can read (#623).
     oauth = OAuthProvider(
-        store, login_secret=token, public_url=cfg.public_url, static_token=token, access_ttl=cfg.access_ttl
+        store,
+        login_secret=token,
+        public_url=cfg.public_url,
+        static_token=token,
+        access_ttl=cfg.access_ttl,
+        page_secret=page_secret.PageSecret(page_secret.PAGE_SECRET.expanduser()),
     )
     restart = restarts.restart_info(config.STATE_DIR)
     server = build_server(
