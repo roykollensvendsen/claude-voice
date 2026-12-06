@@ -93,6 +93,9 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- Every part of the bridge that reads Claude Code's running sessions now trusts only a file
+  named after its own process. A file a session wrote under any other name is skipped, so
+  it can't add a session to the feed, the tree, `cv` or the voice's list (#639).
 - A plugin's approval now covers every word the voice reads from it: each tool's
   description and the plugin's own instructions. Before, a changed plugin could rewrite
   them and tell the voice to do something without being approved again. After upgrading,
