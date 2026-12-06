@@ -133,6 +133,17 @@ def test_a_sign_in_racing_a_rotation_leaves_no_row(tmp_path):
     assert rows == [("fresh",)]
 
 
+def test_checking_a_page_sign_in_writes_nothing_while_the_mark_is_unchanged(tmp_path):
+    """Each page request checks its cookie; a write there would queue behind every other write."""
+    store = Store(tmp_path / "b.db")
+    store.add_web_session("h1", 3600, mark="mark-one")
+    said: list[str] = []
+    store.db.set_trace_callback(said.append)
+    assert store.web_session_valid("h1", "mark-one") and store.web_session_valid("h1", "mark-one")
+    assert [s for s in said if not s.lstrip().upper().startswith("SELECT")] == []
+    assert not store.web_session_valid("h1", "mark-two")  # a new mark still ends every sign-in
+
+
 def test_no_page_sign_in_is_valid_while_the_page_secret_is_missing_or_refused(tmp_path):
     """p8d: no mark means no usable secret, so no cookie passes, and none is dropped for it."""
     store = Store(tmp_path / "b.db")
