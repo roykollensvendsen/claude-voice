@@ -493,6 +493,17 @@ def sweep_helper_folders(temp: Path | None = None) -> list[str]:
     return held_folder.sweep(Path(temp or HELPERS_IN or tempfile.gettempdir()), HELPER_PREFIX)
 
 
+async def _close_helper(owner: Courier | SideReader) -> None:
+    """Let go of a helper's client, closing it if it will, then remove its folder."""
+    client, owner._client = owner._client, None
+    if client is not None:
+        with contextlib.suppress(Exception):
+            await client.__aexit__(None, None, None)
+    if owner._cwd is not None:
+        owner._cwd.cleanup()
+        owner._cwd = None
+
+
 class Courier:
     """Carries messages into running sessions through one helper session kept ready.
 
@@ -614,13 +625,7 @@ class Courier:
             reader.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await reader
-        client, self._client = self._client, None
-        if client is not None:
-            with contextlib.suppress(Exception):
-                await client.__aexit__(None, None, None)
-        if self._cwd is not None:
-            self._cwd.cleanup()
-            self._cwd = None
+        await _close_helper(self)
 
     async def _turn(self) -> AsyncIterator[Any]:
         """What the helper says in the turn just asked of it, up to and with its end."""
@@ -783,13 +788,7 @@ class SideReader:
         self._client, self._asked = client, 0
 
     async def close(self) -> None:
-        client, self._client = self._client, None
-        if client is not None:
-            with contextlib.suppress(Exception):
-                await client.__aexit__(None, None, None)
-        if self._cwd is not None:
-            self._cwd.cleanup()
-            self._cwd = None
+        await _close_helper(self)
 
     async def warm(self) -> None:
         async with self._lock:
