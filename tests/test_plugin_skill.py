@@ -5,6 +5,7 @@ reference copy that reviews cite by number, so a rule that drifts from the templ
 is reused, or a link that leads nowhere would send a reviewer the wrong way without anyone noticing.
 """
 
+import importlib.util
 import pathlib
 import re
 import subprocess
@@ -18,10 +19,22 @@ PARTS = ("SKILL.md", "manager.md", "builder.md", "review.md", "backfill.md", "ru
 #: The parts a role reads on its own; each says first what to have read before it.
 ROLE_PARTS = ("manager.md", "builder.md", "review.md", "backfill.md")
 
-sys.path.insert(0, str(TEMPLATE / "scripts"))
 
-import private_data_scan  # noqa: E402
-import readable  # noqa: E402
+def _template_script(name):
+    """Load one of the template's scripts by its own path, under a name of its own.
+
+    The template's scripts share names with the bridge's own (ratchet, readable, mutate). Put on
+    the import path, they would shadow the bridge's copies for every test collected before this one.
+    """
+    spec = importlib.util.spec_from_file_location(f"template_{name}", TEMPLATE / "scripts" / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+private_data_scan = _template_script("private_data_scan")
+readable = _template_script("readable")
 
 #: Built from parts, so this file does not itself hold what it looks for. Lower-case.
 PERSONAL = ("roy" + "kollen", "kollen" + "svendsen", "@" + "gmail", "/home/" + "roy")
@@ -238,3 +251,10 @@ def test_the_readme_names_the_old_skill_only_as_a_pointer():
     """The skills table lists every shipped skill, the pointer too, so its row says where to go."""
     rows = [line for line in (ROOT / "README.md").read_text(encoding="utf-8").splitlines() if "write-plugin" in line]
     assert len(rows) == 1 and rows[0].startswith("| `write-plugin` |") and "`plugin`" in rows[0], rows
+
+
+def test_the_template_s_scripts_stay_off_the_import_path():
+    """#646: on the path, the template's ratchet stood in for the bridge's in tests that ran later."""
+    assert str(TEMPLATE / "scripts") not in sys.path
+    assert pathlib.Path(readable.__file__) == TEMPLATE / "scripts" / "readable.py"
+    assert pathlib.Path(private_data_scan.__file__) == TEMPLATE / "scripts" / "private_data_scan.py"
