@@ -124,6 +124,14 @@ def test_a_machine_of_opencodes_own_is_named_as_a_second_way_in():
     assert "opencode machine remove" in found["fix"]
 
 
+@pytest.mark.parametrize("answer", [(1, ""), (1, "error: connection refused"), (127, "")])
+def test_a_machine_list_that_fails_is_named_as_unchecked(answer):
+    """Only OpenCode's own word that machines are switched off passes a failed list."""
+    found = opencode_doctor.machines(running(machines=answer))
+    assert not found["ok"] and "could not check" in found["detail"]
+    assert "opencode machine list" in found["fix"]
+
+
 def test_pair_links_are_named_as_unseen():
     """OpenCode has no read-only list of its pair links, so the doctor says it can't see them."""
     found = opencode_doctor.machines(running())
