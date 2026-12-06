@@ -7,6 +7,7 @@ session, so neither is taken on its word.
 
 import json
 import os
+import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -156,8 +157,13 @@ def test_the_new_fields_are_read_back_as_written(tmp_path):
 class Proc:
     """A stand-in for /proc, holding one process."""
 
-    def __init__(self, exe, cwd, start="77", tmux=SERVER, pid=101, own="id-1"):
+    def __init__(self, exe, cwd, start="77", tmux=SERVER, pid=101, own="id-1", owned=True):
         self.pid, self.held = pid, {"exe": exe, "cwd": cwd, "start": start, "tmux": tmux, "own": own}
+        self.owned, self.sockets_asked = owned, []
+
+    def socket_owned(self, path):
+        self.sockets_asked.append(path)
+        return self.owned
 
     def own(self, pid):
         return self._get(pid, "own")
@@ -308,3 +314,89 @@ def test_the_tmux_server_is_read_from_the_session_s_own_environment(tmp_path):
     env = b"\0".join(f"{k}={v}".encode() for k, v in held.items()) + b"\0"
     assert roster.tmux_server(env) == SERVER
     assert roster.tmux_server(b"HOME=/h\0") == ""
+
+
+# -- which tmux sockets are trusted (#627 v3.5 k8) -----------------------------------------
+#
+# A session can start tmux on a socket of its own choosing. Only a socket the owner owns, in a
+# folder only the owner can use, is recorded; any other leaves the row with no server and not
+# checked, so nothing is ever restored onto it.
+
+
+@pytest.fixture
+def tmux_folder(tmp_path, monkeypatch):
+    """A folder holding a real socket named "default", the way tmux lays out its own."""
+    folder = tmp_path / "tmux-1"
+    folder.mkdir(mode=0o700)
+    folder.chmod(0o700)
+    monkeypatch.chdir(folder)  # a socket's path is short when bound from its own folder
+    listener = socket.socket(socket.AF_UNIX)
+    listener.bind("default")
+    yield folder
+    listener.close()
+
+
+@linux_proc
+def test_a_socket_the_owner_owns_in_a_folder_only_the_owner_can_use_is_trusted(tmux_folder):
+    assert roster.owners_socket(str(tmux_folder / "default")) is True
+
+
+@linux_proc
+@pytest.mark.parametrize("mode", [0o777, 0o770, 0o755, 0o711])
+def test_a_socket_in_a_folder_others_can_write_is_ignored(tmux_folder, mode):
+    tmux_folder.chmod(mode)
+    try:
+        assert roster.owners_socket(str(tmux_folder / "default")) is False
+    finally:
+        tmux_folder.chmod(0o700)
+
+
+@linux_proc
+def test_a_socket_owned_by_another_user_is_ignored(tmux_folder):
+    assert roster.owners_socket(str(tmux_folder / "default"), uid=os.getuid() + 1) is False
+
+
+@linux_proc
+@pytest.mark.parametrize("name", ["plain-file", "linked", "missing"])
+def test_a_path_that_is_not_a_socket_is_ignored(tmux_folder, name):
+    (tmux_folder / "plain-file").write_text("", encoding="utf-8")
+    (tmux_folder / "linked").symlink_to(tmux_folder / "default")
+    assert roster.owners_socket(str(tmux_folder / name)) is False
+
+
+@linux_proc
+def test_a_socket_in_a_linked_folder_is_ignored(tmux_folder, tmp_path):
+    (tmp_path / "via").symlink_to(tmux_folder)
+    assert roster.owners_socket(str(tmp_path / "via" / "default")) is False
+
+
+def test_a_relative_socket_path_is_ignored():
+    assert roster.owners_socket("default") is False
+
+
+def test_a_session_whose_tmux_socket_is_not_the_owner_s_is_not_checked(place):
+    versions, repo = place
+    proc = Proc(str(versions / "2.1.337"), repo, owned=False)
+    found = judge(live("shop", "id-1", cwd=repo), proc, versions)
+    assert found == roster.Vouched("its tmux socket is not the owner's", "101", "77", "")
+
+
+def test_only_the_part_before_the_first_comma_is_the_socket(place):
+    versions, repo = place
+    proc = Proc(str(versions / "2.1.337"), repo, tmux="/tmp/a,b/default,4242")
+    judge(live("shop", "id-1", cwd=repo), proc, versions)
+    assert proc.sockets_asked == ["/tmp/a"]
+
+
+def test_a_reused_pid_gives_no_socket(place):
+    versions, repo = place
+    proc = Proc(str(versions / "2.1.337"), repo, start="78")
+    found = judge(live("shop", "id-1", cwd=repo), proc, versions)
+    assert (found.server, proc.sockets_asked) == ("", [])
+
+
+def test_a_session_out_of_tmux_is_still_checked_with_no_socket_to_judge(place):
+    versions, repo = place
+    proc = Proc(str(versions / "2.1.337"), repo, tmux="")
+    found = judge(live("shop", "id-1", cwd=repo), proc, versions)
+    assert (found, proc.sockets_asked) == (roster.Vouched("", "101", "77", ""), [])
