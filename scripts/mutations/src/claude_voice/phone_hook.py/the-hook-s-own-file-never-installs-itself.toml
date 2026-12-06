@@ -1,0 +1,5 @@
+[[rule]]
+name = "the hook's own file never installs itself"
+file = "src/claude_voice/phone_hook.py"
+find = '^\s*if sys\.argv\[1:2\] == \["--install"\]:$'
+replace = 'if False:'

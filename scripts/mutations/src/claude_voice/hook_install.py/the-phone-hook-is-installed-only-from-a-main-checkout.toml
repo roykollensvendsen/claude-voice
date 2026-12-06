@@ -1,0 +1,5 @@
+[[rule]]
+name = "the phone hook is installed only from a main checkout"
+file = "src/claude_voice/hook_install.py"
+find = '^\s*if why := not_a_main_checkout\(folder\):$'
+replace = 'if False:'
