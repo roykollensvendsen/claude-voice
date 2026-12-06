@@ -102,7 +102,7 @@ def test_the_mark_a_page_sign_in_was_made_with_is_kept_in_the_bridges_database(t
     assert Store(tmp_path / "b.db").web_session_valid("h1", "mark-one")
 
 
-def test_a_changed_mark_ends_every_page_sign_in_at_once(tmp_path):
+def test_a_changed_page_secret_mark_ends_every_page_sign_in_at_once(tmp_path):
     """p8b and p8c: the first check under a new mark drops every row and keeps the new mark."""
     store = Store(tmp_path / "b.db")
     assert not store.web_session_valid("nobody", "mark-one")
@@ -147,7 +147,7 @@ def test_no_page_sign_in_is_valid_while_the_page_secret_is_missing_or_refused(tm
 
 
 @posix_only
-def test_a_page_secret_behind_a_link_is_refused_and_named(tmp_path, secret_file):
+def test_the_page_secret_is_opened_without_following_a_link(tmp_path, secret_file):
     link = tmp_path / "linked"
     link.symlink_to(secret_file)
     held = page_secret.PageSecret(link)
@@ -156,7 +156,7 @@ def test_a_page_secret_behind_a_link_is_refused_and_named(tmp_path, secret_file)
 
 
 @posix_only
-def test_a_page_secret_others_may_read_is_refused_and_named(secret_file):
+def test_a_page_secret_others_may_read_is_refused(secret_file):
     secret_file.chmod(0o644)
     held = page_secret.PageSecret(secret_file)
     assert not held.matches(PAGE)
@@ -165,7 +165,7 @@ def test_a_page_secret_others_may_read_is_refused_and_named(secret_file):
 
 @posix_only
 @pytest.mark.skipif(os.name != "posix" or os.geteuid() != 0, reason="only root can give a file away")
-def test_a_page_secret_owned_by_someone_else_is_refused_and_named(secret_file):
+def test_a_page_secret_given_to_another_user_by_root_is_refused_and_named(secret_file):
     os.chown(secret_file, 65534, 65534)
     held = page_secret.PageSecret(secret_file)
     assert not held.matches(PAGE)
@@ -173,7 +173,7 @@ def test_a_page_secret_owned_by_someone_else_is_refused_and_named(secret_file):
 
 
 @posix_only
-def test_a_page_secret_not_owned_by_the_bridges_user_is_refused(secret_file, monkeypatch):
+def test_a_page_secret_owned_by_someone_else_is_refused(secret_file, monkeypatch):
     other = os.geteuid() + 1
     monkeypatch.setattr(os, "geteuid", lambda: other)  # the bridge runs as someone else
     held = page_secret.PageSecret(secret_file)
@@ -202,7 +202,7 @@ def test_a_wrong_or_empty_secret_never_matches(secret_file):
     assert not held.matches("") and not held.matches(PAGE + "x") and not held.matches(TOKEN)
 
 
-def test_only_one_trailing_newline_is_taken_off_the_file(tmp_path):
+def test_only_one_trailing_newline_is_taken_off_the_page_secret(tmp_path):
     """k3: what the owner typed is compared whole, so a second blank line is part of it."""
     twice = tmp_path / "twice"
     twice.write_text(PAGE + "\n\n", encoding="utf-8")
@@ -295,7 +295,7 @@ def test_the_command_shows_the_new_secret_on_the_terminal_only(tmp_path, capsys)
     assert made in shown.read_text(encoding="utf-8") and made not in printed.out + printed.err
 
 
-def test_check_names_the_command_while_the_page_has_no_secret(tmp_path):
+def test_health_and_check_name_the_command_that_makes_the_page_secret(tmp_path):
     from claude_voice import cli
 
     env = {"HOME": str(tmp_path), "CLAUDE_VOICE_TOKEN": "x" * 40, "CLAUDE_VOICE_ROOT": str(tmp_path)}
