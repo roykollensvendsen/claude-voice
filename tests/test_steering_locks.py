@@ -266,6 +266,8 @@ def test_an_option_s_value_with_a_glob_is_judged_by_the_names_it_holds(repo, hom
         (repo / name).write_text("x", encoding="utf-8")
     grep = 'grep -rn -i -E "a|b" x sub --include=*.py --include=*.md -l'
     assert judge(grep, repo, home) is None
+    # a pipe makes it no plain read, so only the value's own names let it through
+    assert judge("grep -r a x --include=*.md -l | cat", repo, home) is None
     assert judge("cp y --target-directory=.claude/hoo*", repo, home) == "deny"
     assert judge("grep -r a x --include=CLAUDE.md -l | cat", repo, home) == "ask"
     assert judge("X=.cl* cp y z", repo, home) == "deny"
