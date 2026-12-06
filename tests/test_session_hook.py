@@ -54,6 +54,56 @@ def decide(command: str, root: Path, terms: Path | None = None, cwd: Path | None
     return session_hook.decision(hook_input, tmp_root=root, repos=OWN, terms=terms)
 
 
+# -- OpenCode, which acts with the owner's stored login ----------------------------------
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "timeout 5 opencode api session.list",
+        "env A=1 opencode api session.list",
+        "A=1 opencode api session.list",
+        "nice -n 5 /usr/local/bin/opencode api session.list",
+        "stdbuf -o0 ~/.opencode/bin/opencode2 run x",
+        "~/.opencode/bin/opencode api session.list",
+        "$HOME/.opencode/bin/opencode2 run x",
+        "setsid /home/x/.opencode/bin/opencode api session.list",
+        "'opencode' api session.list",
+        "cd /tmp && opencode --log-level debug api session.create",
+        "echo '{}' | opencode api session.create",
+        "x=$(opencode api session.list)",
+        "bash -c 'opencode api session.list'",
+        'sh -c "timeout 9 npx -y opencode-ai@latest api session.list"',
+        "bunx opencode-ai api session.list",
+        "pnpm dlx opencode-ai api session.list",
+        "/home/x/proj/node_modules/.bin/opencode api session.list",
+        "xargs -n1 opencode run < tasks.txt",
+    ],
+)
+def test_a_command_whose_program_is_opencode_is_refused_however_it_is_reached(tmp_root, command):
+    assert decide(command, tmp_root) == "deny"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git grep -n -e opencode",
+        "grep -r opencode src",
+        "uv run pytest tests/test_opencode.py",
+        "cat src/claude_voice/harness/opencode.py",
+        "ls ~/.config",
+    ],
+)
+def test_a_command_that_only_names_opencode_is_left_to_the_rules(tmp_root, command):
+    assert decide(command, tmp_root) is None
+
+
+def test_the_refusal_says_opencode_acts_as_the_owner(tmp_root):
+    hook_input = {"tool_name": "Bash", "session_id": SID, "cwd": "/", "tool_input": {"command": "opencode api x"}}
+    said = session_hook.answer(hook_input, tmp_root=tmp_root, repos=OWN, terms=None)
+    assert "OpenCode" in said["hookSpecificOutput"]["permissionDecisionReason"]
+
+
 # -- recursive removes -------------------------------------------------------------------
 
 

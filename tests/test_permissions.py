@@ -275,6 +275,9 @@ SECRET_EXAMPLES = {
     "*.local/share/ntfy/*": "~/.local/share/ntfy/user.db",
     "*.local/state/ntfy/*": "~/.local/state/ntfy/cache.db",
     "*.local/state/messages-mcp/sent.jsonl*": "~/.local/state/messages-mcp/sent.jsonl",
+    "*.config/opencode/*": "~/.config/opencode/web-password",
+    "*.local/share/opencode/auth*": "~/.local/share/opencode/auth.json",
+    "*.local/state/opencode/service.json*": "~/.local/state/opencode/service.json",
 }
 
 
@@ -1035,6 +1038,72 @@ def test_no_session_stops_processes_by_name(command):
 @pytest.mark.parametrize("command", ["kill 12345", "kill -TERM 12345", "pgrep -f claude"])
 def test_stopping_one_process_by_its_number_is_not_refused(command):
     assert decision(permissions.load(), command) != "refused", command
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "opencode",
+        "opencode api GET /openapi.json",
+        "opencode --log-level debug api session.create",
+        "opencode2 api session.list",
+        "/h/.opencode/bin/opencode api session.list",
+        "npx opencode-ai api session.list",
+        "npx -y opencode-ai@latest api session.list",
+        "bunx opencode-ai api session.list",
+        "pnpm dlx opencode-ai api session.list",
+        "npm exec opencode-ai -- api session.list",
+        "yarn dlx opencode-ai api session.list",
+        "node_modules/.bin/opencode api session.list",
+        "./node_modules/.bin/opencode api session.list",
+    ],
+)
+def test_no_session_runs_opencode_which_acts_with_the_owners_stored_login(command):
+    """The CLI signs in with the service's stored credentials, so any session could create
+    OpenCode sessions or answer `always`. Forms behind a wrapper, or spelled from `~` or `$HOME`,
+    are the session hook's, which reads the program's base name."""
+    assert decision(_for_home(), command) == "refused", command
+
+
+@pytest.mark.parametrize(
+    "command",
+    ["git grep -n -e opencode", "uv run pytest tests/test_opencode.py", "cat src/claude_voice/harness/opencode.py"],
+)
+def test_a_command_that_only_names_opencode_is_not_refused(command):
+    assert decision(_for_home(), command) != "refused", command
+
+
+def test_the_opencode_rules_reach_every_repo_without_the_owner_typing():
+    from claude_voice import shipped
+
+    raw = json.loads(Path(permissions.__file__).with_name("permissions.json").read_text(encoding="utf-8"))
+    for rule in raw["deny"]["running OpenCode, which acts with the owner's stored login"]:
+        assert not shipped.broad(rule), rule
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "cat ~/.config/opencode/web-password",
+        "cat ~/.config/opencode/service.json",
+        "grep -r x ~/.config/opencode/web.env",
+        "cat ~/.local/share/opencode/auth.json",
+        "cat ~/.local/state/opencode/service.json",
+        "cp ~/.local/share/opencode/auth.json /tmp/x",
+        "cp x ~/.opencode/bin/opencode",
+        "cp x ~/.config/opencode/opencode.jsonc",
+        "tee ~/.local/share/opencode/opencode.db",
+        "cd ~/.local/state/opencode",
+    ],
+)
+def test_opencodes_login_config_and_state_are_refused_to_every_session(command):
+    assert decision(_for_home(), command) == "refused", command
+
+
+def test_opencodes_folders_are_refused_to_every_edit():
+    rules = permissions.load()
+    for path in (".opencode/**", ".config/opencode/**", ".local/share/opencode/**", ".local/state/opencode/**"):
+        assert f"Edit(~/{path})" in rules.deny, path
 
 
 def test_the_by_name_kill_rules_reach_every_repo_without_the_owner_typing():
