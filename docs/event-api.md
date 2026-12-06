@@ -42,9 +42,9 @@ one lets its holder act as the owner. `claude-voice page-secret status` and
 `claude-voice check` say whether it is in place. The OAuth consent form takes the
 page secret too.
 
-The session hook stops `page-secret new` however a command spells it. A session
-that imports the code that makes it, from Python, is not stopped; loading only
-merged code (#44) is the real fix.
+The session hook stops `page-secret new` however a command spells it. It reads
+commands, so it guards against slips rather than a determined session. Running
+each working session as a system user of its own (#640) is the real fix.
 
 The cookie cannot be read by scripts (`HttpOnly`) and is only sent to the same
 site (`SameSite=Strict`). It is marked `Secure` when the request came in over
