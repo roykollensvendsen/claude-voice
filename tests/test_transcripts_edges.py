@@ -81,6 +81,29 @@ def test_what_a_session_is_doing_is_read_past_a_broken_line_at_the_end(tmp_path)
     assert doing_line("sid-1", CWD, tmp_path) == "Tests pass now."
 
 
+def test_what_a_session_is_doing_is_its_newest_own_words_and_nothing_when_it_has_none(tmp_path):
+    assert doing_line("missing", CWD, tmp_path) == ""
+    words = {
+        "type": "assistant",
+        "message": {"content": ["loose", {"type": "text", "text": "Older."}, {"type": "text", "text": "Newest."}]},
+    }
+    transcript(
+        tmp_path,
+        said("Long ago."),
+        words,
+        {
+            "type": "assistant",
+            "message": {"content": [{"type": "text", "text": "  "}, {"type": "tool_use", "name": "Bash"}]},
+        },
+        {"type": "assistant"},
+        {**said("A helper's words."), "isSidechain": True},
+        {"type": "user", "message": {"content": [{"type": "text", "text": "The owner's words."}]}},
+    )
+    assert doing_line("sid-1", CWD, tmp_path) == "Newest."
+    transcript(tmp_path, {"type": "user", "message": {"content": "Hi"}}, {"type": "assistant"}, sid="sid-2")
+    assert doing_line("sid-2", CWD, tmp_path) == ""
+
+
 # --- reading a whole transcript, from where it left off ---
 
 
