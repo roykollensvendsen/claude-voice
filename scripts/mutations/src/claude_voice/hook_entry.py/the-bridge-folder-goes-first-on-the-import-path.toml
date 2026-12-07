@@ -1,0 +1,5 @@
+[[rule]]
+name = "the bridge folder goes first on the import path"
+file = "src/claude_voice/hook_entry.py"
+find = '^    sys\.path\.insert\(0, str\(src\)\)$'
+replace = '    sys.path.append(str(src))'
