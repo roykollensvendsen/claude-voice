@@ -202,7 +202,8 @@ def _not_plain(repo: Path, target: str, start: str) -> list[str]:
 
 
 #: Names that mark a command as the bridge's own: its package, its console script, its hook files.
-OWN_NAMES = ("claude_voice", "claude-voice", "hook_entry.py", "session_hook.py")
+OWN_HOOK_FILES = ("hook_entry.py", "session_hook.py")
+OWN_NAMES = ("claude_voice", "claude-voice", *OWN_HOOK_FILES)
 
 
 def _hook_commands(settings: dict[str, Any]) -> list[str]:
@@ -211,12 +212,22 @@ def _hook_commands(settings: dict[str, Any]) -> list[str]:
     return [str(hook.get("command", "")) for entry in entries for hook in entry.get("hooks") or []]
 
 
-def _reaches(word: str, repo: Path) -> bool:
-    """Whether a word that looks like a path lands inside this checkout, once ~, $HOME and any
-    link on the way are followed; a relative path is read from the checkout, where sessions run."""
-    if "/" not in word:
+#: $HOME and ${HOME}, the one variable the update reads as the hook will: the owner's home.
+HOME_VARIABLE = re.compile(r"\$\{HOME\}|\$HOME(?![A-Za-z0-9_])")
+
+
+def _reaches(part: str, repo: Path) -> bool:
+    """Whether a piece that looks like a path lands inside this checkout, once ~, $HOME and any
+    link on the way are followed; a relative path is read from the checkout, where sessions run.
+    Another variable or a backtick holds what the hook's own run gives it, which the update
+    cannot know, so such a path is ours only when it ends in one of the bridge's hook files."""
+    if "/" not in part:
         return False
-    place = os.path.realpath(Path(repo, os.path.expanduser(os.path.expandvars(word))))
+    part = HOME_VARIABLE.sub(lambda _: os.path.expanduser("~"), part)
+    # RULE: a path behind another variable is the bridge's own only when it ends in one of its hook files
+    if "$" in part or "`" in part:
+        return part.endswith(OWN_HOOK_FILES)
+    place = os.path.realpath(Path(repo, os.path.expanduser(part)))
     return Path(place).is_relative_to(os.path.realpath(repo))
 
 
@@ -226,7 +237,9 @@ def _is_own_hook(command: str, repo: Path) -> bool:
     from . import hook_entry
 
     words = hook_entry._words(command) or command.split()
-    return any(name in command for name in OWN_NAMES) or any(_reaches(word, repo) for word in words)
+    # RULE: a path in a list or after an equals sign is read on its own
+    parts = [part for word in words for part in re.split("[=:]", word)]
+    return any(name in command for name in OWN_NAMES) or any(_reaches(part, repo) for part in parts)
 
 
 def _slot_trouble(settings: dict[str, Any], written: str | None, repo: Path) -> tuple[str, str] | None:
