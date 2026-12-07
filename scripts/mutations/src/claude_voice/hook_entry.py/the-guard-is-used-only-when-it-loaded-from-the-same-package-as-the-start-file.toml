@@ -1,0 +1,5 @@
+[[rule]]
+name = "the guard is used only when it loaded from the same package as the start file"
+file = "src/claude_voice/hook_entry.py"
+find = '^    if Path\(str\(module\.__file__\)\)\.resolve\(\)\.parent\.parent != src:$'
+replace = '    if False:'

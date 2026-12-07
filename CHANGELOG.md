@@ -12,6 +12,9 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   A hook whose own file cannot be loaded refuses every command, says to tell the manager, and
   leaves a box log line the doctor counts. Run `claude-voice permissions` once to write the
   session hook's new command; a role picks up the guard's new command when it next starts.
+  `claude-voice hook-check` names a session hook still in the old form, with that fix. The
+  push guard loads only from the start file's own copy of the code, named by a full path
+  that holds no link and lies outside any linked worktree.
 - The push guard writes the same box log line when it refuses a command because it failed,
   so the doctor counts its failures together with the session hook's.
 - Each command the session hook refuses because it failed leaves one line in the box log,

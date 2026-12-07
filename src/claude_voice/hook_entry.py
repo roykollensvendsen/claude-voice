@@ -52,10 +52,29 @@ def _session() -> Callable[[Sequence[str]], int]:
     return module.main
 
 
+def bridge_src(given: str) -> Path:
+    """The folder that holds the bridge's package, worked out from this file's path as Claude Code
+    was given it, never from the folder the session is in. The path must be written in full, read
+    the same with links followed, and not lie in a linked worktree, which a session may change."""
+    lexical = Path(os.path.normpath(given)).parent.parent
+    resolved = Path(given).resolve().parent.parent
+    # RULE: the guard package path is written in full and holds no link
+    if not os.path.isabs(given) or lexical != resolved:
+        raise ImportError("the start file's path is not written in full, or goes through a link")
+    # RULE: the guard package never comes from a linked worktree
+    if (resolved.parent / ".git").is_file():
+        raise ImportError("the start file lies in a linked worktree")
+    return resolved
+
+
 def _guard() -> Callable[[Sequence[str]], int]:
-    """The push guard's main, from the same copy of the code as this file."""
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    """The push guard's main, from the same copy of the code as this file, and from nowhere else."""
+    src = bridge_src(sys.argv[0])
+    sys.path.insert(0, str(src))
     module = importlib.import_module("claude_voice.guard")
+    # RULE: the guard is used only when it loaded from the same package as the start file
+    if Path(str(module.__file__)).resolve().parent.parent != src:
+        raise ImportError("the push guard loaded from another copy of the code")
 
     def run(argv: Sequence[str]) -> int:
         sys.argv = [sys.argv[0], *argv]  # the guard reads its options from the command line
@@ -99,15 +118,36 @@ def _refused(kind: str, hook: str) -> dict[str, Any]:
     }
 
 
-def is_session_hook(command: str) -> bool:
-    """Whether a written hook command runs the session hook, through this file or on its own."""
+#: The session hook's own options, each given with a value.
+SESSION_OPTIONS = frozenset({"--repos", "--terms", "--tmp-root"})
+
+
+def session_hook_form(command: str) -> str | None:
+    """Which form of the session hook a whole written command is: "new" through this file,
+    "old" when it names the hook's own file, or None when it is not the session hook at all.
+    The whole command must have the shape the bridge writes; a name found inside it is not enough."""
     try:
         words = shlex.split(command)
     except ValueError:
-        words = command.split()
-    names = [Path(word).name for word in words]
-    through = any(a == "hook_entry.py" and b == "session" for a, b in zip(names, names[1:], strict=False))
-    return through or "session_hook.py" in names
+        return None
+    if len(words) < 3 or words[1] != "-I":
+        return None
+    name = Path(words[2]).name
+    if name == "hook_entry.py" and words[3:4] == ["session"]:
+        form, rest = "new", words[4:]
+    elif name == "session_hook.py":
+        form, rest = "old", words[3:]
+    else:
+        return None
+    # RULE: only the whole command the bridge writes counts as the session hook
+    if len(rest) % 2 or any(flag not in SESSION_OPTIONS for flag in rest[::2]):
+        return None
+    return form
+
+
+def is_session_hook(command: str) -> bool:
+    """Whether a written hook command runs the session hook, through this file or on its own."""
+    return session_hook_form(command) is not None
 
 
 def main(argv: Sequence[str] | None = None) -> int:

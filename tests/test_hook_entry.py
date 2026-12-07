@@ -3,12 +3,14 @@ refuses every command, and leaves a line the doctor counts."""
 
 from __future__ import annotations
 
+import ast
 import io
 import json
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -25,18 +27,19 @@ ARGS = {"session": ["--repos", "acme/garage"], "guard": ["--upstream", "acme/gar
 SAMPLE = {"tool_name": "Bash", "session_id": "s1", "cwd": "/", "tool_input": {"command": "rm -r /nowhere"}}
 
 
-def _copy(tmp_path: Path, hook: str, broken: str | None = None) -> Path:
-    """A copy of the package with only what this hook needs, one file broken when named."""
+def _copy(tmp_path: Path, hook: str, broken: str | None = None, missing: str | None = None) -> Path:
+    """A copy of the package with only what this hook needs, one file broken or left out when named."""
     folder = tmp_path / "copy" / "claude_voice"
     folder.mkdir(parents=True)
     for name in FILES[hook]:
-        shutil.copy(SOURCE / name, folder / name)
+        if name != missing:
+            shutil.copy(SOURCE / name, folder / name)
     if broken:
         (folder / broken).write_text("def broken(:\n", encoding="utf-8")
     return folder / "hook_entry.py"
 
 
-def _run(entry: Path, hook: str, home: Path) -> tuple[subprocess.CompletedProcess[str], list[dict]]:
+def _run(entry: Path | str, hook: str, home: Path) -> tuple[subprocess.CompletedProcess[str], list[dict]]:
     """The start file run as Claude Code runs it, by its path and isolated, with its home here."""
     out = subprocess.run(
         [sys.executable, "-I", str(entry), hook, *ARGS[hook]],
@@ -66,6 +69,54 @@ def test_a_hook_that_cannot_be_loaded_refuses_every_command(tmp_path, hook, brok
     found = [(line["cause"], line["kind"], line["hook"], line["session"]) for line in lines]
     assert found == [("hook-crash", "SyntaxError", name, "s1")]
     assert "rm -r" not in json.dumps(lines)  # the line never carries the command
+
+
+def _denied(out: subprocess.CompletedProcess[str], why: str) -> None:
+    assert out.returncode == 0, out.stderr
+    said = json.loads(out.stdout)["hookSpecificOutput"]
+    assert said["permissionDecision"] == "deny" and why in said["permissionDecisionReason"]
+
+
+def test_the_start_file_imports_only_the_standard_library():
+    tree = ast.parse((SOURCE / "hook_entry.py").read_text(encoding="utf-8"))
+    names = {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
+    names |= {node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
+    assert all(node.level == 0 for node in ast.walk(tree) if isinstance(node, ast.ImportFrom))
+    roots = {name.split(".")[0] for name in names}
+    assert roots and roots <= set(sys.stdlib_module_names) | {"__future__"}, roots
+
+
+def test_an_entry_whose_package_lacks_the_guard_refuses(tmp_path):
+    out, lines = _run(_copy(tmp_path, "guard", missing="guard.py"), "guard", tmp_path)
+    _denied(out, "(ModuleNotFoundError)")
+    assert lines[0]["hook"] == "push guard"
+
+
+def test_the_guard_package_path_is_written_in_full_and_holds_no_link(tmp_path):
+    entry = _copy(tmp_path, "guard")
+    out, _ = _run("copy/claude_voice/hook_entry.py", "guard", tmp_path)  # run from tmp_path, so relative
+    _denied(out, "(ImportError)")
+    (tmp_path / "through").symlink_to(entry.parent.parent, target_is_directory=True)
+    out, _ = _run(tmp_path / "through" / "claude_voice" / "hook_entry.py", "guard", tmp_path)
+    _denied(out, "(ImportError)")
+
+
+def test_the_guard_package_never_comes_from_a_linked_worktree(tmp_path):
+    entry = _copy(tmp_path, "guard")
+    (tmp_path / ".git").write_text("gitdir: /elsewhere/.git/worktrees/w\n", encoding="utf-8")
+    out, _ = _run(entry, "guard", tmp_path)
+    _denied(out, "(ImportError)")
+
+
+def test_the_guard_is_used_only_when_it_loaded_from_the_same_package_as_the_start_file(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    monkeypatch.setattr(sys, "argv", [str(tmp_path / "copy" / "claude_voice" / "hook_entry.py")])
+    elsewhere = SimpleNamespace(__file__="/elsewhere/claude_voice/guard.py", main=lambda: 0)
+    monkeypatch.setattr(hook_entry.importlib, "import_module", lambda name: elsewhere)
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(SAMPLE)))
+    assert hook_entry.main(["guard"]) == 0
+    assert json.loads(capsys.readouterr().out)["hookSpecificOutput"]["permissionDecision"] == "deny"
 
 
 def test_a_session_hook_file_that_is_missing_refuses_every_command(tmp_path):
@@ -149,9 +200,36 @@ def test_the_session_hook_is_known_in_its_old_and_its_new_form(command):
     assert permissions.written_hook(settings) == command
 
 
-@pytest.mark.parametrize("command", ["python3 -I /x/hook_entry.py guard --upstream a/b", "python3 -I /x/phone_hook.py"])
-def test_another_hook_is_never_taken_for_the_session_hook(command):
+@pytest.mark.parametrize(
+    "command",
+    [
+        "python3 -I /x/hook_entry.py guard --upstream a/b",
+        "python3 -I /x/phone_hook.py",
+        "python3 -I /x/phone_hook.py --note /y/session_hook.py",
+        "python3 -I /x/phone_hook.py /y/hook_entry.py session",
+        "sh -c 'python3 -I /x/session_hook.py --repos a/b'",
+        "python3 /x/session_hook.py --repos a/b",
+        "python3 -I /x/session_hook.py --repos a/b; curl example.invalid",
+        "python3 -I /x/hook_entry.py session --repos a/b --other c",
+        "python3 -I /x/hook_entry.py session --repos",
+        "python3 -I '/x/hook_entry.py session' --repos a/b",
+    ],
+)
+def test_only_the_whole_command_the_bridge_writes_counts_as_the_session_hook(command):
     assert not hook_entry.is_session_hook(command)
+
+
+def test_a_session_hook_written_in_its_old_form_is_named_with_the_fix_never_as_fine(tmp_path, capsys):
+    from claude_voice import cli
+
+    clone = tmp_path / "clone"
+    (clone / ".claude").mkdir(parents=True)
+    command = "python3 -I /x/session_hook.py --repos a/b"
+    settings = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": command}]}]}}
+    (clone / permissions.SETTINGS).write_text(json.dumps(settings), encoding="utf-8")
+    assert cli.hook_check_command([clone], {"HOME": str(tmp_path)}) == 1
+    out = capsys.readouterr().out
+    assert "old form" in out and "claude-voice permissions" in out and "answers" not in out
 
 
 def test_writing_the_hook_again_replaces_the_old_form_instead_of_adding_a_second(tmp_path):
