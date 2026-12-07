@@ -1,0 +1,5 @@
+[[rule]]
+name = "a path in a list or after an equals sign is read on its own"
+file = "src/claude_voice/updater.py"
+find = '^    parts = \[part for word in words for part in re\.split\("\[=:\]", word\)\]$'
+replace = '    parts = words'
