@@ -30,6 +30,11 @@ PROCESS_PREFIXES = ("exec", "spawn", "posix_spawn")
 #: A function of the bridge's that loads the file its caller names; its callers must name it in writing.
 WRAPPERS = frozenset({"_beside"})
 PY_NAME = re.compile(r"[\w./-]*\.py\b")
+#: Modules whose loaders a lookup by name could reach, and the names of those loaders.
+LOOKED_UP_IN = frozenset({"subprocess", "os", "importlib", "runpy", "builtins"})
+LOADER_NAMES = PROCESS_CALLS | IMPORTERS | {"run_path", "exec_module"}
+#: Calls that add a folder Python imports from, on sys.path or through site.
+PATH_ADDERS = frozenset({"insert", "append", "extend"})
 
 
 @dataclass
@@ -37,10 +42,11 @@ class Walk:
     """What one walk found: the bridge modules reached, and each load it could not read."""
 
     folder: Path
-    allowed: Mapping[tuple[str, str], str]
+    allowed: Mapping[tuple[str, str], object]
     seen: set[str] = field(default_factory=set)
     problems: list[str] = field(default_factory=list)
-    used: set[tuple[str, str]] = field(default_factory=set)
+    #: Each allowance used, with the line of the call it covered.
+    used: dict[tuple[str, str], int] = field(default_factory=dict)
     #: Each child-process call whose command was read in full, so it is not judged again.
     read: set[int] = field(default_factory=set)
 
@@ -54,9 +60,10 @@ def module_of(folder: Path, name: str) -> str | None:
     return package if (folder / f"{package.replace('.', '/')}.py").is_file() else None
 
 
-def closure(folder: Path, starts: list[str], allowed: Mapping[tuple[str, str], str] | None = None) -> Walk:
+def closure(folder: Path, starts: list[str], allowed: Mapping[tuple[str, str], object] | None = None) -> Walk:
     """Walk from each start; `allowed` names, by module and function, a child process whose command
-    is built at run time and why it runs no bridge code. An allowance that matches nothing is a problem."""
+    is built at run time, or a folder added to the import path, that the walk cannot read but the
+    caller has checked. An allowance that matches nothing is a problem."""
     walk = Walk(folder, allowed or {})
     todo = [*starts, "__init__"]
     while todo:
@@ -109,13 +116,58 @@ def _targets(walk: Walk, name: str, node: ast.AST, function: str) -> list[str]:
             # An imported name is a module only when such a file exists; otherwise it is a plain name.
             named = named[:1] + [n for n in named[1:] if module_of(walk.folder, n)]
         return named
+    if isinstance(node, ast.Constant) and node.value == "PYTHONPATH":
+        return _path_added(walk, name, node, function, resolved=False)
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         return _py_names(walk, name, node, function)
     if isinstance(node, ast.Attribute) and _is_process(node) and id(node) not in walk.read:
         return _process(walk, name, node, function)
+    if isinstance(node, ast.Subscript):
+        _looked_up(walk, name, node, _dict_of(node.value), node.slice)
     if isinstance(node, ast.Call):
         return _called(walk, name, node, function)
     return []
+
+
+def _dict_of(node: ast.AST) -> ast.AST | None:
+    """The module whose namespace `vars(module)` or `module.__dict__` reads, if this is one."""
+    if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "vars" and node.args:
+        return node.args[0]
+    return node.value if isinstance(node, ast.Attribute) and node.attr == "__dict__" else None
+
+
+def _looked_up(walk: Walk, name: str, node: ast.AST, module: ast.AST | None, key: ast.AST | None) -> None:
+    """A loader reached by its name in writing, through getattr, vars() or __dict__."""
+    word = key.value if isinstance(key, ast.Constant) and isinstance(key.value, str) else ""
+    loader = word in LOADER_NAMES or word.startswith(PROCESS_PREFIXES)
+    # RULE: a loader looked up by name fails the walk
+    if isinstance(module, ast.Name) and module.id in LOOKED_UP_IN and loader:
+        walk.problems.append(f"{name}.py:{getattr(node, 'lineno', 0)}: {module.id}'s {word} looked up by name")
+
+
+def _path_added(walk: Walk, name: str, node: ast.AST, function: str, resolved: bool) -> list[str]:
+    """A folder added to where Python imports from. One that resolves to the package's own source
+    folder changes nothing the walk reads; any other needs an allowance, or fails."""
+    if not resolved and (name, function) in walk.allowed:
+        walk.used[(name, function)] = getattr(node, "lineno", 0)
+        return []
+    # RULE: a path added at run time that the walk cannot resolve fails the walk
+    if not resolved:
+        walk.problems.append(f"{name}.py:{getattr(node, 'lineno', 0)}: a folder added to the import path")
+    return []
+
+
+def _is_source_folder(node: ast.AST | None) -> bool:
+    """Whether a written path is this package's own source folder: Path(__file__) two folders up."""
+    if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "str" and len(node.args) == 1:
+        return _is_source_folder(node.args[0])
+    ups = 0
+    while isinstance(node, ast.Attribute) and node.attr == "parent":
+        node, ups = node.value, ups + 1
+    if isinstance(node, ast.Call) and getattr(node.func, "attr", "") == "resolve":
+        node = node.func.value  # type: ignore[attr-defined]
+    named = isinstance(node, ast.Call) and getattr(node.func, "id", "") == "Path" and len(node.args) == 1
+    return ups == 2 and named and getattr(node.args[0], "id", "") == "__file__"  # type: ignore[union-attr]
 
 
 def _imported(name: str, node: ast.Import | ast.ImportFrom) -> list[str]:
@@ -153,6 +205,10 @@ def _called(walk: Walk, name: str, node: ast.Call, function: str) -> list[str]:
     called = getattr(node.func, "attr", getattr(node.func, "id", ""))
     if isinstance(node.func, ast.Attribute) and _is_process(node.func):
         return _command(walk, name, node)
+    if called == "getattr" and len(node.args) >= 2:
+        _looked_up(walk, name, node, node.args[0], node.args[1])
+    if _adds_a_path(node.func):
+        return _path_added(walk, name, node, function, resolved=bool(node.args) and _is_source_folder(node.args[-1]))
     if called in WRAPPERS and function not in WRAPPERS:
         return _written(walk, name, node, function, 0, ".py")
     if called in IMPORTERS:
@@ -252,6 +308,14 @@ def _py_names(walk: Walk, name: str, node: ast.Constant, function: str) -> list[
     return found
 
 
+def _adds_a_path(func: ast.AST) -> bool:
+    """sys.path.insert, append or extend, or site.addsitedir."""
+    if not isinstance(func, ast.Attribute):
+        return False
+    on_sys_path = func.attr in PATH_ADDERS and isinstance(func.value, ast.Attribute) and func.value.attr == "path"
+    return (on_sys_path and _on(func.value, "sys")) or (func.attr == "addsitedir" and _on(func, "site"))
+
+
 def _is_process(node: ast.Attribute) -> bool:
     on = (_on(node, "subprocess") and node.attr in PROCESS_CALLS) or (
         _on(node, "os") and (node.attr in PROCESS_CALLS or node.attr.startswith(PROCESS_PREFIXES))
@@ -262,7 +326,7 @@ def _is_process(node: ast.Attribute) -> bool:
 def _process(walk: Walk, name: str, node: ast.Attribute, function: str) -> list[str]:
     """A child process: an allowed one runs no bridge code; any other must be read, or fails."""
     if (name, function) in walk.allowed:
-        walk.used.add((name, function))
+        walk.used[(name, function)] = node.lineno
         return []
     where = function or "the module"
     # RULE: a child process the walk cannot read fails the walk
