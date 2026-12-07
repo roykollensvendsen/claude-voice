@@ -31,6 +31,7 @@ def _lines(home):
 
 def test_a_hook_crash_refusal_leaves_a_line_in_the_box_log(monkeypatch, tmp_path):
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))  # where Windows looks for `~`
     _failing(monkeypatch)
     said = _answer()["hookSpecificOutput"]
     assert said["permissionDecision"] == "deny"
@@ -44,6 +45,7 @@ def test_a_crash_line_that_cannot_be_written_never_undoes_the_refusal(monkeypatc
     blocked = tmp_path / "home"
     blocked.write_text("a file where the home folder should be", encoding="utf-8")
     monkeypatch.setenv("HOME", str(blocked))
+    monkeypatch.setenv("USERPROFILE", str(blocked))
     _failing(monkeypatch)
     assert _answer()["hookSpecificOutput"]["permissionDecision"] == "deny"
 
