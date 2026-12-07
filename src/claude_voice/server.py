@@ -342,6 +342,11 @@ def load_config(env: Mapping[str, str], transport: str) -> Config:
     )
     if transport == "http":
         _check_the_token(cfg.token)
+    try:
+        config.load(config.FILE, own_clone=roles.own_clone(), env=env)
+    except config.ConfigError as exc:
+        # RULE: settings that cannot be read stop the bridge in one line before it starts
+        raise ConfigError(str(exc)) from None
     return cfg
 
 
