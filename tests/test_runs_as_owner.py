@@ -209,6 +209,7 @@ OWNER_RUN = [
     "src/claude_voice/steering.py",
     "src/claude_voice/shell_text.py",
     "src/claude_voice/phone_hook.py",
+    "src/claude_voice/hook_entry.py",
 ]
 
 
@@ -221,7 +222,7 @@ def test_what_runs_from_the_owners_own_checkout_is_refused_there_but_not_in_a_wo
     assert not any(_covers(rule, f"Edit(/{worktree})") for rule in rules.deny)
 
 
-@pytest.mark.parametrize("hook", ["session_hook", "phone_hook", "literal_gh", "org_rules"])
+@pytest.mark.parametrize("hook", ["session_hook", "phone_hook", "literal_gh", "org_rules", "hook_entry"])
 def test_every_bridge_file_a_hook_loads_is_refused_in_the_owners_own_checkout(hook):
     """A hook runs as the owner, so each file it loads beside it is as much the owner's as the hook."""
     loaded, _ = imports_beyond_the_standard_library(Path(claude_voice.__file__).parent, hook)

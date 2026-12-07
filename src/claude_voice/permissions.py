@@ -27,7 +27,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import owner_rules, waivers
+from . import hook_entry, owner_rules, waivers
 from .config import STATE_DIR, Config
 
 TABLE = Path(__file__).with_name("permissions.json")
@@ -294,14 +294,13 @@ def folders(cfg: Config) -> list[Path]:
     return list(found)
 
 
-HOOK_MARK = "session_hook.py"
-
-
 def hook_command(repos: list[str], terms: Path | None, python: str = "python3") -> str:
     """The shell command Claude Code runs before each shell command: the session hook, with
-    the standard library only, told the programme's repositories and the owner's terms file."""
-    script = Path(__file__).with_name(HOOK_MARK).resolve()
-    parts = [python, "-I", str(script), "--repos", ",".join(sorted(set(repos)))]
+    the standard library only, told the programme's repositories and the owner's terms file.
+    It starts through the start file, which refuses when the hook's own file is broken."""
+    script = Path(hook_entry.__file__).resolve()
+    # RULE: the session hook is started through the start file
+    parts = [python, "-I", str(script), "session", "--repos", ",".join(sorted(set(repos)))]
     if terms is not None:
         parts += ["--terms", str(terms)]
     return " ".join(shlex.quote(part) for part in parts)
@@ -318,14 +317,15 @@ def written_hook(settings: dict[str, Any]) -> str | None:
     """The session hook's command in these settings, if they have one."""
     for entry in (settings.get("hooks") or {}).get("PreToolUse") or []:
         for hook in entry.get("hooks") or []:
-            if HOOK_MARK in str(hook.get("command", "")):
+            if hook_entry.is_session_hook(str(hook.get("command", ""))):
                 return str(hook["command"])
     return None
 
 
 def _without_hook(entry: dict[str, Any]) -> dict[str, Any] | None:
-    """One PreToolUse entry less the session hook, or None when nothing else was in it."""
-    rest = [h for h in entry.get("hooks") or [] if HOOK_MARK not in str(h.get("command", ""))]
+    """One PreToolUse entry less the session hook, in its old or its new form, or None when
+    nothing else was in it."""
+    rest = [h for h in entry.get("hooks") or [] if not hook_entry.is_session_hook(str(h.get("command", "")))]
     return {**entry, "hooks": rest} if rest else None
 
 

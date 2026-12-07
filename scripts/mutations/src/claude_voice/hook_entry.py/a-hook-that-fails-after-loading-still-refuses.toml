@@ -1,0 +1,5 @@
+[[rule]]
+name = "a hook that fails after loading still refuses"
+file = "src/claude_voice/hook_entry.py"
+find = '^        sys\.stdout\.write\(json\.dumps\(_refused\(type\(failed\)\.__name__, hook\)\)\)$'
+replace = '        raise'

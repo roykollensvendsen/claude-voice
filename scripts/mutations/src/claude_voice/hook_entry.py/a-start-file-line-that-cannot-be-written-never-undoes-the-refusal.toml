@@ -1,0 +1,5 @@
+[[rule]]
+name = "a start file line that cannot be written never undoes the refusal"
+file = "src/claude_voice/hook_entry.py"
+find = '^    with contextlib\.suppress\(Exception\):$'
+replace = '    if True:'

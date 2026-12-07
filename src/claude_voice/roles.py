@@ -17,6 +17,8 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
+from . import hook_entry
+
 logger = logging.getLogger(__name__)
 
 BUILT_IN = Path(__file__).with_name("roles.toml")
@@ -174,7 +176,8 @@ def _guard_command(role: dict[str, Any], upstream: str, only_deletes: bool, deni
     """The guard's command line for a role, with the checks `guard_settings` describes. It takes
     that function's own reading of the role, so the two can't disagree on which checks apply."""
     # RULE: the push guard runs isolated from the sessions folder
-    command = f"{shlex.quote(sys.executable)} -I -m claude_voice.guard --upstream {shlex.quote(upstream)}"
+    entry = shlex.quote(str(Path(hook_entry.__file__).resolve()))
+    command = f"{shlex.quote(sys.executable)} -I {entry} guard --upstream {shlex.quote(upstream)}"
     # RULE: own-clone mode is on only when the role entry names it exactly
     if role.get("push_mode") in ("own-clone", "branches") and not only_deletes:
         command += f" --push-mode {role['push_mode']}"

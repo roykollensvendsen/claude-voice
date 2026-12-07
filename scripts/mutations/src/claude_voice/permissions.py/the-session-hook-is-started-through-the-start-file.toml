@@ -1,0 +1,5 @@
+[[rule]]
+name = "the session hook is started through the start file"
+file = "src/claude_voice/permissions.py"
+find = '^    parts = \[python, "-I", str\(script\), "session", "--repos", ",".join\(sorted\(set\(repos\)\)\)\]$'
+replace = '    parts = [python, "-I", str(script), "--repos", ",".join(sorted(set(repos)))]'
