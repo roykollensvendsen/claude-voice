@@ -1,0 +1,5 @@
+[[rule]]
+name = "a hook that fails outside its judges still refuses"
+file = "src/claude_voice/session_hook.py"
+find = '^        out = _crashed\(failed\)$'
+replace = '        out = {}'
