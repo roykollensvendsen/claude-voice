@@ -178,6 +178,19 @@ def test_a_command_nested_past_the_depth_the_check_reads_is_refused(tmp_root, wr
     assert decide(_nested(wrap, 2, "ls"), tmp_root) != "deny"
 
 
+def _reason(command: str, tmp_root) -> str:
+    hook_input = {"tool_name": "Bash", "session_id": SID, "cwd": "/", "tool_input": {"command": command}}
+    said = session_hook.answer(hook_input, tmp_root=tmp_root, repos=OWN, terms=None)
+    return said["hookSpecificOutput"]["permissionDecisionReason"]
+
+
+@pytest.mark.parametrize("wrap", ["env -S", "bash -c"])
+def test_a_command_too_deep_to_read_is_refused_with_its_own_reason(tmp_root, wrap):
+    assert "flatten" in _reason(_nested(wrap, 6, "ls"), tmp_root)
+    assert "OpenCode" not in _reason(_nested(wrap, 6, "ls"), tmp_root)
+    assert "OpenCode" in _reason(_nested(wrap, 6, "opencode run x"), tmp_root)
+
+
 def test_the_refusal_says_opencode_acts_as_the_owner(tmp_root):
     hook_input = {"tool_name": "Bash", "session_id": SID, "cwd": "/", "tool_input": {"command": "opencode api x"}}
     said = session_hook.answer(hook_input, tmp_root=tmp_root, repos=OWN, terms=None)

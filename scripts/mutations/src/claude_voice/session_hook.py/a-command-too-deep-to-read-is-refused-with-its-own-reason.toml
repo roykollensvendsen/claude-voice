@@ -1,0 +1,5 @@
+[[rule]]
+name = "a command too deep to read is refused with its own reason"
+file = "src/claude_voice/session_hook.py"
+find = '^    if nested_too_deep\(command\):$'
+replace = '    if False:'

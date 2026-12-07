@@ -1,5 +1,5 @@
 [[rule]]
 name = "a command nested past the depth the check reads is refused"
 file = "src/claude_voice/session_hook.py"
-find = '^    return depth >= MAX_DEPTH$'
+find = '^    return depth >= limit$'
 replace = '    return False'
