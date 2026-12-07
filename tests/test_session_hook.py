@@ -134,6 +134,22 @@ def test_an_option_a_launcher_may_give_a_value_or_not_is_judged_both_ways(tmp_ro
     assert decide(command, tmp_root) == "deny"
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        'env -S "opencode run x"',
+        'env --split-string="opencode run x"',
+        "env --split-string='opencode run x'",
+        'flock /tmp/l -c "opencode run x"',
+        'flock /tmp/l --command="opencode run x"',
+        'npx -c "opencode run x"',
+        'npx --call="timeout 5 opencode run x"',
+    ],
+)
+def test_the_command_line_a_launcher_takes_as_a_value_is_judged_as_a_command(tmp_root, command):
+    assert decide(command, tmp_root) == "deny"
+
+
 def test_the_refusal_says_opencode_acts_as_the_owner(tmp_root):
     hook_input = {"tool_name": "Bash", "session_id": SID, "cwd": "/", "tool_input": {"command": "opencode api x"}}
     said = session_hook.answer(hook_input, tmp_root=tmp_root, repos=OWN, terms=None)
