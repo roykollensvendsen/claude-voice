@@ -1,0 +1,5 @@
+[[rule]]
+name = "a process call imported under another name fails the walk"
+file = "scripts/load_closure.py"
+find = '^\s*if renamed:$'
+replace = 'if False:'
