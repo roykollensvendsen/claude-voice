@@ -19,6 +19,7 @@ with Claude Code's hook input on stdin.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import posixpath
@@ -28,6 +29,7 @@ import subprocess
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 #: Why a file the guard imports failed to load; every shell command is then refused.
@@ -917,22 +919,46 @@ def answer(
     if hook_input.get("tool_name") != "Bash":
         return {}
     if _LOAD_FAILED:
-        return _crashed(_LOAD_FAILED)
+        return _crashed(_LOAD_FAILED, hook_input)
     try:
         modes = {"merges": merges, "merges_only": merges_only, "stay_in": stay_in, "branches": branches}
         return _judged(hook_input, upstream, own_clone, only_deletes, **modes)
     except Exception as failed:  # noqa: BLE001 - whatever went wrong, the command is refused with the next step
         # RULE: a guard that cannot decide refuses and says what to do
-        return _crashed(type(failed).__name__)
+        return _crashed(type(failed).__name__, hook_input)
 
 
 CRASH_REFUSED = (
     "the push guard failed ({kind}) while checking this command, so it is refused;"
     " run it in a simpler form, or tell the manager the exact command and this line"
 )
+#: The box log the bridge reads (boxes.LOG), and the cause the doctor counts. The guard runs
+#: on its own, so it names both here rather than importing them.
+BOX_LOG = "~/.local/state/claude-voice/boxes.jsonl"
+CRASH_CAUSE = "hook-crash"
 
 
-def _crashed(kind: str) -> dict[str, Any]:
+def _note_crash(kind: str, hook_input: dict[str, Any]) -> None:
+    """One line in the box log for a crash refusal: when, which session and what failed, never the command."""
+    line = {
+        "at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "session": str(hook_input.get("session_id") or ""),
+        "tool": "Bash",
+        "cause": CRASH_CAUSE,
+        "kind": kind,
+        "hook": "push guard",
+    }
+    # RULE: a guard crash line that cannot be written never undoes the refusal
+    with contextlib.suppress(Exception):
+        path = os.path.expanduser(BOX_LOG)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600), "a", encoding="utf-8") as out:
+            out.write(json.dumps(line) + "\n")
+
+
+def _crashed(kind: str, hook_input: dict[str, Any] | None = None) -> dict[str, Any]:
+    # RULE: a push guard crash refusal leaves a line in the box log
+    _note_crash(kind, hook_input or {})
     return _said(("deny", CRASH_REFUSED.format(kind=kind)))
 
 
@@ -1024,7 +1050,7 @@ def main() -> int:
         )
     except Exception as failed:  # noqa: BLE001 - the command is refused with the next step
         # RULE: a guard that fails outside its judges still refuses
-        out = _crashed(type(failed).__name__)
+        out = _crashed(type(failed).__name__, hook_input)
     if out:
         sys.stdout.write(json.dumps(out))
     return 0
