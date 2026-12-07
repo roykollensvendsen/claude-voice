@@ -3,6 +3,7 @@
 import json
 from types import SimpleNamespace
 
+import pytest
 from claude_agent_sdk import project_key_for_directory
 
 from claude_voice import transcripts
@@ -193,3 +194,48 @@ def test_a_session_waiting_on_a_permission_prompt_has_no_open_question(tmp_path)
     transcript_of(tmp_path, asks("q1", {"question": "Open?"}))
     assert transcripts.open_question("q", "/w", tmp_path, waiting_for="input needed") is not None
     assert transcripts.open_question("q", "/w", tmp_path, waiting_for="permission prompt") is None
+
+
+PEER = {"kind": "peer"}
+PARTS = [
+    {"type": "text", "text": "Done."},
+    {"type": "tool_use", "name": "Bash", "input": {"command": "ls"}},
+    {"type": "tool_use"},
+    {"type": "tool_result", "content": "a long output"},
+    "loose",
+]
+
+
+@pytest.mark.parametrize(
+    ("line", "kept"),
+    [
+        (b"{not json", None),
+        (b"[1, 2]", None),
+        (json.dumps({"type": "system", "message": {"content": "x"}}).encode(), None),
+        (json.dumps({"type": "user", "isSidechain": True, "message": {"content": "x"}}).encode(), None),
+        (json.dumps({"type": "user", "isMeta": True, "message": {"content": "x"}}).encode(), None),
+        (json.dumps({"type": "user", "isMeta": True, "origin": {"kind": "task"}, "message": {}}).encode(), None),
+        (
+            json.dumps({"type": "user", "isMeta": True, "origin": PEER, "message": {"role": "user", "content": "Hi"}}),
+            ("user", {"role": "user", "content": "Hi"}),
+        ),
+        (json.dumps({"type": "user"}), ("user", {"role": None, "content": None})),
+        (
+            json.dumps({"type": "assistant", "message": {"role": "assistant", "content": PARTS}}),
+            (
+                "assistant",
+                {
+                    "role": "assistant",
+                    "content": [
+                        {"type": "text", "text": "Done."},
+                        {"type": "tool_use", "name": "Bash"},
+                        {"type": "tool_use", "name": "?"},
+                    ],
+                },
+            ),
+        ),
+    ],
+)
+def test_each_transcript_line_keeps_only_a_persons_turns_and_what_they_read(line, kept):
+    turn = transcripts._lean(line)
+    assert (turn if turn is None else (turn.type, turn.message)) == kept
