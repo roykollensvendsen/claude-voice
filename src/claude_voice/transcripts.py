@@ -350,22 +350,33 @@ def _lean(raw: bytes) -> Any:
         entry = json.loads(raw)
     except ValueError:
         return None
-    if not isinstance(entry, dict) or entry.get("type") not in ("user", "assistant") or entry.get("isSidechain"):
-        return None
-    if entry.get("isMeta") and (entry.get("origin") or {}).get("kind") != "peer":
+    if not _a_persons_turn(entry):
         return None
     message = entry.get("message") or {}
     content = message.get("content")
     # RULE: a transcript keeps only what a person reads not tool output
     if isinstance(content, list):
-        content = [
-            {"type": "text", "text": b.get("text", "")}
-            if b.get("type") == "text"
-            else {"type": "tool_use", "name": b.get("name", "?")}
-            for b in content
-            if isinstance(b, dict) and b.get("type") in ("text", "tool_use")
-        ]
+        content = _read_parts(content)
     return SimpleNamespace(type=entry["type"], message={"role": message.get("role"), "content": content})
+
+
+def _a_persons_turn(entry: Any) -> bool:
+    """A prompt or an answer of the session itself, or a message another session sent it;
+    not a helper's turn, and not a notice Claude Code writes."""
+    if not isinstance(entry, dict) or entry.get("type") not in ("user", "assistant") or entry.get("isSidechain"):
+        return False
+    return not entry.get("isMeta") or (entry.get("origin") or {}).get("kind") == "peer"
+
+
+def _read_parts(content: list[Any]) -> list[dict[str, Any]]:
+    """The parts of a turn a person reads: its text, and the names of the tools it used."""
+    return [
+        {"type": "text", "text": b.get("text", "")}
+        if b.get("type") == "text"
+        else {"type": "tool_use", "name": b.get("name", "?")}
+        for b in content
+        if isinstance(b, dict) and b.get("type") in ("text", "tool_use")
+    ]
 
 
 def read_transcript(session_id: str, directory: str | None) -> list[Any]:
