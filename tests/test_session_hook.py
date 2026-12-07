@@ -638,9 +638,10 @@ def test_the_terms_file_comes_from_the_bridges_own_settings(tmp_path):
 
 
 @posix_only
-def test_permissions_check_runs_each_repositorys_hook_once(tmp_path, capsys):
-    from claude_voice import cli, permissions
+def test_permissions_check_runs_each_repositorys_hook_once(tmp_path, capsys, monkeypatch):
+    from claude_voice import cli, hook_entry, permissions
 
+    monkeypatch.setattr(hook_entry, "unsafe_place", lambda given: None)  # as in the next test
     good, bare = tmp_path / "good", tmp_path / "bare"
     for repo in (good, bare):
         repo.mkdir()
@@ -657,9 +658,12 @@ def test_permissions_check_runs_each_repositorys_hook_once(tmp_path, capsys):
 
 
 @posix_only
-def test_a_hook_that_answers_but_lists_no_repositories_says_every_issue_asks(tmp_path, capsys):
-    from claude_voice import cli, permissions
+def test_a_hook_that_answers_but_lists_no_repositories_says_every_issue_asks(tmp_path, capsys, monkeypatch):
+    from claude_voice import cli, hook_entry, permissions
 
+    # These two run this checkout's own start file, which may lie in a linked worktree; where
+    # a start file may lie is tested in test_hook_entry, so that check is set aside here.
+    monkeypatch.setattr(hook_entry, "unsafe_place", lambda given: None)
     repo = tmp_path / "repo"
     repo.mkdir()
     hook = permissions.hook_command([], None, python=sys.executable)
