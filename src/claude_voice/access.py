@@ -94,23 +94,29 @@ def read(info: Any) -> Held:
     return held
 
 
+def _refusal(name: str, uses: list[str], given: dict[Any, Any]) -> str | None:
+    """Why one plugin entry's access is ignored, the first reason only, or None to read it."""
+    # RULE: only names the protocol allows are ever spoken
+    if not NAME.fullmatch(name):
+        return "an entry with a name the protocol does not allow"
+    # RULE: a use the protocol does not name refuses the entry
+    if any(use not in USES for use in uses):
+        return f"{name}: a use the protocol does not name"
+    # RULE: an access key outside uses refuses the entry
+    if any(key not in uses for key in given):
+        return f"{name}: access names a use it does not have"
+    return None
+
+
 def _entry(held: Held, entry: dict[str, Any]) -> None:
     """Add one plugin entry's access to `held`, or the reason it was ignored."""
     name = entry["name"]
     uses = [u for u in entry.get("uses") or () if isinstance(u, str)]
     given = entry.get("access")
     given = given if isinstance(given, dict) else {}
-    # RULE: only names the protocol allows are ever spoken
-    if not NAME.fullmatch(name):
-        held.refused.append("an entry with a name the protocol does not allow")
-        return
-    # RULE: a use the protocol does not name refuses the entry
-    if any(use not in USES for use in uses):
-        held.refused.append(f"{name}: a use the protocol does not name")
-        return
-    # RULE: an access key outside uses refuses the entry
-    if any(key not in uses for key in given):
-        held.refused.append(f"{name}: access names a use it does not have")
+    why = _refusal(name, uses, given)
+    if why:
+        held.refused.append(why)
         return
     # RULE: an unknown access value gives no warning
     held.plugins[name] = {use: given[use] if given.get(use) in STATES else "unknown" for use in uses}
