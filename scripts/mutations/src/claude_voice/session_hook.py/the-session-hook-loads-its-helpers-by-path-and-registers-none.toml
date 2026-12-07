@@ -1,0 +1,5 @@
+[[rule]]
+name = "the session hook loads its helpers by path and registers none"
+file = "src/claude_voice/session_hook.py"
+find = '^    spec = importlib\.util\.spec_from_file_location\(f"_session_hook_\{name\}", .*$'
+replace = '    return importlib.import_module(name)'

@@ -166,8 +166,10 @@ before = set(sys.modules)
 spec = importlib.util.spec_from_file_location("probe_entry", {entry!r})
 entry = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(entry)
-entry._session()
-print(json.dumps({{n: getattr(m, "__file__", None) for n, m in sys.modules.items() if n not in before}}))
+hook = entry._session().__globals__
+helpers = {{n: [hook[n].__name__, hook[n].__file__] for n in ("safe_git", "shell_text", "steering") if n in hook}}
+new = {{n: getattr(m, "__file__", None) for n, m in sys.modules.items() if n not in before}}
+print(json.dumps({{"failed": hook["_LOAD_FAILED"], "helpers": helpers, "new": new}}))
 """
 
 
@@ -189,7 +191,13 @@ def test_the_session_hook_loads_its_helpers_by_path_and_registers_none(tmp_path)
         env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"},
         cwd=tmp_path,
     )
-    loaded = json.loads(out.stdout)
+    found = json.loads(out.stdout)
+    assert found["failed"] == ""  # every helper loaded
+    assert found["helpers"] == {
+        name: [f"_session_hook_{name}", str(entry.with_name(f"{name}.py"))]
+        for name in ("safe_git", "shell_text", "steering")
+    }
+    loaded = found["new"]
     assert not marker.exists()
     ours = ("claude_voice", "_session_hook_", "_hook_entry_", "probe_entry")
     assert not [name for name in loaded if name.startswith(ours)], loaded
