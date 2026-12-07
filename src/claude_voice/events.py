@@ -66,6 +66,17 @@ def read_live(live_dir: Path, alive: Callable[[int], bool] | None = None) -> lis
     return [d for d in read_registry(live_dir) if running(int(d["pid"]))]
 
 
+def project_of(cwd: str | None, root: Path) -> str | None:
+    """The project a session's folder is in, as its path from the resolved `root` ("." for the
+    root itself), or None when there is no folder or it lies outside the root."""
+    if not cwd:
+        return None
+    path = Path(cwd).resolve()
+    if path != root and root not in path.parents:
+        return None
+    return str(path.relative_to(root)) or "."
+
+
 class LiveWatcher:
     def __init__(
         self,
@@ -81,12 +92,7 @@ class LiveWatcher:
         self.clock = clock
 
     def _project(self, cwd: str | None) -> str | None:
-        if not cwd:
-            return None
-        path = Path(cwd).resolve()
-        if path != self.root and self.root not in path.parents:
-            return None
-        return str(path.relative_to(self.root)) or "."
+        return project_of(cwd, self.root)
 
     def check(self) -> list[dict[str, Any]]:
         """Diff the running sessions against the last look; record and return the changes."""

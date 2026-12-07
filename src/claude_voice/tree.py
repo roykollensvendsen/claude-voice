@@ -130,12 +130,7 @@ class SessionTree:
         self._building = threading.Lock()
 
     def _project(self, cwd: str | None) -> str | None:
-        if not cwd:
-            return None
-        path = Path(cwd).resolve()
-        if path != self.root and self.root not in path.parents:
-            return None
-        return str(path.relative_to(self.root)) or "."
+        return events.project_of(cwd, self.root)
 
     def _live(self) -> list[dict[str, Any]]:
         out = []
