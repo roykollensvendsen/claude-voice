@@ -158,14 +158,45 @@ def _yes_holds(m: Member, built: str) -> bool:
     return yes.get("source") == "checked" and at is not None and start is not None and at < start
 
 
-def why_not(m: Member, built: str) -> list[str]:
-    """Why `m` may not go into a batch built at `built`; empty when it is cleared."""
+def _not_ready(m: Member) -> list[str]:
+    """The one reason a draft or a red pull request is left out, before its stamps are read."""
     # RULE: a draft is not cleared
     if m.draft:
         return ["it is a draft"]
     # RULE: a pull request whose own checks are not green is not cleared
     if not m.ci_green:
         return ["its own checks are not green at its head"]
+    return []
+
+
+def _stamp_faults(m: Member, s: dict[str, Any]) -> list[str]:
+    """What is wrong with one approving stamp of `m`."""
+    found = []
+    recorded = str(s.get("patch_id") or "")
+    # RULE: a pull request whose patch moved is not cleared
+    if len(recorded) < SHORT or not m.patch_id.startswith(recorded):
+        found.append(f"{s.get('by')} stamped patch {recorded[:SHORT]}, and as applied it is {m.patch_id[:SHORT]}")
+    # RULE: a stamp that does not record its exceptions leaves the pull request out
+    if not isinstance(s.get("ratchet_exceptions"), list):
+        found.append(f"{s.get('by')}'s stamp does not record its ratchet exceptions")
+    return found
+
+
+def _risky_faults(m: Member, stamps: list[dict[str, Any]], built: str) -> list[str]:
+    """What a risky `m` still lacks: a stamp from each reviewer, and the owner's yes."""
+    found: list[str] = []
+    by = {str(s.get("by")) for s in stamps}
+    # RULE: a risky pull request needs both stamps
+    found += [f"risky, and {who} has not stamped its head" for who in RISKY_NEEDS if who not in by]
+    if not _yes_holds(m, built):
+        found.append("risky, and the owner's yes for its head is not recorded")
+    return found
+
+
+def why_not(m: Member, built: str) -> list[str]:
+    """Why `m` may not go into a batch built at `built`; empty when it is cleared."""
+    if not_ready := _not_ready(m):
+        return not_ready
     stamps = _approving(m)
     at_head = [s for s in m.stamps if s.get("head") == m.head]
     # RULE: a stamp at its head that does not approve leaves the pull request out
@@ -175,20 +206,10 @@ def why_not(m: Member, built: str) -> list[str]:
         return ["no approving stamp at its head", *against]
     found = list(against)
     for s in stamps:
-        recorded = str(s.get("patch_id") or "")
-        # RULE: a pull request whose patch moved is not cleared
-        if len(recorded) < SHORT or not m.patch_id.startswith(recorded):
-            found.append(f"{s.get('by')} stamped patch {recorded[:SHORT]}, and as applied it is {m.patch_id[:SHORT]}")
-        # RULE: a stamp that does not record its exceptions leaves the pull request out
-        if not isinstance(s.get("ratchet_exceptions"), list):
-            found.append(f"{s.get('by')}'s stamp does not record its ratchet exceptions")
+        found += _stamp_faults(m, s)
     found += unrecorded(m)
     if _risky(m):
-        by = {str(s.get("by")) for s in stamps}
-        # RULE: a risky pull request needs both stamps
-        found += [f"risky, and {who} has not stamped its head" for who in RISKY_NEEDS if who not in by]
-        if not _yes_holds(m, built):
-            found.append("risky, and the owner's yes for its head is not recorded")
+        found += _risky_faults(m, stamps, built)
     return found
 
 
