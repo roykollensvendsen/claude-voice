@@ -1,0 +1,5 @@
+[[rule]]
+name = "a phone hook that cannot be read is refused"
+file = "src/claude_voice/hook_install.py"
+find = '^\s*written = None$'
+replace = 'written = committed'

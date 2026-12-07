@@ -166,6 +166,58 @@ def test_the_phone_hook_is_installed_only_as_it_is_committed(home, tmp_path):
     assert "differs from what is committed" in refused(home)
 
 
+def test_a_clean_clone_whose_hook_has_crlf_endings_is_installed(home, tmp_path):
+    """A Windows clone checks the hook out with CRLF; that is not a change (#659)."""
+    (tmp_path / "claude-voice" / HOOK).write_bytes(b"# the hook\r\n")
+    assert hook_install.install(None, home) == home / ".claude" / "settings.json"
+
+
+def test_a_real_change_is_refused_even_with_crlf_endings(home, tmp_path):
+    (tmp_path / "claude-voice" / HOOK).write_bytes(b"# changed\r\n")
+    said = refused(home)
+    assert said == f"{tmp_path / 'claude-voice' / HOOK} differs from what is committed; restore it first"
+
+
+def test_the_phone_hook_installed_has_a_committed_copy_to_match(home, tmp_path):
+    """A hook HEAD no longer holds has no committed bytes to match, so it is refused."""
+    folder = tmp_path / "claude-voice"
+    git(folder, "rm", "-q", "--cached", HOOK.as_posix())
+    git(folder, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "Untrack the hook")
+    said = refused(home)
+    assert said == f"{folder / HOOK} differs from what is committed; restore it first"
+
+
+def committed_refusal(folder: Path) -> str:
+    """Why the committed-copy check alone refuses `folder`'s hook.
+
+    install() looks at links and folders earlier too; this check must not lean on that, since
+    the hook can change between the two looks."""
+    with pytest.raises(hook_install.Refused) as why:
+        hook_install.committed_on_main(folder)
+    return str(why.value)
+
+
+@no_links_on_windows
+def test_a_phone_hook_that_is_a_link_is_refused_before_it_is_read(home, tmp_path):
+    """A link to a file with the committed bytes is still refused: what runs is the link's target."""
+    folder = tmp_path / "claude-voice"
+    target = folder / "src" / "elsewhere.py"
+    target.write_bytes((folder / HOOK).read_bytes())
+    (folder / HOOK).unlink()
+    (folder / HOOK).symlink_to(target)
+    said = committed_refusal(folder)
+    assert said == f"{folder / HOOK} differs from what is committed; restore it first"
+
+
+def test_a_phone_hook_that_cannot_be_read_is_refused(home, tmp_path):
+    """A folder where the hook should be has no bytes to compare, so it is refused."""
+    folder = tmp_path / "claude-voice"
+    (folder / HOOK).unlink()
+    (folder / HOOK).mkdir()
+    said = committed_refusal(folder)
+    assert said == f"{folder / HOOK} differs from what is committed; restore it first"
+
+
 def test_the_phone_hook_goes_only_into_the_owner_s_settings_or_the_clone_s_local_settings(home):
     """The owner's own local settings have the right shape but are neither allowed file."""
     assert "is neither" in refused(home, "~/.claude/settings.local.json")
