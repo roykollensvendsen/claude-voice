@@ -33,7 +33,7 @@ from datetime import UTC, date, datetime, tzinfo
 from pathlib import Path
 from typing import Any
 
-from . import hook_entry, redact, session_hook
+from . import crash_line, hook_entry, redact, session_hook
 
 log = logging.getLogger(__name__)
 
@@ -322,7 +322,7 @@ PROPOSALS = {
     NOT_AUTO: "start this session in auto mode",
     NO_RULE: "an allow row for the shipped table, by a pull request, if a careful reviewer would just say yes",
     DENY_RULE: "a bug to report: a deny should never make a box",
-    session_hook.CRASH_CAUSE: "a bug to report: the session hook failed and refused the command",
+    crash_line.CRASH_CAUSE: "a bug to report: the session hook failed and refused the command",
 }
 
 
@@ -388,7 +388,7 @@ def crashes_since(file: Path, since: datetime) -> int:
         except (ValueError, KeyError, TypeError):
             continue
         # RULE: only hook crashes in the window are counted
-        count += line.get("cause") == session_hook.CRASH_CAUSE and when >= since
+        count += line.get("cause") == crash_line.CRASH_CAUSE and when >= since
     return count
 
 

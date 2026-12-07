@@ -1,5 +1,5 @@
 [[rule]]
 name = "a hook crash refusal leaves a line in the box log"
 file = "src/claude_voice/session_hook.py"
-find = '^    _note_crash\(kind, session\)$'
+find = '^    _note_crash\(failed, session\)$'
 replace = '    pass'

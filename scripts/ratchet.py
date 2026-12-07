@@ -69,6 +69,8 @@ LAYERS = {
     "steering": -1,
     # the shell's own quoting, read the same way by the push guard and the session hook
     "shell_text": -1,
+    # the line both safety hooks leave in the box log when they refuse because they failed
+    "crash_line": -1,
     # the phone page's own secret, whose mark the store keeps
     "page_secret": -1,
     # how the bridge builds every tmux command, so each one names its server

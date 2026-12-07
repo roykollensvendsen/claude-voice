@@ -8,7 +8,7 @@ import json
 import sys
 from pathlib import Path
 
-from claude_voice import boxes, doctor, guard, session_hook
+from claude_voice import boxes, crash_line, doctor, guard
 
 UPSTREAM = "acme/bridge"
 SECRET = "hunter2-not-in-the-log"
@@ -53,6 +53,8 @@ def test_a_guard_crash_outside_its_judges_leaves_a_line_too(tmp_path, monkeypatc
 
 
 def test_a_guard_crash_line_that_cannot_be_written_never_undoes_the_refusal(tmp_path, monkeypatch):
+    """Neither a log folder that cannot be written nor a writer that cannot be loaded, missing or
+    broken, undoes the refusal; each costs only the line."""
     home = tmp_path / "home-is-a-file"
     home.write_text("", encoding="utf-8")
     monkeypatch.setenv("HOME", str(home))
@@ -61,10 +63,19 @@ def test_a_guard_crash_line_that_cannot_be_written_never_undoes_the_refusal(tmp_
     said = guard.answer(_hook_input(tmp_path), UPSTREAM)["hookSpecificOutput"]
     assert said["permissionDecision"] == "deny"
 
+    def broken(name):
+        raise FileNotFoundError(f"{name}.py")
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(guard, "_beside", broken)
+    said = guard.answer(_hook_input(tmp_path), UPSTREAM)["hookSpecificOutput"]
+    assert said["permissionDecision"] == "deny" and "(RuntimeError)" in said["permissionDecisionReason"]
+    assert not (tmp_path / ".local").exists()
+
 
 def test_the_guard_writes_the_line_the_session_hook_writes_to_the_log_the_bridge_reads():
-    assert Path(guard.BOX_LOG) == boxes.LOG
-    assert guard.CRASH_CAUSE == session_hook.CRASH_CAUSE
+    assert Path(crash_line.BOX_LOG) == boxes.LOG
+    assert not hasattr(guard, "BOX_LOG") and not hasattr(guard, "CRASH_CAUSE")  # the one writer holds both
 
 
 def test_the_doctor_counts_push_guard_crashes(tmp_path, monkeypatch):
