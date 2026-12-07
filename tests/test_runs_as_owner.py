@@ -231,7 +231,7 @@ ALLOWED = {
         "noticed_by": NOTICED,
     },
     ("hook_entry", "_guard"): {
-        "at": "hook_entry.py:99",
+        "at": "hook_entry.py:110",
         "form": "a folder added to sys.path",
         "target": "src/claude_voice/guard.py",
         "why": "adds the start file's own source folder in front, checked for a link or a linked "
