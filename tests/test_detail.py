@@ -271,6 +271,38 @@ def test_a_helpers_own_turns_are_left_out():
     assert [item["kind"] for item in digest["timeline"]] == ["prompt"]
 
 
+@pytest.mark.parametrize(
+    ("entry", "typed"),
+    [
+        ({"type": "user", "message": {"content": "  Make it faster \n"}}, "Make it faster"),
+        ({"type": "user", "isMeta": True, "message": {"content": "a notice"}}, None),
+        ({"type": "user", "isSidechain": True, "message": {"content": "a helper's own turn"}}, None),
+        ({"type": "assistant", "message": {"content": "an answer"}}, None),
+        ({"type": "user", "message": {"content": [{"type": "tool_result", "content": "ok"}]}}, None),
+        (
+            {
+                "type": "user",
+                "message": {
+                    "content": [
+                        {"type": "text", "text": "Look"},
+                        "loose",
+                        {"type": "image"},
+                        {"type": "text", "text": "here"},
+                    ]
+                },
+            },
+            "Look here",
+        ),
+        ({"type": "user", "message": {"content": "<command-name>/clear</command-name>"}}, None),
+        ({"type": "user", "message": {"content": "   "}}, None),
+        ({"type": "user"}, None),
+        ({"type": "user", "message": {"content": None}}, None),
+    ],
+)
+def test_only_what_the_owner_typed_counts_as_a_prompt(entry, typed):
+    assert detail._typed(entry) == typed
+
+
 def test_a_helper_handed_back_through_the_queue_is_no_longer_running():
     entries = [
         tool("Agent", 1, "a1", run_in_background=True),
