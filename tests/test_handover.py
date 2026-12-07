@@ -26,6 +26,14 @@ def test_a_handover_is_read_once(tmp_path):
     assert handover.take(tmp_path, "builder-voice") is None
 
 
+def test_a_handover_is_written_with_a_bare_newline_on_every_system(tmp_path, monkeypatch):
+    """The safe writer turns a text's newlines into the system's, so Windows is played here."""
+    monkeypatch.setattr(os, "linesep", "\r\n")
+    path = handover.write(tmp_path, "builder-voice", LINES)
+    assert path.read_bytes() == "".join(f"{line}\n" for line in LINES).encode("utf-8")
+    assert handover.take(tmp_path, "builder-voice") == LINES
+
+
 def test_a_missing_handover_is_none(tmp_path):
     assert handover.take(tmp_path, "builder-voice") is None
 
