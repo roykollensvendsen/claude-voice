@@ -149,6 +149,8 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   `timeout 5 opencode` and `xargs opencode` are still refused.
 - The opencode refusal also reads a command line written straight onto a launcher's
   short option, as in `env -S"opencode run x"`.
+- A command nested more than three layers deep, through `bash -c` or a launcher's
+  command-line value, is refused by the opencode check instead of let through.
 - The phone page's yes for a refused call follows the page secret while the bridge runs.
   `claude-voice page-secret new` turns it on without a restart, and a removed secret turns
   it off at once. Before, the bridge decided once, when it started (#623).
