@@ -36,7 +36,7 @@ posix_only = pytest.mark.skipif(sys.platform == "win32", reason="file modes and 
 
 
 def write(path: Path, text: str) -> Path:
-    path.write_text(text + "\n", encoding="utf-8")
+    path.write_bytes((text + "\n").encode("utf-8"))  # bytes, so Windows adds no carriage return
     path.chmod(0o600)
     return path
 
@@ -228,7 +228,7 @@ def test_a_wrong_or_empty_secret_never_matches(secret_file):
 def test_only_one_trailing_newline_is_taken_off_the_page_secret(tmp_path):
     """k3: what the owner typed is compared whole, so a second blank line is part of it."""
     twice = tmp_path / "twice"
-    twice.write_text(PAGE + "\n\n", encoding="utf-8")
+    twice.write_bytes((PAGE + "\n\n").encode("utf-8"))
     twice.chmod(0o600)
     held = page_secret.PageSecret(twice)
     assert not held.matches(PAGE) and held.matches(PAGE + "\n")
@@ -291,6 +291,12 @@ def test_a_new_page_secret_is_for_the_owner_alone_from_its_first_byte(tmp_path, 
     write(tmp_path / "page-secret", PAGE)
     page_secret.new(tmp_path / "page-secret", typed=True, out=io.StringIO())
     assert seen == [0o600] and not page_secret.PageSecret(tmp_path / "page-secret").matches(PAGE)
+
+
+def test_a_new_page_secret_ends_in_a_bare_newline_on_every_system(tmp_path):
+    made = page_secret.new(tmp_path / "page-secret", typed=True, out=io.StringIO())
+    assert (tmp_path / "page-secret").read_bytes() == made.encode("utf-8") + b"\n"
+    assert page_secret.PageSecret(tmp_path / "page-secret").matches(made)
 
 
 def test_a_new_page_secret_never_reaches_the_log(tmp_path, caplog):

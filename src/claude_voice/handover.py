@@ -53,7 +53,8 @@ def write(state: Path, role: str, lines: list[str]) -> Path:
     # RULE: a handover is never written through a link
     if path.is_symlink() or (path.exists() and not path.is_file()):
         raise Refused(f"{path} is not a plain file, so no handover is written there")
-    safefile.replace(path, "".join(f"{line}\n" for line in lines))
+    # Bytes, since safefile turns a str's newlines into the system's; take() splits on b"\n".
+    safefile.replace(path, "".join(f"{line}\n" for line in lines).encode("utf-8"))
     return path
 
 

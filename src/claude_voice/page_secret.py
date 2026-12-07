@@ -162,7 +162,8 @@ def new(path: Path, *, typed: bool, out: TextIO) -> str:
     # RULE: a new page secret is for the owner alone from its first byte
     fd, temporary = tempfile.mkstemp(dir=path.parent, prefix=".page-secret-")
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as file:
+        # newline="" keeps the bare newline on Windows too; the reader takes off only "\n".
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as file:
             file.write(made + "\n")
             file.flush()
             os.fsync(file.fileno())
