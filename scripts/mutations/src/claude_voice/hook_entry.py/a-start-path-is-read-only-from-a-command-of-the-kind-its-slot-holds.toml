@@ -1,0 +1,5 @@
+[[rule]]
+name = "a start path is read only from a command of the kind its slot holds"
+file = "src/claude_voice/hook_entry.py"
+find = '^    if start_kind\(command\) != kind:$'
+replace = '    if start_kind(command) is None:'

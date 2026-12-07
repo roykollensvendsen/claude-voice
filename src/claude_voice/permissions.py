@@ -322,6 +322,18 @@ def written_hook(settings: dict[str, Any]) -> str | None:
     return None
 
 
+def misplaced_hook(settings: dict[str, Any]) -> str | None:
+    """The kind of hook a clone's settings start through the start file in the session hook's
+    place, when it is not the session hook: a role's push guard belongs only in the role's own
+    settings, so here it runs the wrong judge. None when there is no such command."""
+    for entry in (settings.get("hooks") or {}).get("PreToolUse") or []:
+        for hook in entry.get("hooks") or []:
+            kind = hook_entry.start_kind(str(hook.get("command", "")))
+            if kind not in (None, "session"):
+                return kind
+    return None
+
+
 def _without_hook(entry: dict[str, Any]) -> dict[str, Any] | None:
     """One PreToolUse entry less the session hook, in its old or its new form, or None when
     nothing else was in it."""

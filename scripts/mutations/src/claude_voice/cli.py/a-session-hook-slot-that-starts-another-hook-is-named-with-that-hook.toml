@@ -1,0 +1,5 @@
+[[rule]]
+name = "a session hook slot that starts another hook is named with that hook"
+file = "src/claude_voice/cli.py"
+find = '^        if kind := permissions\.misplaced_hook\(settings\):$'
+replace = '        if False:'
