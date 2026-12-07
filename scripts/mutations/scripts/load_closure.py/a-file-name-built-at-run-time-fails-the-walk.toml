@@ -1,0 +1,5 @@
+[[rule]]
+name = "a file name built at run time fails the walk"
+file = "scripts/load_closure.py"
+find = '^\s*if word == "\.py" and function not in WRAPPERS:$'
+replace = 'if False:'

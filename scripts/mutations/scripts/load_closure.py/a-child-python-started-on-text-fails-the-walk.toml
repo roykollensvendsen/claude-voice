@@ -1,0 +1,5 @@
+[[rule]]
+name = "a child python started on text fails the walk"
+file = "scripts/load_closure.py"
+find = '^\s*if "-c" in texts:$'
+replace = 'if False:'

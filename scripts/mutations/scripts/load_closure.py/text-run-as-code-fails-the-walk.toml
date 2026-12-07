@@ -1,0 +1,5 @@
+[[rule]]
+name = "text run as code fails the walk"
+file = "scripts/load_closure.py"
+find = '^\s*if called in CODE_RUNNERS and not _on\(node\.func, "re"\):$'
+replace = 'if False:'

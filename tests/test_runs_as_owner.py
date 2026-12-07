@@ -8,7 +8,7 @@ the stated carve-outs hold.
 
 from __future__ import annotations
 
-import ast
+import json
 import sys
 from pathlib import Path
 
@@ -17,6 +17,10 @@ from test_permissions import apply, decision, read
 
 import claude_voice
 from claude_voice import permissions, role_up
+
+sys.path.insert(0, str(Path(__file__).parent.parent / "scripts"))
+
+import load_closure  # noqa: E402 - scripts/ is not a package
 
 HOME = Path("/home/someone")
 REPO = HOME / "code" / "some-repo"
@@ -191,27 +195,13 @@ def test_hooks_and_config_of_any_clone_are_refused(rules, name):
         assert any(_covers(rule, f"Edit(/{where})") for rule in rules.deny), where
 
 
-# literal_gh.py runs before every shell call of every session, as the owner (gh-literal-deny v1.1);
-# org_rules.py, and the package's __init__.py it imports, run in every role's start hook,
-# as the owner (org-rules install plan, f2); session_hook.py, the safe_git.py, steering.py and
-# shell_text.py it loads, and phone_hook.py run in every session's hooks, as the owner
+#: What runs from the owner's own checkout, read from the one list the rules are written from,
+#: so this test and the rules can never disagree. A folder's ** stands for one file in it.
 OWNER_RUN = [
-    ".githooks/pre-commit",
-    ".npmrc",
-    "uv.toml",
-    "pip.conf",
-    ".envrc",
-    "src/claude_voice/literal_gh.py",
-    "src/claude_voice/org_rules.py",
-    "src/claude_voice/__init__.py",
-    "src/claude_voice/session_hook.py",
-    "src/claude_voice/safe_git.py",
-    "src/claude_voice/steering.py",
-    "src/claude_voice/shell_text.py",
-    "src/claude_voice/phone_hook.py",
-    "src/claude_voice/hook_entry.py",
-    "src/claude_voice/guard.py",
-    "src/claude_voice/home_repo.py",
+    path.replace("**", "pre-commit")
+    for path in json.loads(Path(permissions.__file__).with_name("permissions.json").read_text(encoding="utf-8"))[
+        "what later runs as the owner"
+    ]["own checkout"]
 ]
 
 
@@ -227,64 +217,21 @@ def test_what_runs_from_the_owners_own_checkout_is_refused_there_but_not_in_a_wo
 PACKAGE = Path(claude_voice.__file__).parent
 #: Each file Claude Code or a role's start runs as the owner, as a hook.
 HOOK_STARTS = ["hook_entry", "phone_hook", "literal_gh", "org_rules"]
-#: Calls that load a bridge file named by a written-out string: a module name or a file name.
-LOADING_CALLS = {"import_module", "with_name", "_beside"}
-
-
-def _module(folder: Path, name: str) -> str | None:
-    """The bridge file a dotted name inside the package loads: a module, or a subpackage's start."""
-    if (folder / f"{name.replace('.', '/')}.py").is_file():
-        return name
-    package = f"{name}.__init__" if name else "__init__"
-    return package if (folder / f"{package.replace('.', '/')}.py").is_file() else None
-
-
-def _named_by_import(name: str, node: ast.AST) -> list[str]:
-    """The dotted names, inside the package, that one import statement names."""
-    if isinstance(node, ast.ImportFrom) and node.level:
-        base = name.split(".")[: -node.level] if node.level > 0 else []
-        parent = ".".join([*base, node.module] if node.module else base)
-        return [parent] + [f"{parent}.{a.name}".lstrip(".") for a in node.names]
-    if isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] == "claude_voice":
-        parent = node.module.removeprefix("claude_voice").lstrip(".")
-        return [parent] + [f"{parent}.{a.name}".lstrip(".") for a in node.names]
-    if isinstance(node, ast.Import):
-        return [
-            a.name.removeprefix("claude_voice").lstrip(".")
-            for a in node.names
-            if a.name.split(".")[0] == "claude_voice"
-        ]
-    return []
-
-
-def _named_by_call(node: ast.AST) -> list[str]:
-    """The dotted names a loading call writes out: import_module("claude_voice.x"), with_name("x.py")."""
-    if (
-        not isinstance(node, ast.Call)
-        or getattr(node.func, "attr", getattr(node.func, "id", None)) not in LOADING_CALLS
-    ):
-        return []
-    words = [arg.value for arg in node.args if isinstance(arg, ast.Constant) and isinstance(arg.value, str)]
-    return [word.removeprefix("claude_voice.").removesuffix(".py") for word in words]
+#: Each child process a hook file starts with a command built at run time, and why it runs no
+#: bridge code. Any other child process the walk cannot read fails the walk.
+ALLOWED = {
+    ("phone_hook", "_main_pid"): "asks systemd for the bridge's main process",
+    ("session_hook", "self_check"): "runs the written session hook, whose start file starts this walk",
+    ("session_hook", "_names_a_term"): "runs grep on the terms file",
+    ("safe_git", "run"): "runs git, skipped where a repository's own settings name a program",
+    ("safe_git", "program_named"): "asks git for the names of a repository's own settings",
+}
 
 
 def loaded_by(folder: Path, start: str) -> set[str]:
-    """Every bridge file a hook starting at `start` can load, followed all the way down: by any
-    import, relative or by the package's name, and by a module or file name written in a call.
-    The package's own start is always in it, since importing anything of the package runs it."""
-    seen: set[str] = set()
-    todo = [start, "__init__"]
-    while todo:
-        name = todo.pop()
-        if name in seen:
-            continue
-        seen.add(name)
-        tree = ast.parse((folder / f"{name.replace('.', '/')}.py").read_text(encoding="utf-8"))
-        scope = name.removesuffix(".__init__") + ".x" if name.endswith("__init__") else name
-        for node in ast.walk(tree):
-            for found in _named_by_import(scope, node) + _named_by_call(node):
-                todo += [module] if (module := _module(folder, found)) else []
-    return seen
+    """Every bridge file a hook starting at `start` can load, followed all the way down. The
+    package's own start is always in it, since importing anything of the package runs it."""
+    return load_closure.closure(folder, [start], ALLOWED if folder == PACKAGE else {}).seen
 
 
 @pytest.mark.parametrize("start", HOOK_STARTS)
@@ -295,9 +242,22 @@ def test_every_file_a_hook_loads_all_the_way_down_is_refused_in_the_owners_own_c
     assert loaded - set(OWNER_RUN) == set()
 
 
+def test_the_walk_over_the_hooks_reads_every_load_and_uses_every_allowance():
+    """A load the walk cannot read is never passed over, and an allowance that no longer matches
+    a child process is dropped rather than kept as a hole for the next one."""
+    assert load_closure.closure(PACKAGE, HOOK_STARTS, ALLOWED).problems == []
+
+
 def test_the_start_file_reaches_both_hooks_and_what_they_load():
     """Without this the walk could miss the hooks the start file loads by name, and pass on nothing."""
     assert {"session_hook", "guard", "home_repo", "safe_git", "__init__"} <= loaded_by(PACKAGE, "hook_entry")
+
+
+def _package(folder: Path, files: dict[str, str]) -> Path:
+    for name, text in {"__init__.py": "", **files}.items():
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_text(text, encoding="utf-8")
+    return folder
 
 
 @pytest.mark.parametrize(
@@ -305,9 +265,41 @@ def test_the_start_file_reaches_both_hooks_and_what_they_load():
     [
         ({"hook.py": "from . import helper\n", "helper.py": ""}, {"hook", "helper"}),
         ({"hook.py": "from claude_voice.helper import x\n", "helper.py": ""}, {"hook", "helper"}),
+        ({"hook.py": "from claude_voice import helper\n", "helper.py": ""}, {"hook", "helper"}),
         ({"hook.py": "import claude_voice.helper\n", "helper.py": ""}, {"hook", "helper"}),
         ({"hook.py": "importlib.import_module('claude_voice.helper')\n", "helper.py": ""}, {"hook", "helper"}),
         ({"hook.py": "Path(__file__).with_name('helper.py')\n", "helper.py": ""}, {"hook", "helper"}),
+        ({"hook.py": "def f():\n    from . import helper\n", "helper.py": ""}, {"hook", "helper"}),
+        (
+            {"hook.py": "try:\n    from . import helper\nexcept ImportError:\n    pass\n", "helper.py": ""},
+            {"hook", "helper"},
+        ),
+        ({"hook.py": "if TYPE_CHECKING:\n    from . import helper\n", "helper.py": ""}, {"hook", "helper"}),
+        ({"hook.py": "if sys.platform == 'win32':\n    from . import helper\n", "helper.py": ""}, {"hook", "helper"}),
+        ({"hook.py": "__import__('claude_voice.helper')\n", "helper.py": ""}, {"hook", "helper"}),
+        ({"hook.py": "importlib.__import__('claude_voice.helper')\n", "helper.py": ""}, {"hook", "helper"}),
+        (
+            {"hook.py": "s = spec_from_file_location('h', 'helper.py')\nmodule_from_spec(s)\n", "helper.py": ""},
+            {"hook", "helper"},
+        ),
+        ({"hook.py": "SourceFileLoader('h', 'helper.py').load_module()\n", "helper.py": ""}, {"hook", "helper"}),
+        ({"hook.py": "runpy.run_path('helper.py')\n", "helper.py": ""}, {"hook", "helper"}),
+        ({"hook.py": "runpy.run_module('claude_voice.helper')\n", "helper.py": ""}, {"hook", "helper"}),
+        (
+            {"hook.py": "subprocess.run([sys.executable, '-m', 'claude_voice.helper'])\n", "helper.py": ""},
+            {"hook", "helper"},
+        ),
+        (
+            {
+                "hook.py": "subprocess.Popen([sys.executable, str(Path(__file__).with_name('helper.py'))])\n",
+                "helper.py": "",
+            },
+            {"hook", "helper"},
+        ),
+        (
+            {"hook.py": "subprocess.run(['git', 'status'])\n", "helper.py": "from . import last\n", "last.py": ""},
+            {"hook"},
+        ),
         (
             {
                 "hook.py": "from .sub import deep\n",
@@ -321,10 +313,90 @@ def test_the_start_file_reaches_both_hooks_and_what_they_load():
     ],
 )
 def test_the_walk_follows_every_way_a_bridge_file_is_loaded(tmp_path, files, found):
-    for name, text in {"__init__.py": "", **files}.items():
-        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / name).write_text(text, encoding="utf-8")
-    assert loaded_by(tmp_path, "hook") == found | {"__init__"}
+    walk = load_closure.closure(_package(tmp_path, files), ["hook"])
+    assert (walk.seen, walk.problems) == (found | {"__init__"}, [])
+
+
+def _problems(folder: Path, text: str) -> list[str]:
+    return load_closure.closure(_package(folder, {"hook.py": text, "helper.py": ""}), ["hook"]).problems
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "importlib.import_module(name)\n",
+        "importlib.import_module('claude_voice.' + name)\n",
+        "__import__(f'claude_voice.{name}')\n",
+        "spec_from_file_location('h', Path(__file__).parent / name)\n",
+        "SourceFileLoader('h', where)\n",
+        "runpy.run_path(where)\n",
+        "runpy.run_module(name)\n",
+    ],
+)
+def test_a_load_the_walk_cannot_read_fails_the_walk(tmp_path, text):
+    assert [p for p in _problems(tmp_path, text) if "hook.py:1: a load the walk cannot read" in p]
+
+
+@pytest.mark.parametrize(
+    "text", ["exec(Path('helper.py').read_text())\n", "eval(text)\n", "compile(text, 'h', 'exec')\n"]
+)
+def test_text_run_as_code_fails_the_walk(tmp_path, text):
+    assert [p for p in _problems(tmp_path, text) if "runs text the walk cannot read" in p]
+
+
+def test_text_run_as_code_leaves_a_pattern_compiled_by_re_alone(tmp_path):
+    assert _problems(tmp_path, "re.compile('x')\n") == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "subprocess.run(command)\n",
+        "subprocess.Popen([sys.executable, where])\n",
+        "os.system(line)\n",
+        "os.execv(a, b)\n",
+    ],
+)
+def test_a_child_process_the_walk_cannot_read_fails_the_walk(tmp_path, text):
+    assert _problems(tmp_path, text) == ["hook.py:1: a child process the walk cannot read, in the module"]
+
+
+def test_a_child_python_started_on_text_fails_the_walk(tmp_path):
+    problems = _problems(tmp_path, "subprocess.run([sys.executable, '-c', 'import claude_voice'])\n")
+    assert problems == ["hook.py:1: a child Python runs text the walk cannot read"]
+
+
+@pytest.mark.parametrize("text", ["Path(__file__).with_suffix('.py')\n", "name + '.py'\n"])
+def test_a_file_name_built_at_run_time_fails_the_walk(tmp_path, text):
+    assert _problems(tmp_path, text) == ["hook.py:1: a file name built at run time"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "importlib.import_module('claude_voice.gone')\n",
+        "Path(__file__).with_name('gone.py')\n",
+        "from .gone import x\n",
+        "from claude_voice.gone import x\n",
+    ],
+)
+def test_a_load_naming_no_bridge_file_fails_the_walk(tmp_path, text):
+    assert [p for p in _problems(tmp_path, text) if "no bridge file" in p]
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["from subprocess import run\n", "import subprocess as sp\n", "from os import system\n", "from os import execv\n"],
+)
+def test_a_process_call_imported_under_another_name_fails_the_walk(tmp_path, text):
+    assert [p for p in _problems(tmp_path, text) if "imported under another name" in p]
+
+
+def test_an_allowance_that_matches_no_child_process_fails_the_walk(tmp_path):
+    folder = _package(tmp_path, {"hook.py": ""})
+    assert load_closure.closure(folder, ["hook"], {("hook", "gone"): "why"}).problems == [
+        "hook.gone: an allowance that matches nothing"
+    ]
 
 
 @pytest.mark.parametrize("command", ["crontab", "crontab -l", "crontab -e", "crontab -r", "crontab x", "crontab -"])

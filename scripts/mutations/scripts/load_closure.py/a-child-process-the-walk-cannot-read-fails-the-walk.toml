@@ -1,0 +1,5 @@
+[[rule]]
+name = "a child process the walk cannot read fails the walk"
+file = "scripts/load_closure.py"
+find = '^\s*walk\.problems\.append\(f"\{name\}\.py:\{node\.lineno\}: a child process the walk cannot read, in \{where\}"\)$'
+replace = 'pass'
