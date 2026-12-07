@@ -201,6 +201,62 @@ def test_each_changed_workflow_says_whether_it_cancels_only_stale_pull_request_r
     assert facts["concurrency"] == {".github/workflows/checks.yml": True, ".github/workflows/other.yml": False}
 
 
+def test_the_prep_file_keeps_its_fields_in_their_order(repo, tmp_path, terms):
+    facts, _ = prep(repo, tmp_path, terms)
+    assert list(facts) == [
+        "repo",
+        "pr",
+        "head",
+        "base",
+        "merge_base",
+        "at",
+        "files_changed",
+        "commits",
+        "patch_id_stable",
+        "prev_patch_id",
+        "prev_head",
+        "restamp_candidate",
+        "rows",
+        "rules_without_row",
+        "rows_without_rule",
+        "new_tests",
+        "red_first_lines",
+        "concurrency",
+        "checks",
+        "trailers_ok",
+        "notes",
+    ]
+    assert facts["notes"] == []
+
+
+def test_a_view_with_no_body_authors_or_checks_still_prepares(repo, tmp_path, terms):
+    gh = fake_gh(repo)
+    answer = json.loads(gh(["gh"]))
+    answer.update(body=None, commits=None, statusCheckRollup=None)
+    facts, _ = prep(repo, tmp_path, terms, gh=lambda _args: json.dumps(answer))
+    assert facts["red_first_lines"] == [] and facts["checks"] == {}
+    assert [c["author_login"] for c in facts["commits"]] == [None, None]
+
+
+def test_with_no_last_verdict_or_another_patch_id_there_is_no_restamp(repo, tmp_path, terms):
+    first, _ = prep(repo, tmp_path, terms)
+    assert (first["prev_patch_id"], first["prev_head"], first["restamp_candidate"]) == (None, None, False)
+    reviews = tmp_path / "verdicts"
+    reviews.mkdir()
+    (reviews / "shop-7.quality.json").write_text(json.dumps({"patch_id": "b" * 40}), encoding="utf-8")
+    facts, _ = prep(repo, tmp_path / "again", terms, reviews=reviews)
+    assert facts["prev_patch_id"] == "b" * 40 and facts["restamp_candidate"] is False
+
+
+def test_a_deleted_workflow_is_not_read_for_its_concurrency(repo, tmp_path, terms):
+    path = repo["path"]
+    git(path, "rm", "-q", ".github/workflows/old.yml")
+    repo["commits"].append(commit(path, "ci: Drop the old workflow"))
+    facts, _ = prep(repo, tmp_path, terms)
+    assert ".github/workflows/old.yml" not in facts["concurrency"]
+    assert sorted(facts["concurrency"]) == [".github/workflows/checks.yml", ".github/workflows/other.yml"]
+
+
 def _without_clone(repo, tmp_path, terms, scratch):
     """Prepare from the repository as a remote, as GitHub would be, with no checkout given."""
     git(repo["path"], "update-ref", "refs/pull/7/head", repo["commits"][-1])
