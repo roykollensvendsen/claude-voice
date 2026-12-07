@@ -245,6 +245,24 @@ def test_a_file_that_is_not_well_formed_waives_nothing(tmp_path, rules, body, sa
     assert not found.entries and said in found.problem
 
 
+@pytest.mark.parametrize(
+    ("body", "said"),
+    [
+        ("folder = [1]\n", "each [[folder]] must be a table"),
+        ('[[folder]]\npath = "some/clone"\nzz = 1\nallow = 2\n', "may hold only asks, path, why"),
+        ('[[folder]]\npath = 7\nasks = "x"\n', "is not absolute"),
+        ('[[folder]]\npath = "some/clone"\nasks = "x"\n', "is not absolute"),
+        ('[[folder]]\npath = {folder}\nasks = "x"\n', "is not a list of rule texts"),
+        ('[[folder]]\npath = {folder}\nasks = ["Bash(gh pr review*)", 3]\n', "is not a list of rule texts"),
+        ('[[folder]]\npath = {folder}\nasks = ["Bash(gh pr review*)"]\nwhy = 3\n', "has no why"),
+    ],
+    ids=["not-a-table", "keys-first", "path-not-text", "path-before-asks", "asks-not-a-list", "asks-not-text", "why"],
+)
+def test_each_folder_table_is_checked_in_a_fixed_order_and_the_first_fault_is_said(tmp_path, rules, body, said):
+    found = waivers.read(rules, waiver_file(tmp_path, filled(body, tmp_path)))
+    assert not found.entries and said in found.problem
+
+
 def test_a_folder_named_twice_refuses_the_waiver_file(tmp_path, rules):
     folder = clone(tmp_path)
     found = waivers.read(rules, waiver_file(tmp_path, entry(folder) + entry(folder)))
