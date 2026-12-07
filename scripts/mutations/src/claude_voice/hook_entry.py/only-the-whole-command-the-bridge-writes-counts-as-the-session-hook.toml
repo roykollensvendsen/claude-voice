@@ -1,0 +1,5 @@
+[[rule]]
+name = "only the whole command the bridge writes counts as the session hook"
+file = "src/claude_voice/hook_entry.py"
+find = '^    if len\(rest\) % 2 or any\(flag not in SESSION_OPTIONS for flag in rest\[::2\]\):$'
+replace = '    if False:'
