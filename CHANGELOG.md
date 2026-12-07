@@ -130,6 +130,9 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- An OpenCode session's floor now refuses every secret file and owner-run path the main
+  rules list, read from the same file, so a path added there is refused here too. The
+  key folder `.gnupg` and the bridge's `.local/share/claude-voice` are refused as well.
 - The doctor's call to the owner's OpenCode server never follows a redirect or a proxy.
   A redirect comes back as its own status, so the call stays on this computer.
 - The doctor no longer passes OpenCode's machine check when `opencode machine list` fails.
