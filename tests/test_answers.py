@@ -304,6 +304,60 @@ def test_a_box_no_hook_holds_is_read_from_the_transcript_and_a_busy_session_wait
     assert busy is None
 
 
+# -- what a waiting session waits on, pinned before it is split ----------------------------
+
+WAITING = {"sessionId": "q", "cwd": "/w", "status": "waiting", "waitingFor": "input needed"}
+
+
+def held(book, **prompt):
+    """Put a prompt in the book with a hook waiting on it now."""
+    book.add({"answer": None, "done": asyncio.Event(), **prompt})
+    book.items[prompt["id"]]["hook"]["waiting"] = 1
+
+
+def test_a_session_waiting_on_no_known_box_waits_on_nothing(tmp_path):
+    book = prompts.Book()
+    assert answers.waiting_on({**WAITING, "waitingFor": "something else"}, book, tmp_path) is None
+    assert answers.waiting_on({k: v for k, v in WAITING.items() if k != "waitingFor"}, book, tmp_path) is None
+
+
+def test_a_waiting_approval_names_only_the_one_a_hook_holds_for_that_session(tmp_path):
+    book = prompts.Book()
+    held(book, id="other-session", session="r", kind="approval")
+    held(book, id="a-question", session="q", kind="question", question={"text": "?", "options": []})
+    held(book, id="answered", session="q", kind="approval")
+    book.items["answered"]["answer"] = {"behavior": "allow"}
+    book.add({"id": "not-held", "session": "q", "kind": "approval", "answer": None, "done": asyncio.Event()})
+    held(book, id="this-one", session="q", kind="approval")
+    row = {**WAITING, "waitingFor": "permission prompt"}
+    assert answers.waiting_on(row, book, tmp_path) == {
+        "kind": "approval",
+        "question": None,
+        "options": [],
+        "prompt_id": "this-one",
+    }
+
+
+def test_a_question_a_hook_holds_is_read_from_the_book_and_an_unheld_one_from_the_transcript(tmp_path):
+    book = prompts.Book()
+    book.add({"id": "loose", "session": "q", "kind": "question", "answer": None, "done": asyncio.Event()})
+    book.items["loose"]["question"] = {"text": "Never read", "options": []}
+    assert answers.waiting_on(WAITING, book, tmp_path) == {
+        "kind": "question",
+        "question": None,
+        "options": [],
+        "prompt_id": None,
+    }
+    asked = {"text": "Ship it?", "options": [{"label": "Yes"}, {"label": "No"}]}
+    held(book, id="held", session="q", kind="question", question=asked)
+    assert answers.waiting_on(WAITING, book, tmp_path) == {
+        "kind": "question",
+        "question": "Ship it?",
+        "options": [{"number": 1, "label": "Yes"}, {"number": 2, "label": "No"}],
+        "prompt_id": "held",
+    }
+
+
 def test_a_wait_goes_on_and_is_counted_off_when_its_news_fails():
     def broken(prompt):
         raise RuntimeError("the news database is locked")
