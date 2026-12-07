@@ -105,6 +105,8 @@ CALLS = {
         updater._git(repo, *args)
         for args in (("status", "--porcelain"), ("fetch", "--quiet"), ("merge", "--ff-only", "@{upstream}"))
     ],
+    # Reads only the mode each path has in a commit; it opens no file's content.
+    "the updater's check of each hook file's mode": lambda repo: updater._git(repo, "ls-tree", "HEAD", "--", "a.txt"),
     # The push guard, restarts, shipped and metrics run these, in folders the test can't point them at.
     "every other subcommand the bridge runs": lambda repo: [
         safe_git.run("-C", str(repo), *args, capture_output=True, check=False)

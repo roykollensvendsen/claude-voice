@@ -182,8 +182,27 @@ def running(path: Path = LOG) -> bool:
     return bool(body.get("running")) and procs.alive(int(body.get("pid") or 0))
 
 
+#: What the session hook's start file loads beside it: its four helpers and the crash line.
+HOOK_BESIDE = ("session_hook.py", "safe_git.py", "shell_text.py", "steering.py", "crash_line.py")
+#: The modes git gives a plain file; a link (120000) or a folder (040000) cannot be loaded.
+PLAIN = ("100644", "100755")
+
+
+def _not_plain(repo: Path, target: str, start: str) -> list[str]:
+    """Which of the start file and the files it loads are no plain file in `target`, read from
+    the tree without opening any of them. A path the new version lacks counts too."""
+    folder = start.rpartition("/")[0]
+    wanted = [start, *(f"{folder}/{name}" if folder else name for name in HOOK_BESIDE)]
+    ok, out = _git(repo, "ls-tree", target, "--", *wanted)
+    modes = {}  # each line is "<mode> <type> <object>\t<path>"
+    for line in out.splitlines() if ok else ():
+        meta, _, path = line.partition("\t")
+        modes[path] = meta.split(" ", 1)[0]
+    return [path for path in wanted if modes.get(path) not in PLAIN]
+
+
 def start_file_place(repo: Path, target: str) -> tuple[str, str] | None:
-    """Which check the start file this clone's session hook names fails, and why; None when both
+    """Which check the start file this clone's session hook names fails, and why; None when all
     pass. It runs before the merge, so an update that would leave both hooks refusing every
     command stops while nothing has changed. The place is judged by the code still in place."""
     from . import hook_entry, permissions
@@ -207,6 +226,10 @@ def start_file_place(repo: Path, target: str) -> tuple[str, str] | None:
     # RULE: an update stops before the merge when the new version has no start file there
     if not ok:
         return "presence", f"the new version has no {inside}, which the session hook starts"
+    bad = _not_plain(repo, target, inside)
+    # RULE: an update stops before the merge when a hook file in the new version is not a plain file
+    if bad:
+        return "mode", f"in the new version {', '.join(bad)} is not a plain file the session hook can load"
     return None
 
 
