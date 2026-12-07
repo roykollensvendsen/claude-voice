@@ -648,13 +648,17 @@ def test_the_terms_file_comes_from_the_bridges_own_settings(tmp_path):
 def _hook_from_a_real_copy(tmp_path: Path, repos: list[str]) -> str:
     """The session hook as the bridge writes it, but starting a copy of the start file in a real
     tmp folder, so the hook check passes wherever this checkout itself lies."""
+    from test_runs_as_owner import loaded_by
+
     from claude_voice import hook_entry, permissions
 
     source = Path(hook_entry.__file__).resolve()
     copy = Path(os.path.realpath(tmp_path)) / "bridge" / "src" / "claude_voice"
-    copy.mkdir(parents=True)
-    for name in ("hook_entry.py", "session_hook.py", "safe_git.py", "shell_text.py", "steering.py"):
-        shutil.copy(source.with_name(name), copy / name)
+    # every file the hook process can load, from the one walk that also pins the owner-run list
+    for name in loaded_by(source.parent, "hook_entry"):
+        file = Path(*name.split(".")).with_suffix(".py")
+        (copy / file).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(source.parent / file, copy / file)
     written = permissions.hook_command(repos, None, python=sys.executable)
     return written.replace(shlex.quote(str(source)), shlex.quote(str(copy / "hook_entry.py")))
 
