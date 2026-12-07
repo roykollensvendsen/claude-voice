@@ -921,8 +921,8 @@ def answer(
     if _LOAD_FAILED:
         return _crashed(_LOAD_FAILED, hook_input)
     try:
-        modes = {"merges": merges, "merges_only": merges_only, "stay_in": stay_in, "branches": branches}
-        return _judged(hook_input, upstream, own_clone, only_deletes, **modes)
+        modes = {"merges": merges, "merges_only": merges_only, "branches": branches}
+        return _judged(hook_input, upstream, own_clone, only_deletes, stay_in=stay_in, **modes)
     except Exception as failed:  # noqa: BLE001 - whatever went wrong, the command is refused with the next step
         # RULE: a guard that cannot decide refuses and says what to do
         return _crashed(type(failed).__name__, hook_input)
