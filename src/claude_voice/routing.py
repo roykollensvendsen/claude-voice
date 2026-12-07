@@ -764,23 +764,29 @@ def _options(part: list[str], no_value: frozenset[str], with_value: dict[str, in
         i += 1
         if ended or not word.startswith("-") or word == "-":
             plain.append(word)
-        elif word == "--":
+            continue
+        if word == "--":
             ended = True
-        elif word.startswith("--"):
-            name, eq, _ = word.partition("=")
-            if name in no_value and not eq:
-                continue
-            if name not in with_value or (eq and with_value[name] != 1):
-                return None
-            i += 0 if eq else with_value[name]
-        else:
-            took = _bundle(word, no_value, with_value)
-            if took is None:
-                return None
-            i += took
+            continue
+        reader = _long if word.startswith("--") else _bundle
+        took = reader(word, no_value, with_value)
+        if took is None:
+            return None
+        i += took
         if i > len(part):
             return None  # a value option with nothing after it
     return plain
+
+
+def _long(word: str, no_value: frozenset[str], with_value: dict[str, int]) -> int | None:
+    """How many next words a long option takes, or None when it is off the list. A value given
+    after `=` is one word, so an option that takes more refuses it."""
+    name, eq, _ = word.partition("=")
+    if name in no_value and not eq:
+        return 0
+    if name not in with_value or (eq and with_value[name] != 1):
+        return None
+    return 0 if eq else with_value[name]
 
 
 def _bundle(word: str, no_value: frozenset[str], with_value: dict[str, int]) -> int | None:
@@ -1017,6 +1023,28 @@ def _git_tracked(path: Path, place: Place | None) -> bool:
     return found.returncode == 0
 
 
+def _shell_line(tool: str, given: dict[str, Any]) -> tuple[str, list[list[str]] | None]:
+    """A Bash prompt's command and its parts, or an empty command for any other tool."""
+    if tool != "Bash":
+        return "", []
+    command = str(given.get("command", ""))
+    return command, split_command(command)
+
+
+def _owner_lines(ask: Ask, cut: bool, also: Iterable[str]) -> list[int]:
+    """The lines no fixed rule gives: the owner's own list (7) and what can't be read safely (9)."""
+    tool, parts = ask.tool, ask.parts
+    text = ask.command if tool == "Bash" else f"{tool} {json.dumps(ask.given, sort_keys=True)}"
+    lines = []
+    # RULE: line 7 the owners own list adds to what reaches the owner
+    if any(fnmatch.fnmatch(text, pattern) for pattern in also):
+        lines.append(7)
+    # RULE: line 9 what cannot be read safely goes to the owner
+    if cut or parts is None or (tool not in KNOWN and not tool.startswith("mcp__")):
+        lines.append(9)
+    return lines
+
+
 def sort(
     tool: str,
     given: Any,
@@ -1032,19 +1060,11 @@ def sort(
 ) -> Routing:
     """Sort one approval prompt: the fixed-list lines it matches, and whether it is of a shape."""
     given = given if isinstance(given, dict) else {}
-    command = str(given.get("command", "")) if tool == "Bash" else ""
-    parts = split_command(command) if tool == "Bash" else []
+    command, parts = _shell_line(tool, given)
     known = tracked or (lambda path: _git_tracked(path, place))
     ask = Ask(tool, given, place, now, list(machines), list(run_branches), parts, command, known)
     lines = [number for number, matches in FIXED if matches(ask)]
-    text = command if tool == "Bash" else f"{tool} {json.dumps(given, sort_keys=True)}"
-    # RULE: line 7 the owners own list adds to what reaches the owner
-    if any(fnmatch.fnmatch(text, pattern) for pattern in also):
-        lines.append(7)
-    # RULE: line 9 what cannot be read safely goes to the owner
-    if cut or parts is None or (tool not in KNOWN and not tool.startswith("mcp__")):
-        lines.append(9)
-    lines = sorted(set(lines))
+    lines = sorted(set(lines + _owner_lines(ask, cut, also)))
     # RULE: a command of no allowed shape goes to the owner
     shape = not lines and _shape(ask, read_only)
     # RULE: every prompt goes to the owner while no manager answers
