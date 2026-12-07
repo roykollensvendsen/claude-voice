@@ -65,8 +65,12 @@ def by_id(report):
     return {c["id"]: c for c in report["checks"]}
 
 
-def test_a_complete_computer_passes_every_check(tmp_path):
+def test_a_complete_computer_passes_every_check(tmp_path, monkeypatch):
+    from claude_voice import hook_entry
+
     host, clone, state = healthy(tmp_path)
+    # the bridge's start file in a plain checkout, wherever this test itself runs from
+    monkeypatch.setattr(hook_entry, "__file__", str(clone / "src" / "claude_voice" / "hook_entry.py"))
     report = doctor.examine(host, {"folder": str(clone)}, state_dir=state, port=8811)
     assert report["ready"] is True
     assert [c["id"] for c in report["checks"] if not c["ok"]] == []

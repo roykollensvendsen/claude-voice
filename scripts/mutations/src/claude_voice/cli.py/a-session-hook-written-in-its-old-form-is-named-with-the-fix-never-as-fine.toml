@@ -1,5 +1,5 @@
 [[rule]]
 name = "a session hook written in its old form is named with the fix, never as fine"
 file = "src/claude_voice/cli.py"
-find = '^        if written and hook_entry\.session_hook_form\(written\) == "old":$'
-replace = '        if False:'
+find = '^    if form == "old":$'
+replace = '    if False:'

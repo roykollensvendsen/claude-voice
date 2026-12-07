@@ -1,0 +1,5 @@
+[[rule]]
+name = "a start file under a link or a linked worktree is named with the fix"
+file = "src/claude_voice/cli.py"
+find = '^    return f"the hooks. start file cannot load the push guard \(\{why\}\)\. Fix: \{hook_entry\.PLACE_FIX\}\." if why else None$'
+replace = '    return None'
