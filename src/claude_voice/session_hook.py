@@ -734,6 +734,12 @@ LAUNCH_VALUES: dict[str, frozenset[str]] = {
     "pnpm": frozenset({"-C", "--dir", "--filter"}),
     "npm": frozenset({"-w", "--workspace", "--prefix"}),
 }
+#: Launchers' options whose value is a whole command line, which is judged as a command.
+COMMAND_VALUES: dict[str, frozenset[str]] = {
+    "env": frozenset({"-S", "--split-string"}),
+    "flock": frozenset({"-c", "--command"}),
+    "npx": frozenset({"-c", "--call"}),
+}
 #: A launcher's own value: a time, a count, a priority, a CPU mask or a CPU list.
 LAUNCH_VALUE = re.compile(r"(\d[\d.,-]*[smhd]?|0x[0-9a-fA-F]+)\Z")
 
@@ -785,7 +791,20 @@ def _runner_step(words: list[str], at: int, values: frozenset[str]) -> set[int]:
     return {at}
 
 
-def _program_is_opencode(words: list[str]) -> bool:
+def _command_values(words: list[str], at: int) -> list[str]:
+    """The command lines the launcher at `at` takes as an option's value, given apart or after "="."""
+    options = COMMAND_VALUES.get(os.path.basename(words[at]), frozenset())
+    found = []
+    for i, word in enumerate(words[at + 1 :], at + 1):
+        option, equals, value = word.partition("=")
+        if equals and option in options:
+            found.append(value)
+        elif word in options and i + 1 < len(words):
+            found.append(words[i + 1])
+    return found
+
+
+def _program_is_opencode(words: list[str], depth: int = 0) -> bool:
     """Whether a command's program is OpenCode: its own name, or the program a launcher or a
     package runner runs, whose base name starts with `opencode`, so `opencode2` and `opencode-ai` too.
     Every reading of the launchers' options is followed, and any that reaches OpenCode counts."""
@@ -798,6 +817,9 @@ def _program_is_opencode(words: list[str]) -> bool:
         seen.add(at)
         name = os.path.basename(words[at])
         if name in LAUNCHERS | RUNNERS:
+            # RULE: the command line a launcher takes as a value is judged as a command
+            if depth < 3 and any(runs_opencode(line, depth + 1) for line in _command_values(words, at)):
+                return True
             # RULE: after a launcher only the program it runs is judged
             todo += _launched_at(words, at)
         elif name.startswith("opencode"):
@@ -809,7 +831,7 @@ def _part_runs_opencode(part: str, depth: int) -> bool:
     words = _words(part)
     inner = _inner(words)
     if inner is None or depth >= 3:
-        return _program_is_opencode(words)
+        return _program_is_opencode(words, depth)
     return runs_opencode(inner, depth + 1)
 
 
