@@ -151,6 +151,8 @@ def guard_settings(role: dict[str, Any]) -> str | None:
     A role that asks for the guard gets the push check; a role with its own settings file and no
     guard gets the guard's check on deletes; a role denied merges with neither gets only the check
     on merges, and any other role gets no hook at all. See `denies_merges` for who may merge."""
+    # Nothing reads this guard slot back today. Anything that ever does must read its start file
+    # through hook_entry.start_path(command, "guard"), so a session hook written here names none.
     upstream = str(role.get("upstream") or "")
     only_deletes = bool(role.get("settings")) and not role.get("guard")
     denied = denies_merges(role)
