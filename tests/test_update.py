@@ -245,6 +245,45 @@ def test_an_update_stops_before_the_merge_when_the_session_slot_reaches_the_brid
     _stopped_untouched(clone, before, outcome, steps, "unknown")
 
 
+@pytest.mark.parametrize(
+    "written",
+    ["tool --path=/opt/lib:~/clone/src session", "tool /opt/lib:${HOME}/clone/src session"],
+    ids=["equals-then-list", "list-with-braced-home"],
+)
+def test_a_path_in_a_list_or_after_an_equals_sign_is_read_on_its_own(tmp_path, monkeypatch, written):
+    """A search path or an option's value can carry a path into this checkout after a ":" or
+    an "="; each piece is a path of its own, and ${HOME} reads the same as $HOME."""
+    origin, clone = _with_start_file(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    _hook_written(clone, written)
+    before = git(clone, "rev-parse", "HEAD")
+    commit(origin, "b")
+    outcome, steps = run(clone, tmp_path, Service())
+    _stopped_untouched(clone, before, outcome, steps, "unknown")
+
+
+@pytest.mark.parametrize(
+    ("written", "ours"),
+    [("python3 $TOOLS/run.py session", False), ("python3 `pwd`/x/hook_entry.py session", True)],
+    ids=["other-variable", "backtick-to-hook-file"],
+)
+def test_a_path_behind_another_variable_is_the_bridge_s_own_only_when_it_ends_in_one_of_its_hook_files(
+    tmp_path, monkeypatch, written, ours
+):
+    """The update cannot know what another variable holds when the hook runs, so it does not
+    guess from its own surroundings; only the file the path ends in can say it is ours."""
+    origin, clone = _with_start_file(tmp_path)
+    monkeypatch.setenv("TOOLS", str(clone / "tools"))
+    _hook_written(clone, written)
+    before = git(clone, "rev-parse", "HEAD")
+    new = commit(origin, "b")
+    outcome, steps = run(clone, tmp_path, Service())
+    if ours:
+        _stopped_untouched(clone, before, outcome, steps, "unknown")
+    else:
+        assert outcome["result"] == "updated" and git(clone, "rev-parse", "HEAD") == new
+
+
 def _turn_into(path, kind):
     """Put a link or a folder where a committed file was, as a new version might."""
     path.unlink()
