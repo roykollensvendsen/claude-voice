@@ -36,7 +36,9 @@ def inside(root: Path, relative: str) -> Path:
         if step.is_symlink():
             raise Unsafe(f"{step} is a symlink; install writes only to plain folders and files. Remove it, or move it")
     if not step.resolve().is_relative_to(root.resolve()):
-        raise Unsafe(f"{step} lands outside {root}")
+        # A spare guard: the symlink check above stops every such path first, so no test reaches
+        # this. It stays so a write still cannot land outside `root` if that check is loosened.
+        raise Unsafe(f"{step} lands outside {root}")  # pragma: no cover
     return step
 
 
