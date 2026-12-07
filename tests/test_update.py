@@ -215,6 +215,33 @@ def test_an_update_stops_before_the_merge_when_the_session_slot_holds_no_hook_it
     assert fix in outcome["detail"] and "claude-voice permissions" in outcome["detail"]
 
 
+@pytest.mark.parametrize(
+    "written",
+    [
+        "python3 -m claude_voice.hook_entry session --repos a/b",
+        "claude-voice hook session",
+        "python3 {link}/tools/run.py session",
+        "python3 ./tools/run.py session",
+        "python3 ~/clone/tools/run.py session",
+        "python3 $HOME/clone/tools/run.py session",
+    ],
+    ids=["module", "console-script", "link", "relative", "tilde", "home-variable"],
+)
+def test_an_update_stops_before_the_merge_when_the_session_slot_reaches_the_bridge_another_way(
+    tmp_path, monkeypatch, written
+):
+    """A command is the bridge's own when it names the bridge, or a path in it reaches this
+    checkout by any spelling; only a command with neither is another tool's hook."""
+    origin, clone = _with_start_file(tmp_path)
+    (tmp_path / "link").symlink_to(clone)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    _hook_written(clone, written.format(link=tmp_path / "link"))
+    before = git(clone, "rev-parse", "HEAD")
+    commit(origin, "b")
+    outcome, steps = run(clone, tmp_path, Service())
+    _stopped_untouched(clone, before, outcome, steps, "unknown")
+
+
 def _turn_into(path, kind):
     """Put a link or a folder where a committed file was, as a new version might."""
     path.unlink()

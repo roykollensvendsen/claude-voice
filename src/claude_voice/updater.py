@@ -201,8 +201,8 @@ def _not_plain(repo: Path, target: str, start: str) -> list[str]:
     return [path for path in wanted if modes.get(path) not in PLAIN]
 
 
-#: The files a hook command of the bridge's own starts; a command naming one is ours.
-OWN_HOOK_FILES = ("hook_entry.py", "session_hook.py")
+#: Names that mark a command as the bridge's own: its package, its console script, its hook files.
+OWN_NAMES = ("claude_voice", "claude-voice", "hook_entry.py", "session_hook.py")
 
 
 def _hook_commands(settings: dict[str, Any]) -> list[str]:
@@ -211,14 +211,25 @@ def _hook_commands(settings: dict[str, Any]) -> list[str]:
     return [str(hook.get("command", "")) for entry in entries for hook in entry.get("hooks") or []]
 
 
-def _names_own_hook(command: str) -> bool:
-    """Whether a command names a file only the bridge's own hooks start, whatever its shape."""
+def _reaches(word: str, repo: Path) -> bool:
+    """Whether a word that looks like a path lands inside this checkout, once ~, $HOME and any
+    link on the way are followed; a relative path is read from the checkout, where sessions run."""
+    if "/" not in word:
+        return False
+    place = os.path.realpath(Path(repo, os.path.expanduser(os.path.expandvars(word))))
+    return Path(place).is_relative_to(os.path.realpath(repo))
+
+
+def _is_own_hook(command: str, repo: Path) -> bool:
+    """Whether a command is the bridge's own by any spelling: it names the bridge, or one of its
+    paths reaches this checkout. Only a command with neither is another tool's hook."""
     from . import hook_entry
 
-    return any(Path(word).name in OWN_HOOK_FILES for word in hook_entry._words(command) or command.split())
+    words = hook_entry._words(command) or command.split()
+    return any(name in command for name in OWN_NAMES) or any(_reaches(word, repo) for word in words)
 
 
-def _slot_trouble(settings: dict[str, Any], written: str | None) -> tuple[str, str] | None:
+def _slot_trouble(settings: dict[str, Any], written: str | None, repo: Path) -> tuple[str, str] | None:
     """Why the session slot holds no hook whose start file the update can check, with the fix
     hook-check gives; None when it holds the bridge's own new form, or nothing of ours at all."""
     from . import cli, hook_entry, permissions
@@ -227,7 +238,7 @@ def _slot_trouble(settings: dict[str, Any], written: str | None) -> tuple[str, s
         return "old-form", cli.OLD_HOOK
     if kind := permissions.misplaced_hook(settings):
         return "misplaced", cli.MISPLACED.format(kind=hook_entry.HOOKS[kind])
-    ours = [] if written else [command for command in _hook_commands(settings) if _names_own_hook(command)]
+    ours = [] if written else [command for command in _hook_commands(settings) if _is_own_hook(command, repo)]
     # RULE: an update whose settings name no session hook goes ahead
     if not ours:
         return None
@@ -247,7 +258,7 @@ def start_file_place(repo: Path, target: str) -> tuple[str, str] | None:
         # RULE: an update stops before the merge when the settings cannot be read
         return "settings", f"{repo / permissions.SETTINGS} cannot be read ({exc}), so the start file is unknown"
     written = permissions.written_hook(settings)
-    if trouble := _slot_trouble(settings, written):
+    if trouble := _slot_trouble(settings, written, repo):
         return trouble
     start = hook_entry.start_path(written or "", "session")
     if not start:
