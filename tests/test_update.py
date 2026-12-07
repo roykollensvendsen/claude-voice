@@ -9,7 +9,7 @@ import time
 
 import pytest
 
-from claude_voice import updater
+from claude_voice import hook_entry, updater
 
 
 def git(folder, *args):
@@ -89,15 +89,21 @@ def test_a_newer_version_is_pulled_tested_and_started(install, tmp_path):
 
 
 START = "src/claude_voice/hook_entry.py"
+#: What the start file loads beside it when the session hook runs: its four helpers and the crash line.
+BESIDE = [
+    f"src/claude_voice/{name}.py" for name in ("session_hook", "safe_git", "shell_text", "steering", "crash_line")
+]
 
 
 def _with_start_file(tmp_path):
-    """A project whose start file is committed, and a real clone whose settings start it."""
+    """A project whose start file and the files it loads are committed, and a real clone whose
+    settings start it."""
     origin, clone = (os.path.realpath(tmp_path) / pathlib.Path(name) for name in ("origin", "clone"))
     origin.mkdir()
     git(origin, "init", "-q", "-b", "main")
     (origin / START).parent.mkdir(parents=True)
-    commit(origin, START)
+    for name in (START, *BESIDE):
+        commit(origin, name)
     subprocess.run(["git", "clone", "-q", str(origin), str(clone)], check=True)
     return origin, clone
 
@@ -126,7 +132,9 @@ def test_an_update_stops_before_the_merge_when_the_start_file_lies_in_a_bad_plac
     outcome, steps = run(clone, tmp_path, service)
     _stopped_untouched(clone, before, outcome, steps, "place")
     assert f"symlink at {clone.parent / 'link'}" in outcome["detail"]
-    assert "claude-voice permissions" in outcome["detail"] and service.restarts == 0
+    # The place is judged before the start file's path is made relative to the clone, which a
+    # linked path is not: the update names the place and its fix, never a path error.
+    assert hook_entry.WRITTEN_FIX in outcome["detail"] and service.restarts == 0
 
 
 def test_an_update_stops_before_the_merge_when_the_new_version_has_no_start_file_there(tmp_path):
@@ -139,6 +147,34 @@ def test_an_update_stops_before_the_merge_when_the_new_version_has_no_start_file
     outcome, steps = run(clone, tmp_path, service)
     _stopped_untouched(clone, before, outcome, steps, "presence")
     assert START in outcome["detail"] and (clone / START).exists()
+
+
+def _turn_into(path, kind):
+    """Put a link or a folder where a committed file was, as a new version might."""
+    path.unlink()
+    if kind == "link":
+        path.symlink_to("elsewhere.py")
+    else:
+        path.mkdir()
+        (path / "inside.py").write_text("x", encoding="utf-8")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a committed link needs extra rights on Windows")
+@pytest.mark.parametrize("kind", ["link", "folder"])
+@pytest.mark.parametrize("name", [START, BESIDE[0], BESIDE[-1]])
+def test_an_update_stops_before_the_merge_when_a_hook_file_in_the_new_version_is_not_a_plain_file(tmp_path, name, kind):
+    """Presence alone would pass a link or a folder; after the merge every shell command would
+    be refused, since the session hook could not load it."""
+    origin, clone = _with_start_file(tmp_path)
+    _hook_starts(clone, clone / START)
+    before = git(clone, "rev-parse", "HEAD")
+    _turn_into(origin / name, kind)
+    git(origin, "add", "-A")
+    git(origin, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", f"Make {name} a {kind}")
+    service = Service()
+    outcome, steps = run(clone, tmp_path, service)
+    _stopped_untouched(clone, before, outcome, steps, "mode")
+    assert name in outcome["detail"] and service.restarts == 0
 
 
 def test_an_update_whose_start_file_stays_in_a_real_place_goes_ahead(tmp_path):

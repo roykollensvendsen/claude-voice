@@ -24,7 +24,8 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   still work while it refuses.
 - An update checks the start file the session hook names before it merges anything. It stops,
   having changed nothing, when that file lies in a bad place or the new version lacks it, and
-  says which check failed.
+  says which check failed. It also stops when the new version holds a link or a folder where
+  the start file or a file it loads should be, naming each one.
 - The push guard writes the same box log line when it refuses a command because it failed,
   so the doctor counts its failures together with the session hook's.
 - Each command the session hook refuses because it failed leaves one line in the box log,

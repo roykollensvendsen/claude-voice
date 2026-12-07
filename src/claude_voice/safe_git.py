@@ -44,6 +44,7 @@ OFF = (
 MEASURED = frozenset(
     {
         "ls-files",
+        "ls-tree",
         "branch",
         "config",
         "remote",

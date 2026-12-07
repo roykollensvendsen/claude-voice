@@ -253,14 +253,14 @@ ALLOWED = {
         "noticed_by": NOTICED,
     },
     ("safe_git", "run"): {
-        "at": "safe_git.py:168",
+        "at": "safe_git.py:169",
         "form": "a child process, its command built from a list",
         "target": "program:git",
         "why": "runs git, skipped where a repository's own settings name a program",
         "noticed_by": NOTICED,
     },
     ("safe_git", "program_named"): {
-        "at": "safe_git.py:130",
+        "at": "safe_git.py:131",
         "form": "a child process, its command built from a list",
         "target": "program:git",
         "why": "asks git only for the names of a repository's own settings, with no input and a time limit",
