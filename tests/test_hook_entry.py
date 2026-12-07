@@ -159,6 +159,43 @@ def test_the_bridge_folder_goes_first_on_the_import_path(tmp_path):
     assert not marker.exists()
 
 
+PROBE = """
+import importlib.util, json, sys
+sys.path.insert(0, {stale!r})  # a stale package first on the path, which no load may reach
+before = set(sys.modules)
+spec = importlib.util.spec_from_file_location("probe_entry", {entry!r})
+entry = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(entry)
+entry._session()
+print(json.dumps({{n: getattr(m, "__file__", None) for n, m in sys.modules.items() if n not in before}}))
+"""
+
+
+def test_the_session_hook_loads_its_helpers_by_path_and_registers_none(tmp_path):
+    """The session hook and each helper are loaded from the start file's own folder by path, never
+    by a search of the import path, and none is put in sys.modules, so none can replace another."""
+    entry = _copy(tmp_path, "session")
+    stale = tmp_path / "stale" / "claude_voice"
+    stale.mkdir(parents=True)
+    marker = tmp_path / "stale-loaded"
+    _marks_on_import(stale, marker)
+    probe = tmp_path / "probe.py"
+    probe.write_text(PROBE.format(stale=str(stale.parent), entry=str(entry)), encoding="utf-8")
+    out = subprocess.run(
+        [sys.executable, "-I", str(probe)],
+        capture_output=True,
+        text=True,
+        check=True,
+        env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"},
+        cwd=tmp_path,
+    )
+    loaded = json.loads(out.stdout)
+    assert not marker.exists()
+    ours = ("claude_voice", "_session_hook_", "_hook_entry_", "probe_entry")
+    assert not [name for name in loaded if name.startswith(ours)], loaded
+    assert not [file for file in loaded.values() if file and file.startswith(str(tmp_path))], loaded
+
+
 def test_the_first_part_of_the_path_at_fault_is_named(tmp_path):
     (tmp_path / "real" / "a" / "b").mkdir(parents=True)
     (tmp_path / "link").symlink_to(tmp_path / "real", target_is_directory=True)
