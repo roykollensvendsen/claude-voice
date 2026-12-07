@@ -310,7 +310,8 @@ but names `main` or `master` is refused too, from the forms under `other pushes`
   cache folders are in the owner-run group. Its login and service files are
   secrets. This is a slip guard only, since every session runs as the same
   user. A session can still reach the server some other way, such as a copied
-  binary under another name. The real fix is a system user for each session
+  binary under another name. Forms such as `deno run npm:opencode-ai` or a
+  container started with `docker` are not covered either. The real fix is a system user for each session
   (#640), or a server password the CLI doesn't store.
 - **History that cannot be got back.** A hard reset, discarding changes with
   `checkout --`, `git clean -f`, deleting or moving a branch, forcing a
