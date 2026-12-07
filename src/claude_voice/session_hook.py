@@ -792,7 +792,8 @@ def _runner_step(words: list[str], at: int, values: frozenset[str]) -> set[int]:
 
 
 def _command_values(words: list[str], at: int) -> list[str]:
-    """The command lines the launcher at `at` takes as an option's value, given apart or after "="."""
+    """The command lines the launcher at `at` takes as an option's value: given apart, after "=",
+    or written straight onto a short option such as `-Sopencode`."""
     options = COMMAND_VALUES.get(os.path.basename(words[at]), frozenset())
     found = []
     for i, word in enumerate(words[at + 1 :], at + 1):
@@ -801,6 +802,9 @@ def _command_values(words: list[str], at: int) -> list[str]:
             found.append(value)
         elif word in options and i + 1 < len(words):
             found.append(words[i + 1])
+        # RULE: a command line written onto a short option is judged as a command
+        elif not word.startswith("--") and word[:2] in options and len(word) > 2:
+            found.append(word[2:])
     return found
 
 

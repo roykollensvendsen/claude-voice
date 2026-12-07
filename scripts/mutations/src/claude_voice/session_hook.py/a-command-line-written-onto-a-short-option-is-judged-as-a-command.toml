@@ -1,0 +1,5 @@
+[[rule]]
+name = "a command line written onto a short option is judged as a command"
+file = "src/claude_voice/session_hook.py"
+find = '^        elif not word\.startswith\("--"\) and word\[:2\] in options and len\(word\) > 2:$'
+replace = '        elif False:'
