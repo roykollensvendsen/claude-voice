@@ -288,9 +288,9 @@ def _write(
     }
     out.mkdir(parents=True, exist_ok=True)
     written.with_suffix(".patch").write_text(
-        clone.git("format-patch", "--stdout", f"{merge_base}..{head}"), encoding="utf-8"
+        clone.git("format-patch", "--stdout", f"{merge_base}..{head}"), encoding="utf-8", newline=""
     )
-    written.write_text(json.dumps(facts, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    written.write_text(json.dumps(facts, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="")
     return written
 
 

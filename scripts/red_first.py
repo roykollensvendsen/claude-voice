@@ -234,7 +234,7 @@ def before_tree(base: str, head: str, dest: pathlib.Path, cwd: pathlib.Path | st
     for path in changed_test_files(base, head, cwd=cwd):
         old, new = _show(base, path, cwd), _show(head, path, cwd)
         if old is not None and new is not None:
-            (dest / path).write_text(with_old_helpers(old, new), encoding="utf-8")
+            (dest / path).write_text(with_old_helpers(old, new), encoding="utf-8", newline="")
 
 
 def _blocks(source: str) -> dict[str, tuple[int, int]]:
@@ -284,7 +284,7 @@ def outcomes(ids: list[str], tree: pathlib.Path, python: list[str]) -> dict[str,
     files = sorted({i.split("::", 1)[0] for i in ids})
     with tempfile.TemporaryDirectory(prefix="red-first-") as scratch:
         wanted, report = pathlib.Path(scratch, "ids.json"), pathlib.Path(scratch, "report.json")
-        wanted.write_text(json.dumps(ids), encoding="utf-8")
+        wanted.write_text(json.dumps(ids), encoding="utf-8", newline="")
         env = {k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"}
         env |= {WANTED: str(wanted), REPORT: str(report), "PYTHONDONTWRITEBYTECODE": "1"}
         # A copy, alone in the scratch folder and under a name no test imports: on the path as
@@ -416,7 +416,7 @@ def pytest_runtest_logreport(report):  # type: ignore[no-untyped-def]
 def pytest_sessionfinish(session):  # type: ignore[no-untyped-def]
     if REPORT in os.environ:
         report = {"tests": _seen, "uncollectable": _uncollectable}
-        pathlib.Path(os.environ[REPORT]).write_text(json.dumps(report), encoding="utf-8")
+        pathlib.Path(os.environ[REPORT]).write_text(json.dumps(report), encoding="utf-8", newline="")
 
 
 # --- The command -------------------------------------------------------------
@@ -428,7 +428,7 @@ def publish(said: list[str]) -> None:
     print(text)  # noqa: T201
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
-        with pathlib.Path(summary).open("a", encoding="utf-8") as page:
+        with pathlib.Path(summary).open("a", encoding="utf-8", newline="") as page:
             page.write(f"## Red first\n\n{text}\n")
 
 

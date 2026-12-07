@@ -437,7 +437,7 @@ class Triager:
                 if self.file.stat().st_size > LOG_BYTES:
                     os.replace(self.file, _older(self.file))
             flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND
-            with os.fdopen(os.open(self.file, flags, 0o600), "a", encoding="utf-8") as out:
+            with os.fdopen(os.open(self.file, flags, 0o600), "a", encoding="utf-8", newline="") as out:
                 out.write(text)
 
     def causes(self) -> dict[str, str]:

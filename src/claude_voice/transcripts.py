@@ -993,7 +993,7 @@ def trust_folder(folder: Path, config: Path = CLAUDE_CONFIG) -> None:
         return  # no Claude Code settings to add to: it will ask in the window
     body.setdefault("projects", {}).setdefault(str(folder), {})["hasTrustDialogAccepted"] = True
     spare = path.with_name(path.name + ".claude-voice.tmp")
-    spare.write_text(json.dumps(body, indent=2), encoding="utf-8")
+    spare.write_text(json.dumps(body, indent=2), encoding="utf-8", newline="")
     os.chmod(spare, path.stat().st_mode & 0o777)
     os.replace(spare, path)  # in one step, so Claude Code never reads half a file
     log.info("trusted the new folder %s for Claude Code", folder)

@@ -3329,7 +3329,7 @@ def build_server(
         if across.split(session_id):
             return NOT_LOCAL
         desk: Terminals = mcp.terminals  # type: ignore[attr-defined]
-        return desk.open(session_id, live_sessions(), tmux.pane)  # no encoding: a terminal, not a file
+        return desk.open(session_id, live_sessions(), tmux.pane)  # no encoding: a terminal, not a file  # newline: same
 
     if oauth is not None:
 
@@ -3465,7 +3465,9 @@ def configure_logging(log_file: Path) -> logging.Handler:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s: %(message)s")
     logging.getLogger().setLevel(logging.INFO)  # basicConfig leaves the level alone once handlers exist
     log_file.parent.mkdir(parents=True, exist_ok=True)
-    handler = logging.handlers.RotatingFileHandler(log_file, maxBytes=LOG_BYTES, backupCount=LOG_KEPT, encoding="utf-8")
+    handler = logging.handlers.RotatingFileHandler(  # newline: a log for people; no code here reads it
+        log_file, maxBytes=LOG_BYTES, backupCount=LOG_KEPT, encoding="utf-8"
+    )
     handler.setFormatter(logging.Formatter("%(asctime)s %(name)s: %(message)s"))
     logging.getLogger().addHandler(handler)
     return handler

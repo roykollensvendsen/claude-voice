@@ -84,7 +84,7 @@ class Log:
     def write(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.body), encoding="utf-8")
+        tmp.write_text(json.dumps(self.body), encoding="utf-8", newline="")
         tmp.replace(self.path)
 
     def step(self, step: str, ok: bool, detail: str, keep: int = 400) -> None:

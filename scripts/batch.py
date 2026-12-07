@@ -848,9 +848,9 @@ def build(
     record = Recorded(branch, base, entries)
     kept = local_record(where.state, branch)
     kept.parent.mkdir(parents=True, exist_ok=True)
-    kept.write_text(json.dumps({"tiers": {str(e.number): e.tier for e in entries}}), encoding="utf-8")
+    kept.write_text(json.dumps({"tiers": {str(e.number): e.tier for e in entries}}), encoding="utf-8", newline="")
     body = render_body(record, exceptions(chosen), left_out, pinned(chosen), rows_removed(chosen))
-    body_file.write_text(body, encoding="utf-8")
+    body_file.write_text(body, encoding="utf-8", newline="")
     return [
         f"git -C {work} push origin {branch}",
         f"gh pr create --repo {repo} --draft --base main --head {branch}"

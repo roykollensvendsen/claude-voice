@@ -538,7 +538,7 @@ def repair() -> None:
     kept = json.loads(RECOVERY.read_text(encoding="utf-8"))
     path = ROOT / kept["file"]
     if path.read_text(encoding="utf-8") == kept["mutated"]:
-        path.write_text(kept["original"], encoding="utf-8")
+        path.write_text(kept["original"], encoding="utf-8", newline="")
         print(f"repaired {kept['file']}, left mutated by a run that was killed")  # noqa: T201
     else:
         print(f"{kept['file']} was left mutated and has since changed; not touching it")  # noqa: T201
@@ -552,7 +552,7 @@ def restore(path: pathlib.Path, original: str, mutated: str) -> bool:
         # which is a silent way to lose somebody's work.
         # RULE: a file changed during the run is never restored over
         return False
-    path.write_text(original, encoding="utf-8")
+    path.write_text(original, encoding="utf-8", newline="")
     return True
 
 
@@ -763,9 +763,9 @@ def main() -> int:
                 print(f"BROKEN   {rule['name']}: the replacement is not valid code ({why})")  # noqa: T201
                 continue
             RECOVERY.write_text(
-                json.dumps({"file": rule["file"], "original": text, "mutated": mutated}), encoding="utf-8"
+                json.dumps({"file": rule["file"], "original": text, "mutated": mutated}), encoding="utf-8", newline=""
             )
-            path.write_text(mutated, encoding="utf-8")
+            path.write_text(mutated, encoding="utf-8", newline="")
             standing = (path, text, mutated)
             # Only the files holding the rule's own test: the suite once per rule outgrew
             # the time the check has. A rule with no test of its own runs the whole suite.
@@ -802,7 +802,7 @@ def main() -> int:
         print("CHANGED WHILE MUTATED, so left as they are:", ", ".join(sorted(set(lost))))  # noqa: T201
         print("Edit the tree while this runs and the result is not about your code.")  # noqa: T201
     if args.write:
-        args.write.write_text(report(results, survived, lucky), encoding="utf-8")
+        args.write.write_text(report(results, survived, lucky), encoding="utf-8", newline="")
     publish(args.json, results)
     return 1 if survived or lucky or lost or bad_rows else 0
 
@@ -831,10 +831,10 @@ def figures(results: list[Result]) -> dict[str, Any]:
 def publish(to: pathlib.Path | None, results: list[Result]) -> None:
     """Give the run to the checks: its figures to `to`, its table to the run's summary page."""
     if to:
-        to.write_text(json.dumps(figures(results), indent=2) + "\n", encoding="utf-8")
+        to.write_text(json.dumps(figures(results), indent=2) + "\n", encoding="utf-8", newline="")
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
-        with pathlib.Path(summary).open("a", encoding="utf-8") as page:
+        with pathlib.Path(summary).open("a", encoding="utf-8", newline="") as page:
             page.write(report(results, *_weak(results)))
 
 
