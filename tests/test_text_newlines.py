@@ -10,7 +10,9 @@ What it reads, in src, tests and scripts:
   with no newline=;
 - tempfile's NamedTemporaryFile, TemporaryFile and SpooledTemporaryFile in such a text mode;
 - write_text with no newline=;
-- logging.FileHandler and its subclasses, which take no newline= at all.
+- logging.FileHandler and its subclasses, which take no newline= at all;
+- codecs.open in a write mode. With no encoding it is a plain text open that turns "\\n" into
+  "\\r\\n", and it takes no newline=, so use open instead. It is deprecated from Python 3.14.
 A mode that is not a literal is counted too, since the guard can't tell it is binary.
 
 A write that really wants the platform's line endings carries `# newline: <why>` on its line, so
@@ -23,7 +25,6 @@ new one keeps the count and passes. That is accepted, since the count can only g
 
 Known limits of the walk: an alias of open (`o = open`), a call through getattr, and code held in
 a string that is run later are not seen. A marker counts only on the line the call starts on.
-codecs.open is left out: it always opens the file in binary, so it never changes "\\n".
 """
 
 import ast
@@ -86,6 +87,9 @@ def _writes_text(call: ast.Call) -> bool:
     name, through = _name(call)
     if name in HANDLERS:
         return True  # a log file handler opens in text mode and takes no newline=
+    if name == "open" and through == "codecs":
+        # With no encoding it is a plain text open, with translation; it takes no newline=.
+        return _text_write_mode(_mode(call, 1, "r"))
     if _names_newline(call):
         return False
     if name == "write_text":
@@ -95,7 +99,7 @@ def _writes_text(call: ast.Call) -> bool:
     plain = isinstance(call.func, ast.Name)
     if name == "fdopen" or (name == "open" and (plain or through == "io")):
         return _text_write_mode(_mode(call, 1, "r"))  # open(file, mode), os.fdopen(fd, mode)
-    if name == "open" and through not in NOT_A_FILE_OPEN and through != "codecs":
+    if name == "open" and through not in NOT_A_FILE_OPEN:
         return _text_write_mode(_mode(call, 0, "r"))  # a path's own open(mode)
     return False
 
@@ -179,6 +183,11 @@ def test_a_log_file_handler_is_caught(tmp_path):
     assert caught(tmp_path, "logging.FileHandler(p)", "RotatingFileHandler(p)") == [2, 3]
 
 
+def test_codecs_open_in_a_write_mode_is_caught(tmp_path):
+    """With no encoding, codecs.open is a plain text open, and it takes no newline= at all."""
+    assert caught(tmp_path, "codecs.open(p, 'w')", "codecs.open(p, mode='a', encoding='utf-8')") == [2, 3]
+
+
 def test_a_mode_that_is_not_a_literal_is_caught(tmp_path):
     assert caught(tmp_path, "open(p, m)", "open(p, mode=m)") == [2, 3]
 
@@ -192,7 +201,7 @@ def test_reads_binary_modes_and_newline_pass(tmp_path):
             "os.fdopen(fd, 'ab')",
             "p.write_bytes(b'x')",
             "os.open(p, 0)",
-            "codecs.open(p, 'w', 'utf-8')",
+            "codecs.open(p, encoding='utf-8')",
             "open(p, 'w', encoding='utf-8', newline='')",
             "p.write_text('x', newline='')",
         )
