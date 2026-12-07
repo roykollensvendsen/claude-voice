@@ -1,5 +1,7 @@
 """'Has anything happened since I last asked?' — a cheap delta for polling voice clients."""
 
+from pathlib import Path
+
 import pytest
 from fakes import Call, FakeClaude, init, result, say
 from live_files import live_session, session_file, session_pid
@@ -86,6 +88,44 @@ def test_baseline_survives_a_restart(store, live, root, tmp_path):
     put(live, "app-1", "idle", str(root / "app"))
     again = LiveWatcher(Store(tmp_path / "b.db"), live, root)
     assert kinds(again.check()) == [("app-1", "finished")]
+
+
+# -- which project a session's folder is in, read the same way by the watcher and the tree --
+
+
+def _project_readers(store, live, root):
+    from claude_voice.tree import SessionTree
+
+    return [LiveWatcher(store, live, root)._project, SessionTree(store, live, root)._project]
+
+
+def test_a_folder_under_the_root_is_named_by_its_path_from_the_root(store, live, root):
+    (root / "app" / "deep").mkdir()
+    for project in _project_readers(store, live, root):
+        assert project(str(root)) == "."
+        assert project(str(root / "app")) == "app"
+        assert project(str(root / "app" / "deep")) == str(Path("app") / "deep")
+        assert project(str(root / "app" / ".." / "lib")) == "lib"
+
+
+def test_no_folder_or_one_outside_the_root_is_in_no_project(store, live, root, tmp_path):
+    (tmp_path / "srcfoo").mkdir()
+    for project in _project_readers(store, live, root):
+        assert project(None) is None
+        assert project("") is None
+        assert project(str(tmp_path)) is None
+        assert project(str(tmp_path / "srcfoo")) is None  # shares the root's name as a prefix only
+        assert project(str(root / ".." / "srcfoo")) is None
+
+
+def test_a_link_into_the_root_is_read_where_it_leads(store, live, root, tmp_path):
+    link = tmp_path / "link"
+    try:
+        link.symlink_to(root / "lib", target_is_directory=True)
+    except OSError:
+        pytest.skip("this system cannot make a link")
+    for project in _project_readers(store, live, root):
+        assert project(str(link)) == "lib"
 
 
 # -- the MCP tool ------------------------------------------------------------------
