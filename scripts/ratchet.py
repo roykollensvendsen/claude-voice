@@ -761,7 +761,7 @@ def stop_cleanly() -> None:
             signal.signal(getattr(signal, name), stop)
 
 
-def main() -> int:
+def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("action", choices=("check", "measure"))
     parser.add_argument("--base", help="the git ref to compare with, usually main")
@@ -776,24 +776,38 @@ def main() -> int:
         default="all",
         help="selected: mutate only the rules the change since --base reaches, each must be killed, no total",
     )
-    args = parser.parse_args()
+    return parser
+
+
+def _refuse_contradictions(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    """Stop, as argparse does, on settings that cannot hold together."""
     if args.mutation == "selected" and args.skip_mutation:
         parser.error("--mutation selected runs the selected rules; it cannot also skip the mutation run")
-    selected = args.mutation == "selected"
     # RULE: a fast measure never writes levels
     if args.action == "measure" and args.fast and args.out:
         parser.error("--fast measures only what the code shows; levels written from it would read as a full record")
-    stop_cleanly()
+
+
+def _measure_here(args: argparse.Namespace) -> int:
+    """Measure this tree and print the levels; write them too when asked."""
     if args.action == "measure" and args.fast:
         # RULE: a fast measure gives only what the code shows
         print(json.dumps(static_measures(SOURCE), indent=2, sort_keys=True))
         return 0
+    now = measure(args.skip_mutation)
+    if args.out:
+        write_levels(args.out, now)
+    print(json.dumps(now, indent=2, sort_keys=True))
+    return 0
+
+
+def main() -> int:
+    parser = _parser()
+    args = parser.parse_args()
+    _refuse_contradictions(parser, args)
+    stop_cleanly()
     if args.action == "measure":
-        now = measure(args.skip_mutation)
-        if args.out:
-            write_levels(args.out, now)
-        print(json.dumps(now, indent=2, sort_keys=True))
-        return 0
+        return _measure_here(args)
     sweep()  # only when checking: a measure run is inside a check that has swept
     if not args.base:
         print("check needs --base, the ref to compare with (usually origin/main).", file=sys.stderr)
@@ -801,6 +815,11 @@ def main() -> int:
     if args.fast:
         # RULE: a fast check never runs the suite or the mutations
         return said(fast(args.base))
+    return _full_check(args, args.mutation == "selected")
+
+
+def _full_check(args: argparse.Namespace, selected: bool) -> int:
+    """Measure this tree in full and compare it with the base's levels."""
     try:
         # a selected check compares no mutation total, so the base needs no mutation run
         base = base_levels(args.levels, lambda: measure_at(args.base, args.skip_mutation or selected))
