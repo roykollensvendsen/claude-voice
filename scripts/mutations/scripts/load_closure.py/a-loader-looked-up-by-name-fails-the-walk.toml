@@ -1,0 +1,5 @@
+[[rule]]
+name = "a loader looked up by name fails the walk"
+file = "scripts/load_closure.py"
+find = '^\s*if isinstance\(module, ast\.Name\) and module\.id in LOOKED_UP_IN and loader:$'
+replace = 'if False:'
