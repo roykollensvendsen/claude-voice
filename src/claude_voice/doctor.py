@@ -14,7 +14,7 @@ import json
 import subprocess
 import time
 from collections.abc import Iterable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -333,6 +333,29 @@ def _session_hook(host: Host) -> dict[str, Any]:
     return session_hook.self_check([python, "-I", session_hook.__file__])
 
 
+#: How many crash refusals of the session hook within the window make the doctor flag it.
+HOOK_CRASHES_FLAGGED = 3
+HOOK_CRASH_WINDOW = timedelta(hours=1)
+
+
+def hook_crashes(state_dir: Path) -> dict[str, Any]:
+    """Whether the session hook keeps failing: each failure refused a command and left a line
+    in the box log, so a run of them means sessions are being refused for no rule at all."""
+    from . import boxes
+
+    found = boxes.crashes_since(state_dir.expanduser() / boxes.LOG.name, datetime.now(UTC) - HOOK_CRASH_WINDOW)
+    # RULE: three hook crashes in an hour are flagged with the next step
+    ok = found < HOOK_CRASHES_FLAGGED
+    return check(
+        "hook_crashes",
+        "The session hook is not failing",
+        ok,
+        f"the session hook failed and refused {found} commands in the last hour",
+        affects="every session's shell commands: each one the failing hook checks is refused",
+        fix="The session hook is failing; check the bridge log and tell the manager",
+    )
+
+
 def _never_runs(*args: Any, **kwargs: Any) -> Any:
     raise OSError("python3 is not installed")
 
@@ -438,6 +461,7 @@ def examine(
         _tailnet_port(host, port),
         _statusline(state_dir),
         _session_hook(host),
+        hook_crashes(state_dir),
         _approver_left(state_dir, roles),
         model_drift(model),
     ]

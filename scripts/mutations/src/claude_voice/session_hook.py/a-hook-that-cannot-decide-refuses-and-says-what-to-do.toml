@@ -1,5 +1,5 @@
 [[rule]]
 name = "a hook that cannot decide refuses and says what to do"
 file = "src/claude_voice/session_hook.py"
-find = '^        return _crashed\(failed\)$'
+find = '^        return _crashed\(failed, str\(hook_input\.get\("session_id"\) or ""\)\)$'
 replace = '        return {}'

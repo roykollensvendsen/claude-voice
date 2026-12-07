@@ -21,6 +21,7 @@ with the standard library only, so a broken bridge environment cannot stop it.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import fnmatch
 import importlib.util
 import json
@@ -30,6 +31,7 @@ import shlex
 import subprocess
 import sys
 from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -933,8 +935,34 @@ CRASH_REFUSED = (
 )
 
 
-def _crashed(failed: BaseException) -> dict[str, Any]:
-    return _said(DENY, CRASH_REFUSED.format(kind=type(failed).__name__))
+#: The bridge's box log (boxes.LOG), where each crash refusal leaves a line the doctor counts.
+BOX_LOG = Path("~/.local/state/claude-voice/boxes.jsonl")
+CRASH_CAUSE = "hook-crash"
+
+
+def _note_crash(kind: str, session: str) -> None:
+    """One line in the box log for a refusal the hook gave because it failed: when, which session
+    and what failed, never the command. Writing it never undoes the refusal."""
+    line = {
+        "at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "session": session,
+        "tool": "Bash",
+        "cause": CRASH_CAUSE,
+        "kind": kind,
+    }
+    # RULE: a crash line that cannot be written never undoes the refusal
+    with contextlib.suppress(Exception):
+        path = BOX_LOG.expanduser()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600), "a", encoding="utf-8") as out:
+            out.write(json.dumps(line) + "\n")
+
+
+def _crashed(failed: BaseException, session: str = "") -> dict[str, Any]:
+    kind = type(failed).__name__
+    # RULE: a hook crash refusal leaves a line in the box log
+    _note_crash(kind, session)
+    return _said(DENY, CRASH_REFUSED.format(kind=kind))
 
 
 NESTED_REFUSED = (
@@ -994,7 +1022,7 @@ def answer(hook_input: dict[str, Any], *, tmp_root: Path, repos: Sequence[str], 
         return _judged(hook_input, tmp_root=tmp_root, repos=repos, terms=terms)
     except Exception as failed:  # noqa: BLE001 - whatever went wrong, the command is refused with the next step
         # RULE: a hook that cannot decide refuses and says what to do
-        return _crashed(failed)
+        return _crashed(failed, str(hook_input.get("session_id") or ""))
 
 
 SAMPLE = {"tool_name": "Bash", "session_id": "0" * 8, "cwd": "/", "tool_input": {"command": "rm -r /nowhere"}}
