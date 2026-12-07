@@ -41,7 +41,7 @@ def _open(request: urllib.request.Request, timeout: float) -> Any:
     handlers += [urllib.request.HTTPErrorProcessor()]
     for handler in handlers:
         opener.add_handler(handler)
-    return opener.open(request, timeout=timeout)
+    return opener.open(request, timeout=timeout)  # no encoding: an HTTP call, not a file
 
 
 def http_status(url: str) -> int | None:
