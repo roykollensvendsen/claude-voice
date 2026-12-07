@@ -186,6 +186,20 @@ def test_the_phone_hook_installed_has_a_committed_copy_to_match(home, tmp_path):
     assert said == f"{folder / HOOK} differs from what is committed; restore it first"
 
 
+@no_links_on_windows
+def test_a_phone_hook_that_is_a_link_is_never_installed(tmp_path):
+    """A link to an identical copy still is not the committed file. The committed check refuses
+    it on its own, not only through the place check that runs before it."""
+    folder = clone(tmp_path / "claude-voice")
+    copy = tmp_path / "copy.py"
+    copy.write_bytes((folder / HOOK).read_bytes())
+    (folder / HOOK).unlink()
+    (folder / HOOK).symlink_to(copy)
+    with pytest.raises(hook_install.Refused) as why:
+        hook_install.committed_on_main(folder)
+    assert str(why.value) == f"{folder / HOOK} differs from what is committed; restore it first"
+
+
 def test_the_phone_hook_goes_only_into_the_owner_s_settings_or_the_clone_s_local_settings(home):
     """The owner's own local settings have the right shape but are neither allowed file."""
     assert "is neither" in refused(home, "~/.claude/settings.local.json")

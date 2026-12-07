@@ -1,0 +1,5 @@
+[[rule]]
+name = "a phone hook that is a link is never installed"
+file = "src/claude_voice/hook_install.py"
+find = '^\s*if \(folder / HOOK\)\.is_symlink\(\):$'
+replace = 'if False:'

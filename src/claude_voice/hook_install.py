@@ -141,6 +141,9 @@ def _same_as_committed(folder: Path) -> bool:
     # RULE: the phone hook installed has a committed copy to match
     if committed is None:
         return False
+    # RULE: a phone hook that is a link is never installed
+    if (folder / HOOK).is_symlink():
+        return False
     try:
         written = (folder / HOOK).read_bytes()
     except OSError:

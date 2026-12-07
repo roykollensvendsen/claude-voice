@@ -111,7 +111,7 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 - `phone-hook install` no longer refuses a clean Windows clone whose hook is checked out
   with CRLF line endings. It compares the hook's bytes with the committed ones, and a
   carriage return just before a line's end is not a change. Any other change is still
-  refused, and so is a hook with no committed copy (#659).
+  refused, and so is a hook with no committed copy or one that is a link (#659).
 - A step of the bridge's background loop that fails is now logged, once until
   its failure changes, instead of dropped. The reader warm-up logs its failure
   too. Ported from kelno's fork, with thanks (#286).
