@@ -1,0 +1,5 @@
+[[rule]]
+name = "the ratchet's git never reaches the repository git's own variables name"
+file = "scripts/ratchet.py"
+find = '^\s*for name in listed:$'
+replace = 'for name in []:'

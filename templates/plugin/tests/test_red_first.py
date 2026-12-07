@@ -208,6 +208,34 @@ def test_the_before_tree_has_the_branch_s_tests_and_the_base_s_code(tmp_path):
         git(repo, "worktree", "remove", "--force", str(before))
 
 
+def test_red_first_s_git_never_reaches_the_repository_git_s_own_variables_name(tmp_path, monkeypatch):
+    # `git rebase --exec` in a worktree hands its command GIT_DIR, and red-first's git would then
+    # work in the caller's repository, not the one it was pointed at.
+    repo, caller = tmp_path / "repo", tmp_path / "caller"
+    for folder in (repo, caller):
+        (folder / "tests").mkdir(parents=True)
+        git(folder, "init", "-q", "-b", "main")
+        git(folder, "config", "user.email", "a@b.c")
+        git(folder, "config", "user.name", "A")
+        (folder / "tests/test_code.py").write_text("def test_old():\n    pass\n")
+        git(folder, "add", ".")
+        git(folder, "commit", "-q", "-m", "base")
+    base = git(repo, "rev-parse", "HEAD").strip()
+    (repo / "tests/test_code.py").write_text("def test_new():\n    pass\n")
+    git(repo, "commit", "-q", "-am", "head")
+    head = git(repo, "rev-parse", "HEAD").strip()
+    monkeypatch.setenv("GIT_DIR", str(caller / ".git"))
+    red_first.forget_the_callers_repository()
+    before = tmp_path / "before"
+    try:
+        red_first.before_tree(base, head, before, cwd=repo)
+    finally:
+        monkeypatch.delenv("GIT_DIR", raising=False)
+    assert "test_new" in (before / "tests/test_code.py").read_text()
+    assert git(caller, "worktree", "list").count("\n") == 1  # none added to the caller's
+    git(repo, "worktree", "remove", "--force", str(before))
+
+
 def test_the_outcomes_are_read_per_test_including_a_module_that_cannot_import(tmp_path):
     (tmp_path / "tests").mkdir()
     (tmp_path / "tests/test_gone.py").write_text(

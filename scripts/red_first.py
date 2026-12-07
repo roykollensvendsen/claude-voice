@@ -239,6 +239,21 @@ def _show(rev: str, path: str, cwd: pathlib.Path | str | None) -> str | None:
         return None
 
 
+def forget_the_callers_repository() -> None:
+    """Drop git's variables for one repository, as git itself lists them, for this process and all
+    it starts. `git rebase --exec` in a worktree hands its command GIT_DIR, and git in a folder of
+    this script's own would then work in the caller's repository, as the tests once did."""
+    listed = subprocess.run(  # noqa: S603
+        ["git", "rev-parse", "--local-env-vars"],  # noqa: S607
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout.split()
+    # RULE: red-first's git never reaches the repository git's own variables name
+    for name in listed:
+        os.environ.pop(name, None)
+
+
 def before_tree(base: str, head: str, dest: pathlib.Path, cwd: pathlib.Path | str | None = None) -> None:
     """A checkout of the base with every change under tests/ from the branch, and none of the code."""
     _git("worktree", "add", "--detach", "--quiet", str(dest), base, cwd=cwd)
@@ -482,6 +497,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--body-file", type=pathlib.Path, help="a file holding the pull request body")
     parser.add_argument("--repo", type=pathlib.Path, default=pathlib.Path(), help="the repository (default: here)")
     args = parser.parse_args(argv)
+    forget_the_callers_repository()
     repo = args.repo
     head = _git("rev-parse", "--verify", f"{args.head}^{{commit}}", cwd=repo).strip()
     base = _git("merge-base", args.base, head, cwd=repo).strip()
