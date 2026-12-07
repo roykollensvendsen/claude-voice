@@ -1156,3 +1156,64 @@ def test_a_setting_that_gives_a_push_its_branches_or_makes_it_a_mirror_is_refuse
 )
 def test_a_wrapped_plain_command_is_still_left_alone(tmp_root, command):
     assert decide(command, tmp_root) is None
+
+
+# -- the smaller doors, each answered the careful way -------------------------------------
+
+
+def _fails(*args, **kwargs):
+    raise OSError("not there")
+
+
+def test_a_session_id_of_another_shape_owns_no_scratchpad(tmp_root):
+    assert session_hook._in_own_scratchpad(str(pad(tmp_root) / "build"), "/", SID, tmp_root)
+    assert not session_hook._in_own_scratchpad(str(pad(tmp_root) / "build"), "/", "../../x", tmp_root)
+
+
+def test_a_term_check_that_cannot_run_counts_as_naming_a_term(terms, monkeypatch):
+    monkeypatch.setattr(session_hook.subprocess, "run", _fails)
+    assert session_hook._names_a_term(terms, ["plain words"], [])
+
+
+def test_a_file_git_cannot_be_asked_about_counts_as_untracked(tmp_path, monkeypatch):
+    file = tmp_path / "notes.md"
+    file.write_text("plain\n", encoding="utf-8")
+    monkeypatch.setattr(session_hook.safe_git, "run", _fails)
+    assert not session_hook._tracked(file)
+
+
+def test_a_body_file_that_cannot_be_read_counts_as_holding_a_secret(tmp_path):
+    assert session_hook._holds_a_secret(["plain words"], [tmp_path / "gone.md"])
+    assert not session_hook._holds_a_secret(["plain words"], [])
+
+
+@pytest.mark.parametrize("command", ["gh issue list", "gh issue create --title t --body-file -"])
+def test_an_issue_command_that_is_no_plain_create_gives_no_values(command):
+    assert session_hook._issue_values(shlex.split(command)) is None
+
+
+def test_a_code_setting_given_after_a_file_option_is_still_refused(tmp_root):
+    assert decide("git config --file other.cfg core.fsmonitor x", tmp_root) == "deny"
+    assert decide("git config --file other.cfg user.name x", tmp_root) is None
+
+
+def test_a_shell_run_without_a_command_string_has_no_inner_line():
+    assert session_hook._inner(["bash", "script.sh"]) is None
+    assert session_hook._inner(["bash", "-c", "ls"]) == "ls"
+
+
+def test_a_tool_that_is_not_the_shell_is_left_to_claude_codes_rules(tmp_root):
+    hook_input = {"tool_name": "Read", "session_id": SID, "cwd": "/", "tool_input": {"file_path": "/x"}}
+    assert session_hook.decision(hook_input, tmp_root=tmp_root, repos=OWN, terms=None) is None
+    assert session_hook.answer(hook_input, tmp_root=tmp_root, repos=OWN, terms=None) == {}
+
+
+def test_making_the_page_secret_is_refused_with_its_own_reason(tmp_root):
+    assert _reason("claude-voice page-secret new", tmp_root) == session_hook.PAGE_SECRET_REFUSED
+
+
+def test_input_that_is_not_json_is_judged_as_a_recursive_remove(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "stdin", io.StringIO("not json"))
+    assert session_hook.main([]) == 0
+    said = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
+    assert said["permissionDecision"] == "ask"
