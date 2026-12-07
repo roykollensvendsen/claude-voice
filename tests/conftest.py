@@ -14,6 +14,32 @@ from homes import point_home
 #: pytester runs a suite of its own there, to show what that plugin does to a test.
 pytest_plugins = ["crash_guard", "pytester"]
 
+#: The variables git reads to work in one repository rather than the one around its folder, as
+#: `git rev-parse --local-env-vars` lists them. `git rebase --exec` in a worktree hands its command
+#: GIT_DIR, and every test that drove git in a folder of its own then worked in the real checkout:
+#: a stray commit on the worktree, core.bare=true on the checkout the bridge runs from.
+#: So they go before any test, fixture or collection runs, for this process and all it starts.
+#: Its test is test_a_test_that_drives_git_never_reaches_the_repository_git_s_own_variables_name.
+GIT_REPOSITORY_VARIABLES = (
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_COMMON_DIR",
+    "GIT_CONFIG",
+    "GIT_CONFIG_COUNT",
+    "GIT_CONFIG_PARAMETERS",
+    "GIT_DIR",
+    "GIT_GRAFT_FILE",
+    "GIT_IMPLICIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_NO_REPLACE_OBJECTS",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_PREFIX",
+    "GIT_REPLACE_REF_BASE",
+    "GIT_SHALLOW_FILE",
+    "GIT_WORK_TREE",
+)
+for _name in GIT_REPOSITORY_VARIABLES:
+    os.environ.pop(_name, None)
+
 #: The owner's real home, read before any test can move it. Only the checkout the suite runs in and
 #: the machine's temporary folder may be written under it.
 REAL_HOME = Path.home().resolve()
