@@ -6,7 +6,6 @@ from __future__ import annotations
 import ast
 import io
 import json
-import shlex
 import shutil
 import subprocess
 import sys
@@ -169,9 +168,22 @@ def test_the_session_hook_and_a_roles_guard_start_the_very_same_file():
     """hook-check and the doctor read the start file from the session hook alone; that covers
     each role's guard only while both commands name one file."""
     role = {"folder": "/somewhere"}
-    guard_words = shlex.split(roles._guard_command(role, "acme/garage", only_deletes=False, denied=False))
+    guard = hook_entry.start_path(roles._guard_command(role, "acme/garage", only_deletes=False, denied=False))
     session = hook_entry.start_path(permissions.hook_command(["acme/garage"], None))
-    assert session == guard_words[guard_words.index("-I") + 1]
+    assert guard is not None and session == guard
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "/venv/bin/python3 /x/claude_voice/hook_entry.py guard --upstream a/b",  # not isolated
+        "/venv/bin/python3 -I /x/claude_voice/hook_entry.py sessoin --upstream a/b",
+        "/venv/bin/python3 -I /x/claude_voice/guard.py guard --upstream a/b",
+        "/venv/bin/python3 -I /x/claude_voice/hook_entry.py",
+    ],
+)
+def test_only_a_start_through_the_start_file_names_a_start_path(command):
+    assert hook_entry.start_path(command) is None
 
 
 def test_the_guard_is_used_only_when_it_loaded_from_the_same_package_as_the_start_file(tmp_path, monkeypatch, capsys):

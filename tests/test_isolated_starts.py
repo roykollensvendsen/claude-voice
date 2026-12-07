@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from claude_voice import agent, cli, phone_hook, roles, server
+from claude_voice import agent, cli, hook_entry, phone_hook, roles, server
 
 posix_only = pytest.mark.skipif(sys.platform == "win32", reason="runs a shell command line")
 
@@ -25,11 +25,12 @@ def imports_from_its_folder(argv: list[str], folder: Path) -> bool:
     planted = folder / "claude_voice"
     planted.mkdir()
     (planted / "__init__.py").write_text("raise SystemExit('planted')\n", encoding="utf-8")
-    if "-m" in argv:
+    start = hook_entry.start_path(shlex.join(argv))  # read as hook-check and the doctor read it
+    if start is not None:  # run by its path, as the hooks' start file is: the module is the file's own
+        flags, module = argv[: argv.index(start)], f"claude_voice.{Path(start).stem}"
+    else:
+        assert "-m" in argv, f"a start this test does not know: {argv}"
         flags, module = argv[: argv.index("-m")], argv[argv.index("-m") + 1]
-    else:  # run by its path, as the hooks' start file is: the module is the file's own
-        at = next(n for n, word in enumerate(argv) if word.endswith(".py"))
-        flags, module = argv[:at], f"claude_voice.{Path(argv[at]).stem}"
     script = f"import {module}"  # the real module still imports with these flags
     out = subprocess.run([*flags, "-c", script], cwd=folder, capture_output=True, text=True, timeout=30, check=False)
     if "planted" in out.stderr:
