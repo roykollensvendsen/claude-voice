@@ -40,6 +40,7 @@ FAILURE_WINDOW = 600.0
 KEEP_ALIVE_SECONDS = 15.0
 NEWS_SECONDS = 2.0
 RECHECK = 5.0  # seconds a waiting prompt waits before it asks again whether the owner is away
+NOT_AN_OBJECT = {"error": "send a JSON object"}  # what a prompt door says to any other body
 
 # Tools that talk to a session, by its `session`, `session_id` or `name` argument: they
 # put it in focus, the session the voice is talking to now.
@@ -751,6 +752,16 @@ class EventApi:
     def _public(self, prompt: dict[str, Any]) -> dict[str, Any]:
         return {k: v for k, v in prompt.items() if k not in ("done", "loop", "answer", "raw_input", "cwd", "hook")}
 
+    @staticmethod
+    async def _object(request: Request) -> dict[str, Any] | None:
+        """The body when it is a JSON object; None for anything else, which the door refuses."""
+        try:
+            body = await request.json()
+        except ValueError:
+            return None
+        # RULE: a prompt door sent anything but a JSON object refuses it
+        return body if isinstance(body, dict) else None
+
     async def prompts_route(self, request: Request) -> Response:
         if request.method == "GET":
             if not await self._allowed(request):
@@ -761,7 +772,9 @@ class EventApi:
             return JSONResponse({"prompts": open_}, headers={"Cache-Control": "no-store"})
         if not await self._bearer(request):  # only the hook on this computer opens prompts
             return JSONResponse({"error": "sign in first"}, 401)
-        body = await request.json()
+        body = await self._object(request)
+        if body is None:
+            return JSONResponse(NOT_AN_OBJECT, 400)
         kind = body.get("kind")
         prompt: dict[str, Any] = {
             "id": secrets.token_hex(8),
@@ -814,17 +827,28 @@ class EventApi:
         if refused:
             return refused
         prompt = self.prompts.get(request.path_params["prompt"])
-        if prompt is None and self.answer_remote is not None and "/" in request.path_params["prompt"]:
-            status, answer = await self.answer_remote(request.path_params["prompt"], await request.json())
-            return JSONResponse(answer, status)
+        if prompt is None and "/" in request.path_params["prompt"]:
+            return await self._answer_elsewhere(request)
         if prompt is None or prompt["answer"] is not None:
             return JSONResponse({"error": "this prompt is gone"}, 404)
-        body = await request.json()
+        body = await self._object(request)
+        if body is None:
+            return JSONResponse(NOT_AN_OBJECT, 400)
         # RULE: an answer that does not fit the prompt is refused
         reason = self._fits(prompt, body)
         if reason:
             return JSONResponse({"error": reason}, 409)
         return self._settle(prompt, body, "page" if self._cookie(request) else "bearer")
+
+    async def _answer_elsewhere(self, request: Request) -> Response:
+        """Pass the page's answer on to the machine the question is on, once it is a JSON object."""
+        if self.answer_remote is None:  # no machines here, so no question is on one
+            return JSONResponse({"error": "this prompt is gone"}, 404)
+        body = await self._object(request)
+        if body is None:
+            return JSONResponse(NOT_AN_OBJECT, 400)
+        status, answer = await self.answer_remote(request.path_params["prompt"], body)
+        return JSONResponse(answer, status)
 
     def _settle(self, prompt: dict[str, Any], body: dict[str, Any], by: str) -> Response:
         """Record the answer, or refuse it when the prompt no longer waits."""
@@ -906,7 +930,10 @@ class EventApi:
     async def close_prompt(self, request: Request) -> Response:
         if not await self._bearer(request):
             return JSONResponse({"error": "sign in first"}, 401)
-        how = str((await request.json()).get("how", "screen"))
+        body = await self._object(request)
+        if body is None:
+            return JSONResponse(NOT_AN_OBJECT, 400)
+        how = str(body.get("how", "screen"))
         prompt = self.book.close(request.path_params["prompt"], how)
         if prompt is not None:
             log.info("prompt %s for %s left to the %s", prompt["id"], prompt["session"], how)
