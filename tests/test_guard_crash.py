@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 import pytest
-from crash_refusal import crash_refused
+from crash_guard import crash_refused
 
 from claude_voice import guard
 

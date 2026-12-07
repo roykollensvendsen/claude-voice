@@ -13,7 +13,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from crash_refusal import crash_refused
+from crash_guard import crash_refused
 
 import claude_voice
 from claude_voice import boxes, crash_line, guard, hook_entry, permissions, roles, session_hook
