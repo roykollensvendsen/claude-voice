@@ -45,6 +45,11 @@ def judge(folder, command):
     return out["hookSpecificOutput"]["permissionDecision"] if out else None
 
 
+def reason(folder, command):
+    hook = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(folder)}
+    return guard.answer(hook, UPSTREAM, branches=True)["hookSpecificOutput"]["permissionDecisionReason"]
+
+
 @pytest.mark.parametrize(
     "command",
     [
@@ -153,7 +158,8 @@ def test_a_push_that_deletes_or_pushes_many_refs_is_refused(tmp_path, command):
     ],
 )
 def test_only_a_branch_of_this_clone_reaches_a_branch_of_origin(tmp_path, command):
-    assert judge(clone(tmp_path), command) == "deny"
+    """Checked by the reason: a guard that crashed on such a push would refuse it too."""
+    assert "is not a branch of this clone" in reason(clone(tmp_path), command)
 
 
 @pytest.mark.parametrize(
