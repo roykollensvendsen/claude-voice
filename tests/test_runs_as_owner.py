@@ -249,13 +249,20 @@ def _named_by_import(name: str, node: ast.AST) -> list[str]:
         parent = node.module.removeprefix("claude_voice").lstrip(".")
         return [parent] + [f"{parent}.{a.name}".lstrip(".") for a in node.names]
     if isinstance(node, ast.Import):
-        return [a.name.removeprefix("claude_voice").lstrip(".") for a in node.names if a.name.split(".")[0] == "claude_voice"]
+        return [
+            a.name.removeprefix("claude_voice").lstrip(".")
+            for a in node.names
+            if a.name.split(".")[0] == "claude_voice"
+        ]
     return []
 
 
 def _named_by_call(node: ast.AST) -> list[str]:
     """The dotted names a loading call writes out: import_module("claude_voice.x"), with_name("x.py")."""
-    if not isinstance(node, ast.Call) or getattr(node.func, "attr", getattr(node.func, "id", None)) not in LOADING_CALLS:
+    if (
+        not isinstance(node, ast.Call)
+        or getattr(node.func, "attr", getattr(node.func, "id", None)) not in LOADING_CALLS
+    ):
         return []
     words = [arg.value for arg in node.args if isinstance(arg, ast.Constant) and isinstance(arg.value, str)]
     return [word.removeprefix("claude_voice.").removesuffix(".py") for word in words]
@@ -301,7 +308,16 @@ def test_the_start_file_reaches_both_hooks_and_what_they_load():
         ({"hook.py": "import claude_voice.helper\n", "helper.py": ""}, {"hook", "helper"}),
         ({"hook.py": "importlib.import_module('claude_voice.helper')\n", "helper.py": ""}, {"hook", "helper"}),
         ({"hook.py": "Path(__file__).with_name('helper.py')\n", "helper.py": ""}, {"hook", "helper"}),
-        ({"hook.py": "from .sub import deep\n", "sub/__init__.py": "", "sub/deep.py": "from .. import helper\n", "helper.py": "from . import last\n", "last.py": ""}, {"hook", "sub.__init__", "sub.deep", "helper", "last"}),
+        (
+            {
+                "hook.py": "from .sub import deep\n",
+                "sub/__init__.py": "",
+                "sub/deep.py": "from .. import helper\n",
+                "helper.py": "from . import last\n",
+                "last.py": "",
+            },
+            {"hook", "sub.__init__", "sub.deep", "helper", "last"},
+        ),
     ],
 )
 def test_the_walk_follows_every_way_a_bridge_file_is_loaded(tmp_path, files, found):
