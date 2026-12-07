@@ -8,9 +8,14 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 from claude_voice import boxes, crash_line, doctor, guard
 
 UPSTREAM = "acme/bridge"
+# Every test here is of the guard failing, so each sees the real crash refusal.
+pytestmark = pytest.mark.crash_path
+CRASHED = "(RuntimeError)"
 SECRET = "hunter2-not-in-the-log"
 
 
@@ -32,7 +37,7 @@ def test_a_push_guard_crash_refusal_leaves_a_line_in_the_box_log(tmp_path, monke
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr(guard, "decide", _boom)
     said = guard.answer(_hook_input(tmp_path), UPSTREAM)["hookSpecificOutput"]
-    assert said["permissionDecision"] == "deny"
+    assert said["permissionDecision"] == "deny" and CRASHED in said["permissionDecisionReason"]
     [line] = _lines(tmp_path)
     assert line["cause"] == "hook-crash" and line["kind"] == "RuntimeError"
     assert line["session"] == "s1" and line["tool"] == "Bash" and line["hook"] == "push guard"
@@ -45,7 +50,8 @@ def test_a_guard_crash_outside_its_judges_leaves_a_line_too(tmp_path, monkeypatc
     monkeypatch.setattr(sys, "argv", ["guard", "--upstream", UPSTREAM])
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(_hook_input(tmp_path))))
     assert guard.main() == 0
-    assert json.loads(capsys.readouterr().out)["hookSpecificOutput"]["permissionDecision"] == "deny"
+    said = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
+    assert said["permissionDecision"] == "deny" and CRASHED in said["permissionDecisionReason"]
     [line] = _lines(tmp_path)
     assert line["cause"] == "hook-crash" and line["session"] == "s1"
 
@@ -58,7 +64,7 @@ def test_a_guard_crash_line_that_cannot_be_written_never_undoes_the_refusal(tmp_
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setattr(guard, "decide", _boom)
     said = guard.answer(_hook_input(tmp_path), UPSTREAM)["hookSpecificOutput"]
-    assert said["permissionDecision"] == "deny"
+    assert said["permissionDecision"] == "deny" and CRASHED in said["permissionDecisionReason"]
 
     def broken(name):
         raise FileNotFoundError(f"{name}.py")

@@ -491,6 +491,7 @@ def _boom(*args, **kwargs):
     raise RuntimeError("boom")
 
 
+@pytest.mark.crash_path
 @pytest.mark.parametrize("judge", ["_removal", "_push", "decision"])
 @pytest.mark.parametrize("command", ["rm -r /x", "ls", "git push origin main"])
 def test_a_hook_that_cannot_decide_refuses_and_says_what_to_do(tmp_root, monkeypatch, judge, command):
@@ -502,13 +503,31 @@ def test_a_hook_that_cannot_decide_refuses_and_says_what_to_do(tmp_root, monkeyp
     assert "tell the manager" in said["permissionDecisionReason"]
 
 
+@pytest.mark.crash_path
 def test_a_hook_that_fails_outside_its_judges_still_refuses(monkeypatch, capsys):
     monkeypatch.setattr(session_hook, "_tmp_root", _boom)
     hook_input = {"tool_name": "Bash", "session_id": SID, "cwd": "/", "tool_input": {"command": "ls"}}
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(hook_input)))
     assert session_hook.main(["--repos", ",".join(OWN)]) == 0
     said = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
-    assert said["permissionDecision"] == "deny"
+    assert said["permissionDecision"] == "deny" and "(RuntimeError)" in said["permissionDecisionReason"]
+
+
+@pytest.mark.parametrize("hook", ["session", "guard"])
+def test_a_hook_crash_fails_a_test_that_is_not_marked_as_a_crash_path(tmp_root, monkeypatch, hook):
+    """The suite's fixture is on: in a test of a refusal rule, a hook that fails raises instead of
+    passing for a refusal. Only a test marked `crash_path` sees the real crash refusal."""
+    from claude_voice import guard
+
+    hook_input = {"tool_name": "Bash", "session_id": SID, "cwd": "/", "tool_input": {"command": "ls"}}
+    if hook == "session":
+        monkeypatch.setattr(session_hook, "decision", _boom)
+        with pytest.raises(RuntimeError, match="boom"):
+            session_hook.answer(hook_input, tmp_root=tmp_root, repos=OWN, terms=None)
+    else:
+        monkeypatch.setattr(guard, "decide", _boom)
+        with pytest.raises(RuntimeError, match="boom"):
+            guard.answer(hook_input, "acme/bridge")
 
 
 @pytest.mark.parametrize("beside", [None, "raise ImportError('broken')\n"])
