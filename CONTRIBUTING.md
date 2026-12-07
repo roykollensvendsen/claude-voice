@@ -165,6 +165,11 @@ nothing on it ([ADR-CV-021](decisions/ADR-CV-021-the-test-suite-has-no-time-cap.
    fails the run when something else broke instead. A kill by an unrelated test
    is not evidence about the rule.
 
+   A safety hook refuses a command when it fails while checking it. In the
+   tests, a fixture in `tests/conftest.py` makes that failure raise instead, so
+   a broken check never passes for a rule's refusal. Only a test of the failure
+   itself is marked `@pytest.mark.crash_path`, and it asserts the failure's reason.
+
    A row has a file of its own, named after the rule, in a folder that is the
    whole path of the file it switches off: `# RULE: a write is kept` in
    `src/claude_voice/store.py` goes in

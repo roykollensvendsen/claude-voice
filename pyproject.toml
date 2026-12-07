@@ -52,6 +52,7 @@ testpaths = ["tests"]
 markers = [
     "e2e: needs a real logged-in Claude Code; never run in CI",
     "template: runs the rendered plugin template's own gates; a CI job of its own",
+    "crash_path: tests a safety hook's refusal when it fails; without it, a hook failure fails the test",
 ]
 addopts = "-m 'not e2e and not template'"
 # A passing test's temporary files are deleted at once, and only the latest run's
