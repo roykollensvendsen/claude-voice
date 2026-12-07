@@ -203,7 +203,10 @@ def _broken(command: str) -> str:
 
 
 @pytest.mark.parametrize("broken", [False, True])
-def test_choosing_the_reason_never_undoes_a_refusal(tmp_root, monkeypatch, broken):
+def test_choosing_the_reason_never_undoes_a_refusal(tmp_root, tmp_path, monkeypatch, broken):
+    """Checked by the reason and the box log too: the hook's crash net would refuse here as well."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))  # where Windows looks for `~`
     if broken:
         monkeypatch.setattr(session_hook, "_deny_reason", _broken)
     hook_input = {"tool_name": "Bash", "session_id": SID, "cwd": "/", "tool_input": {"command": ""}}
@@ -211,6 +214,9 @@ def test_choosing_the_reason_never_undoes_a_refusal(tmp_root, monkeypatch, broke
     said = session_hook.answer(hook_input, tmp_root=tmp_root, repos=OWN, terms=None)["hookSpecificOutput"]
     assert said["permissionDecision"] == "deny"
     assert said["permissionDecisionReason"]
+    if broken:
+        assert said["permissionDecisionReason"] == session_hook.REASONS[session_hook.DENY]
+    assert not (tmp_path / ".local" / "state" / "claude-voice" / "boxes.jsonl").exists()
 
 
 def test_the_refusal_says_opencode_acts_as_the_owner(tmp_root):
