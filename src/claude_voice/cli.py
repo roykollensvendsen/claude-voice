@@ -964,7 +964,7 @@ def _session_hooks(folders: list[Path], env: Mapping[str, str]) -> dict[Path, st
 
 def hook_check_command(folders: list[Path], env: Mapping[str, str]) -> int:
     """Run the session hook written in each repository once, and say whether it answers."""
-    from . import permissions, session_hook
+    from . import hook_entry, permissions, session_hook
 
     folders = _the_clones(folders, env)
     if not folders:
@@ -972,9 +972,15 @@ def hook_check_command(folders: list[Path], env: Mapping[str, str]) -> int:
     code = 0
     for folder in folders:
         try:
-            written = permissions.written_hook(permissions._read(folder / permissions.SETTINGS))
+            settings = permissions._read(folder / permissions.SETTINGS)
         except permissions.PermissionsError:
-            written = None
+            settings = {}
+        written = permissions.written_hook(settings)
+        # RULE: a session hook slot that starts another hook is named with that hook
+        if kind := permissions.misplaced_hook(settings):
+            sys.stdout.write(f"{folder}: {MISPLACED.format(kind=hook_entry.HOOKS[kind])}\n")
+            code = 1
+            continue
         if trouble := start_file_trouble(written):
             sys.stdout.write(f"{folder}: {trouble}\n")
             code = 1
@@ -1035,6 +1041,11 @@ NO_REPOS = (
     "Fix: add this folder to its programme's component in org.toml, with the component's remotes, "
     "then run `claude-voice permissions` again."
 )
+#: Said of a folder whose settings start another hook where the session hook belongs.
+MISPLACED = (
+    "its settings start the {kind} where only the session hook belongs, so it judges every command here. "
+    "Fix: remove that hook from .claude/settings.json, then run `claude-voice permissions`."
+)
 OLD_HOOK = (
     "its session hook is written in the old form, without the start file that refuses when the hook "
     "cannot load. Fix: run `claude-voice permissions` to write it again."
@@ -1050,7 +1061,7 @@ def start_file_trouble(written: str | None) -> str | None:
     # RULE: a session hook written in its old form is named with the fix, never as fine
     if form == "old":
         return OLD_HOOK
-    start = hook_entry.start_path(written or "")
+    start = hook_entry.start_path(written or "", "session")
     why = hook_entry.unsafe_place(start) if start else None
     # RULE: a start file under a link or a linked worktree is named with the fix
     return f"the hooks' start file cannot load the push guard ({why}). Fix: {hook_entry.PLACE_FIX}." if why else None
