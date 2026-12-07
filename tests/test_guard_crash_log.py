@@ -30,6 +30,7 @@ def _lines(home: Path) -> list[dict]:
 
 def test_a_push_guard_crash_refusal_leaves_a_line_in_the_box_log(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))  # where Windows looks for `~`
     monkeypatch.setattr(guard, "decide", _boom)
     said = guard.answer(_hook_input(tmp_path), UPSTREAM)["hookSpecificOutput"]
     assert said["permissionDecision"] == "deny"
@@ -41,6 +42,7 @@ def test_a_push_guard_crash_refusal_leaves_a_line_in_the_box_log(tmp_path, monke
 
 def test_a_guard_crash_outside_its_judges_leaves_a_line_too(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))  # where Windows looks for `~`
     monkeypatch.setattr(guard, "answer", _boom)
     monkeypatch.setattr(sys, "argv", ["guard", "--upstream", UPSTREAM])
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(_hook_input(tmp_path))))
@@ -54,6 +56,7 @@ def test_a_guard_crash_line_that_cannot_be_written_never_undoes_the_refusal(tmp_
     home = tmp_path / "home-is-a-file"
     home.write_text("", encoding="utf-8")
     monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
     monkeypatch.setattr(guard, "decide", _boom)
     said = guard.answer(_hook_input(tmp_path), UPSTREAM)["hookSpecificOutput"]
     assert said["permissionDecision"] == "deny"
@@ -66,6 +69,7 @@ def test_the_guard_writes_the_line_the_session_hook_writes_to_the_log_the_bridge
 
 def test_the_doctor_counts_push_guard_crashes(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))  # where Windows looks for `~`
     monkeypatch.setattr(guard, "decide", _boom)
     for _ in range(doctor.HOOK_CRASHES_FLAGGED):
         guard.answer(_hook_input(tmp_path), UPSTREAM)

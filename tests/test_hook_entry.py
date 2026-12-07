@@ -47,7 +47,8 @@ def _run(entry: Path | str, hook: str, home: Path) -> tuple[subprocess.Completed
         capture_output=True,
         text=True,
         check=False,
-        env={"HOME": str(home), "PATH": "/usr/bin:/bin"},
+        # Windows finds the home folder through USERPROFILE, never HOME, so both are set.
+        env={"HOME": str(home), "USERPROFILE": str(home), "PATH": "/usr/bin:/bin"},
         cwd=home,
     )
     log = home / ".local/state/claude-voice/boxes.jsonl"
