@@ -439,3 +439,57 @@ async def test_tokens_survive_restart_and_are_stored_hashed(tmp_path, clock):
     raw = path.read_bytes()
     assert issued.access_token.encode() not in raw
     assert issued.refresh_token.encode() not in raw
+
+
+# -- how a stored row becomes a token, pinned before the two loaders share it ---------------
+
+
+def provider(tmp_path, clock):
+    return OAuthProvider(Store(tmp_path / "b.db", clock=clock), SECRET, "http://127.0.0.1:1", clock=clock)
+
+
+class Client:
+    def __init__(self, client_id):
+        self.client_id = client_id
+
+
+async def test_both_kinds_of_token_are_read_from_their_row_for_the_owner(tmp_path, clock):
+    oauth = provider(tmp_path, clock)
+    issued = await oauth.issue_tokens("client-1", ["claude", "more"], resource="https://bridge.example/mcp")
+    access = await oauth.load_access_token(issued.access_token)
+    refresh = await oauth.load_refresh_token(Client("client-1"), issued.refresh_token)
+    for token, given in ((access, issued.access_token), (refresh, issued.refresh_token)):
+        assert token.token == given
+        assert token.client_id == "client-1"
+        assert token.scopes == ["claude", "more"]
+        assert token.resource == "https://bridge.example/mcp"
+        assert token.subject == "owner"
+        assert isinstance(token.expires_at, int) and token.expires_at > clock()
+    plain = await oauth.issue_tokens("client-2", ["claude"], resource=None)
+    assert (await oauth.load_access_token(plain.access_token)).resource is None
+    assert (await oauth.load_refresh_token(Client("client-2"), plain.refresh_token)).resource is None
+    assert await oauth.load_refresh_token(Client("client-1"), plain.refresh_token) is None
+
+
+async def test_a_stored_row_cut_to_its_whole_seconds_keeps_its_scopes_as_stored(tmp_path, clock, monkeypatch):
+    oauth = provider(tmp_path, clock)
+    row = ("client-1", '["claude"]', None, 4102444800.9, "family")
+    monkeypatch.setattr(oauth, "_load", lambda token, kind: row)
+    for token in (await oauth.load_access_token("a"), await oauth.load_refresh_token(Client("client-1"), "r")):
+        assert (token.scopes, token.expires_at, token.subject) == (["claude"], 4102444800, "owner")
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        ("client-1", '["claude"]', None, 4102444800),
+        ("client-1", '["claude"]', None, 4102444800, "family", "extra"),
+    ],
+)
+async def test_a_stored_row_with_a_field_missing_or_extra_is_an_error_for_both_kinds(tmp_path, clock, monkeypatch, row):
+    oauth = provider(tmp_path, clock)
+    monkeypatch.setattr(oauth, "_load", lambda token, kind: row)
+    with pytest.raises(ValueError):
+        await oauth.load_access_token("a")
+    with pytest.raises(ValueError):
+        await oauth.load_refresh_token(Client("client-1"), "r")
