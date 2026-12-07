@@ -296,7 +296,7 @@ def test_a_role_denied_merges_gets_the_guard_with_only_its_merge_check_when_it_h
     role, mode
 ):
     command = hook_command(roles.guard_settings(role))
-    assert "-I -m claude_voice.guard" in command and "--merges" not in command
+    assert "hook_entry.py guard" in command and " -I " in command and "--merges" not in command
     assert (mode in command) if mode else "--push-mode" not in command
 
 

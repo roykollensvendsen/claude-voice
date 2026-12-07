@@ -73,6 +73,8 @@ LAYERS = {
     "page_secret": -1,
     # how the bridge builds every tmux command, so each one names its server
     "tmuxing": -1,
+    # the start file both safety hooks run through, which may import nothing of the bridge's
+    "hook_entry": -1,
     # foundations
     **dict.fromkeys(
         (
