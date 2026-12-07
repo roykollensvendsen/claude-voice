@@ -1,0 +1,5 @@
+[[rule]]
+name = "red-first's git never reaches the repository git's own variables name"
+file = "scripts/red_first.py"
+find = '^\s*for name in listed:$'
+replace = 'for name in []:'

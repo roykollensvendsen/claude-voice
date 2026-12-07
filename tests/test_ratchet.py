@@ -597,6 +597,28 @@ def test_measuring_never_needs_the_held_folder_module():
     assert ran.returncode == 0, ran.stderr[-1500:]
 
 
+def test_the_ratchet_s_git_never_reaches_the_repository_git_s_own_variables_name(monkeypatch, tmp_path):
+    """`git rebase --exec` in a worktree hands its command GIT_DIR, and the copy's git init, fetch and
+    checkout then worked in the caller's repository."""
+    who = ("-c", "user.name=t", "-c", "user.email=t@example.com")
+    here, caller = tmp_path / "clone", tmp_path / "caller"
+    for repo, message in ((here, "base"), (caller, "the caller's")):
+        repo.mkdir()
+        _git(repo, "init", "-q", "-b", "main")
+        _git(repo, *who, "commit", "-q", "--allow-empty", "-m", message)
+    callers_head = _git(caller, "rev-parse", "HEAD")
+    monkeypatch.setattr(ratchet, "ROOT", here)
+    monkeypatch.setenv("GIT_DIR", str(caller / ".git"))
+    ratchet.forget_the_callers_repository()
+    copy = tmp_path / "copy"
+    try:
+        ratchet.copy_of("main", copy)
+    finally:
+        monkeypatch.delenv("GIT_DIR", raising=False)
+    assert _git(copy, "rev-parse", "HEAD") == _git(here, "rev-parse", "main")
+    assert _git(caller, "rev-parse", "HEAD") == callers_head and _git(caller, "status", "--porcelain") == ""
+
+
 def test_the_base_may_be_a_commit_no_branch_points_at(monkeypatch, tmp_path):
     """CI's base is main's commit when the pull request began, which main may since have moved on from.
 
