@@ -13,7 +13,7 @@ from fakes import FakeClaude
 from live_files import live_session, session_pid
 from mcp.client import Client
 
-from claude_voice import guard, lineage, rebind, roles
+from claude_voice import guard, hook_entry, lineage, rebind, roles
 from claude_voice.oauth import OAuthProvider
 from claude_voice.server import build_app, build_server
 from claude_voice.sessions import SessionManager
@@ -172,7 +172,7 @@ async def test_starting_the_contribute_role_runs_a_guarded_session_in_the_users_
     )
     assert "Add a dark theme" in call["prompt"] and UPSTREAM in call["prompt"] and "gh pr create" in call["prompt"]
     hook = json.loads(call["settings"])["hooks"]["PreToolUse"][0]
-    assert hook["matcher"] == "Bash" and "hook_entry.py guard" in hook["hooks"][0]["command"]
+    assert hook["matcher"] == "Bash" and hook_entry.start_kind(hook["hooks"][0]["command"]) == "guard"
     assert stopped["status"] == "stopped"  # the bridge may stop what it started
 
 
