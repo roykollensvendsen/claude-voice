@@ -1,0 +1,5 @@
+[[rule]]
+name = "the fix for a start file in a bad place follows its cause"
+file = "src/claude_voice/hook_entry.py"
+find = '^    return WORKTREE_FIX if why\.startswith\(WORKTREE\) else WRITTEN_FIX$'
+replace = '    return WRITTEN_FIX'

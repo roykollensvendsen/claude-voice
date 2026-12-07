@@ -1,0 +1,6 @@
+[[rule]]
+name = "a session hook start file in a bad place loads nothing beside it"
+file = "src/claude_voice/hook_entry.py"
+find = '^    if why:$'
+occurrence = 1
+replace = '    if False:'

@@ -2,6 +2,7 @@
 
 import json
 import os
+import pathlib
 import subprocess
 import sys
 import time
@@ -83,8 +84,70 @@ def test_a_newer_version_is_pulled_tested_and_started(install, tmp_path):
     service = Service()
     outcome, steps = run(clone, tmp_path, service)
     assert outcome["result"] == "updated" and git(clone, "rev-parse", "HEAD") == new
-    assert steps == ["check", "fetch", "pull", "install", "test", "restart", "verify", "rules", "done"]
+    assert steps == ["check", "fetch", "start file", "pull", "install", "test", "restart", "verify", "rules", "done"]
     assert service.restarts == 1
+
+
+START = "src/claude_voice/hook_entry.py"
+
+
+def _with_start_file(tmp_path):
+    """A project whose start file is committed, and a real clone whose settings start it."""
+    origin, clone = (os.path.realpath(tmp_path) / pathlib.Path(name) for name in ("origin", "clone"))
+    origin.mkdir()
+    git(origin, "init", "-q", "-b", "main")
+    (origin / START).parent.mkdir(parents=True)
+    commit(origin, START)
+    subprocess.run(["git", "clone", "-q", str(origin), str(clone)], check=True)
+    return origin, clone
+
+
+def _hook_starts(clone, start):
+    (clone / ".claude").mkdir(exist_ok=True)
+    command = f"python3 -I {start} session --repos a/b"
+    settings = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": command}]}]}}
+    (clone / ".claude" / "settings.local.json").write_text(json.dumps(settings), encoding="utf-8")
+
+
+def _stopped_untouched(clone, before, outcome, steps, check):
+    assert outcome["result"] == "stopped" and f"start file's {check} check failed" in outcome["detail"]
+    assert steps == ["check", "fetch", "start file"]
+    assert git(clone, "rev-parse", "HEAD") == before
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a folder link needs extra rights on Windows")
+def test_an_update_stops_before_the_merge_when_the_start_file_lies_in_a_bad_place(tmp_path):
+    origin, clone = _with_start_file(tmp_path)
+    (clone.parent / "link").symlink_to(clone, target_is_directory=True)
+    _hook_starts(clone, clone.parent / "link" / START)
+    before = git(clone, "rev-parse", "HEAD")
+    commit(origin, "b")
+    service = Service()
+    outcome, steps = run(clone, tmp_path, service)
+    _stopped_untouched(clone, before, outcome, steps, "place")
+    assert f"symlink at {clone.parent / 'link'}" in outcome["detail"]
+    assert "claude-voice permissions" in outcome["detail"] and service.restarts == 0
+
+
+def test_an_update_stops_before_the_merge_when_the_new_version_has_no_start_file_there(tmp_path):
+    origin, clone = _with_start_file(tmp_path)
+    _hook_starts(clone, clone / START)
+    before = git(clone, "rev-parse", "HEAD")
+    git(origin, "mv", START, "src/claude_voice/moved.py")
+    git(origin, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "Move the start file")
+    service = Service()
+    outcome, steps = run(clone, tmp_path, service)
+    _stopped_untouched(clone, before, outcome, steps, "presence")
+    assert START in outcome["detail"] and (clone / START).exists()
+
+
+def test_an_update_whose_start_file_stays_in_a_real_place_goes_ahead(tmp_path):
+    origin, clone = _with_start_file(tmp_path)
+    _hook_starts(clone, clone / START)
+    new = commit(origin, "b")
+    outcome, steps = run(clone, tmp_path, Service())
+    assert outcome["result"] == "updated" and git(clone, "rev-parse", "HEAD") == new
+    assert "start file" in steps
 
 
 def test_local_changes_stop_the_update_before_anything_is_touched(install, tmp_path):
