@@ -19,7 +19,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from crash_refusal import crash_refused
+from crash_guard import crash_refused
 
 from claude_voice import session_hook
 
