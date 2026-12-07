@@ -33,7 +33,7 @@ from datetime import UTC, date, datetime, tzinfo
 from pathlib import Path
 from typing import Any
 
-from . import redact, session_hook
+from . import hook_entry, redact, session_hook
 
 log = logging.getLogger(__name__)
 
@@ -139,7 +139,7 @@ def rules_for(cwd: str, home: Path, owner_only: frozenset[str] = frozenset()) ->
 def _hook(settings: dict[str, Any]) -> str | None:
     for entry in (settings.get("hooks") or {}).get("PreToolUse") or []:
         for hook in entry.get("hooks") or [] if isinstance(entry, dict) else []:
-            if isinstance(hook, dict) and "session_hook.py" in str(hook.get("command", "")):
+            if isinstance(hook, dict) and hook_entry.is_session_hook(str(hook.get("command", ""))):
                 return str(hook["command"])
     return None
 

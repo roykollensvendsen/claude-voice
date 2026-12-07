@@ -8,6 +8,10 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Both safety hooks now start through one small start file that loads the hook inside a try.
+  A hook whose own file cannot be loaded refuses every command, says to tell the manager, and
+  leaves a box log line the doctor counts. Run `claude-voice permissions` once to write the
+  session hook's new command; a role picks up the guard's new command when it next starts.
 - The push guard writes the same box log line when it refuses a command because it failed,
   so the doctor counts its failures together with the session hook's.
 - Each command the session hook refuses because it failed leaves one line in the box log,

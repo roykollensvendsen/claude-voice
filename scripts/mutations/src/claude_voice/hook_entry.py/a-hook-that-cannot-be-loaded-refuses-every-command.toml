@@ -1,0 +1,5 @@
+[[rule]]
+name = "a hook that cannot be loaded refuses every command"
+file = "src/claude_voice/hook_entry.py"
+find = '^        out = _refused\(type\(failed\)\.__name__ if word in LOADERS else "UnknownHook", hook\)$'
+replace = '        raise'

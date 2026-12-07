@@ -172,7 +172,7 @@ async def test_starting_the_contribute_role_runs_a_guarded_session_in_the_users_
     )
     assert "Add a dark theme" in call["prompt"] and UPSTREAM in call["prompt"] and "gh pr create" in call["prompt"]
     hook = json.loads(call["settings"])["hooks"]["PreToolUse"][0]
-    assert hook["matcher"] == "Bash" and "claude_voice.guard" in hook["hooks"][0]["command"]
+    assert hook["matcher"] == "Bash" and "hook_entry.py guard" in hook["hooks"][0]["command"]
     assert stopped["status"] == "stopped"  # the bridge may stop what it started
 
 
