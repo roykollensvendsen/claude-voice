@@ -25,8 +25,12 @@ def imports_from_its_folder(argv: list[str], folder: Path) -> bool:
     planted = folder / "claude_voice"
     planted.mkdir()
     (planted / "__init__.py").write_text("raise SystemExit('planted')\n", encoding="utf-8")
-    flags = argv[: argv.index("-m")]
-    script = f"import {argv[argv.index('-m') + 1]}"  # the real module still imports with these flags
+    if "-m" in argv:
+        flags, module = argv[: argv.index("-m")], argv[argv.index("-m") + 1]
+    else:  # run by its path, as the hooks' start file is: the module is the file's own
+        at = next(n for n, word in enumerate(argv) if word.endswith(".py"))
+        flags, module = argv[:at], f"claude_voice.{Path(argv[at]).stem}"
+    script = f"import {module}"  # the real module still imports with these flags
     out = subprocess.run([*flags, "-c", script], cwd=folder, capture_output=True, text=True, timeout=30, check=False)
     if "planted" in out.stderr:
         return True
