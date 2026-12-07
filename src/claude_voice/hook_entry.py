@@ -52,19 +52,43 @@ def _session() -> Callable[[Sequence[str]], int]:
     return module.main
 
 
+PLACE_REFUSED = "the {name} could not start ({why}); run claude-voice hook-check"
+#: The fix `claude-voice hook-check` and the doctor give for such a place.
+PLACE_FIX = (
+    "move the checkout to a real directory, or point the hook at the resolved path, then run `claude-voice permissions`"
+)
+
+
+class UnsafePlace(ImportError):
+    """The start file lies where the guard may not be loaded from; the message names the spot."""
+
+
+def unsafe_place(given: str) -> str | None:
+    """Why a start file named by this path may not load the guard, naming the first part of the
+    path at fault; None when it may. The path must be written in full, every part of it must read
+    the same with links followed, and its checkout must not be a linked worktree, which a session
+    may change. The guard, `claude-voice hook-check` and the doctor all ask this one function."""
+    if not os.path.isabs(given):
+        return f"a path not written in full: {given}"
+    lexical = Path(os.path.normpath(given))
+    for part in [*reversed(lexical.parents), lexical]:
+        # RULE: the guard package path is written in full and holds no link
+        if Path(os.path.realpath(part)) != part:
+            return f"symlink or linked worktree at {part}"
+    checkout = lexical.parent.parent.parent
+    # RULE: the guard package never comes from a linked worktree
+    if (checkout / ".git").is_file():
+        return f"symlink or linked worktree at {checkout}"
+    return None
+
+
 def bridge_src(given: str) -> Path:
     """The folder that holds the bridge's package, worked out from this file's path as Claude Code
-    was given it, never from the folder the session is in. The path must be written in full, read
-    the same with links followed, and not lie in a linked worktree, which a session may change."""
-    lexical = Path(os.path.normpath(given)).parent.parent
-    resolved = Path(given).resolve().parent.parent
-    # RULE: the guard package path is written in full and holds no link
-    if not os.path.isabs(given) or lexical != resolved:
-        raise ImportError("the start file's path is not written in full, or goes through a link")
-    # RULE: the guard package never comes from a linked worktree
-    if (resolved.parent / ".git").is_file():
-        raise ImportError("the start file lies in a linked worktree")
-    return resolved
+    was given it, never from the folder the session is in."""
+    why = unsafe_place(given)
+    if why:
+        raise UnsafePlace(why)
+    return Path(os.path.normpath(given)).parent.parent
 
 
 def _guard() -> Callable[[Sequence[str]], int]:
@@ -107,13 +131,16 @@ def _session_id() -> str:
         return ""
 
 
-def _refused(kind: str, hook: str) -> dict[str, Any]:
+def _refused(kind: str, hook: str, failed: BaseException | None = None) -> dict[str, Any]:
     _note_crash(kind, hook, _session_id())
+    # RULE: a start file in an unsafe place is refused naming the place and the check to run
+    place = isinstance(failed, UnsafePlace)
+    reason = PLACE_REFUSED.format(name=hook, why=failed) if place else START_REFUSED.format(name=hook, kind=kind)
     return {
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",
             "permissionDecision": "deny",
-            "permissionDecisionReason": START_REFUSED.format(name=hook, kind=kind),
+            "permissionDecisionReason": reason,
         }
     }
 
@@ -166,7 +193,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         run = LOADERS[word]()
     except Exception as failed:  # noqa: BLE001 - whatever stops the hook loading, the command is refused
         # RULE: a hook that cannot be loaded refuses every command
-        out = _refused(type(failed).__name__ if word in LOADERS else "UnknownHook", hook)
+        out = _refused(type(failed).__name__ if word in LOADERS else "UnknownHook", hook, failed)
         sys.stdout.write(json.dumps(out))
         return 0
     try:

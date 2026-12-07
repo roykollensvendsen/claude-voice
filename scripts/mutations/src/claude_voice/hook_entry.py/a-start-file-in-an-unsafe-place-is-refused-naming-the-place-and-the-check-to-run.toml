@@ -1,0 +1,5 @@
+[[rule]]
+name = "a start file in an unsafe place is refused naming the place and the check to run"
+file = "src/claude_voice/hook_entry.py"
+find = '^    place = isinstance\(failed, UnsafePlace\)$'
+replace = '    place = False'
