@@ -10,7 +10,9 @@ import ast
 import functools
 import io
 import json
+import os
 import shlex
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -637,20 +639,29 @@ def test_the_terms_file_comes_from_the_bridges_own_settings(tmp_path):
     assert cfg.personal_terms_file == tmp_path / "private" / "terms"
 
 
-@posix_only
-def test_permissions_check_runs_each_repositorys_hook_once(tmp_path, capsys, monkeypatch):
-    from claude_voice import cli, hook_entry, permissions
+def _hook_from_a_real_copy(tmp_path: Path, repos: list[str]) -> str:
+    """The session hook as the bridge writes it, but starting a copy of the start file in a real
+    tmp folder, so the hook check passes wherever this checkout itself lies."""
+    from claude_voice import hook_entry, permissions
 
-    monkeypatch.setattr(hook_entry, "unsafe_place", lambda given: None)  # as in the next test
+    source = Path(hook_entry.__file__).resolve()
+    copy = Path(os.path.realpath(tmp_path)) / "bridge" / "src" / "claude_voice"
+    copy.mkdir(parents=True)
+    for name in ("hook_entry.py", "session_hook.py", "safe_git.py", "shell_text.py", "steering.py"):
+        shutil.copy(source.with_name(name), copy / name)
+    written = permissions.hook_command(repos, None, python=sys.executable)
+    return written.replace(shlex.quote(str(source)), shlex.quote(str(copy / "hook_entry.py")))
+
+
+@posix_only
+def test_permissions_check_runs_each_repositorys_hook_once(tmp_path, capsys):
+    from claude_voice import cli, permissions
+
     good, bare = tmp_path / "good", tmp_path / "bare"
     for repo in (good, bare):
         repo.mkdir()
-    permissions.apply(
-        good,
-        permissions.Rules(allow=[], deny=[]),
-        backup_root=tmp_path / "b",
-        hook=permissions.hook_command(["acme/garage"], None, python=sys.executable),
-    )
+    hook = _hook_from_a_real_copy(tmp_path, ["acme/garage"])
+    permissions.apply(good, permissions.Rules(allow=[], deny=[]), backup_root=tmp_path / "b", hook=hook)
     assert cli.main(["permissions", "--check", str(good)], env={}) == 0
     assert capsys.readouterr().out == f"{good}: the session hook answers\n"
     assert cli.main(["permissions", "--check", str(bare)], env={}) == 1
@@ -658,15 +669,12 @@ def test_permissions_check_runs_each_repositorys_hook_once(tmp_path, capsys, mon
 
 
 @posix_only
-def test_a_hook_that_answers_but_lists_no_repositories_says_every_issue_asks(tmp_path, capsys, monkeypatch):
-    from claude_voice import cli, hook_entry, permissions
+def test_a_hook_that_answers_but_lists_no_repositories_says_every_issue_asks(tmp_path, capsys):
+    from claude_voice import cli, permissions
 
-    # These two run this checkout's own start file, which may lie in a linked worktree; where
-    # a start file may lie is tested in test_hook_entry, so that check is set aside here.
-    monkeypatch.setattr(hook_entry, "unsafe_place", lambda given: None)
     repo = tmp_path / "repo"
     repo.mkdir()
-    hook = permissions.hook_command([], None, python=sys.executable)
+    hook = _hook_from_a_real_copy(tmp_path, [])
     permissions.apply(repo, permissions.Rules(allow=[], deny=[]), backup_root=tmp_path / "b", hook=hook)
     assert cli.main(["permissions", "--check", str(repo)], env={}) == 0
     said = capsys.readouterr().out
