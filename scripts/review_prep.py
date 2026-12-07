@@ -250,16 +250,15 @@ def _write(
     owner, name = repo.split("/", 1)
     head, base = view["headRefOid"], view["baseRefOid"]
     merge_base = clone.git("merge-base", base, head).strip()
-    logins = {c["oid"]: (c.get("authors") or [{}])[0].get("login") for c in view.get("commits") or []}
+    logins = _logins(view)
     shas = clone.git("rev-list", "--reverse", f"{merge_base}..{head}").split()
     commits = [commit_facts(clone, sha, logins.get(sha), terms) for sha in shas]
-    patch_id = (clone.git("patch-id", "--stable", stdin=clone.git("diff", merge_base, head)).split() or [""])[0]
+    patch_id = _patch_id(clone, merge_base, head)
     prev = previous(reviews, name, pr)
     changed = files_changed(clone, merge_base, head)
     found_rows = rows(clone, head, changed)
     without_row, without_rule = rule_rows(clone, head, added_rules(clone, merge_base, head), found_rows)
     diff = clone.git("diff", merge_base, head)
-    workflows = [f["path"] for f in changed if f["path"].startswith(".github/workflows/") and f["status"] != "D"]
     facts = {
         "repo": repo,
         "pr": pr,
@@ -276,13 +275,10 @@ def _write(
         "rows": found_rows,
         "rules_without_row": without_row,
         "rows_without_rule": without_rule,
-        "new_tests": [m[1] for line in diff.splitlines() if (m := TEST.match(line))],
-        "red_first_lines": [line.strip() for line in (view.get("body") or "").splitlines() if "Red-first" in line],
-        "concurrency": {path: CONCURRENCY in (clone.show(head, path) or "") for path in workflows},
-        "checks": {
-            (c.get("name") or c.get("context")): (c.get("conclusion") or c.get("state"))
-            for c in view.get("statusCheckRollup") or []
-        },
+        "new_tests": _new_tests(diff),
+        "red_first_lines": _red_first_lines(view),
+        "concurrency": _concurrency(clone, head, changed),
+        "checks": _checks(view),
         "trailers_ok": trailers_ok(commits, owner),
         "notes": [] if terms.is_file() else [f"the terms file {terms} is missing; terms are not counted"],
     }
@@ -292,6 +288,40 @@ def _write(
     )
     written.write_text(json.dumps(facts, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return written
+
+
+def _logins(view: dict[str, Any]) -> dict[str, str | None]:
+    """Each commit's author login, as the pull request view gives it."""
+    return {c["oid"]: (c.get("authors") or [{}])[0].get("login") for c in view.get("commits") or []}
+
+
+def _patch_id(clone: Clone, merge_base: str, head: str) -> str:
+    """The stable patch id of the whole change, or "" when git gives none."""
+    return (clone.git("patch-id", "--stable", stdin=clone.git("diff", merge_base, head)).split() or [""])[0]
+
+
+def _new_tests(diff: str) -> list[str]:
+    """The name of each test the change adds."""
+    return [m[1] for line in diff.splitlines() if (m := TEST.match(line))]
+
+
+def _red_first_lines(view: dict[str, Any]) -> list[str]:
+    """The lines of the pull request's body that say which tests fail first."""
+    return [line.strip() for line in (view.get("body") or "").splitlines() if "Red-first" in line]
+
+
+def _concurrency(clone: Clone, head: str, changed: list[dict[str, Any]]) -> dict[str, bool]:
+    """Whether each workflow the change touches, and keeps, cancels only stale pull request runs."""
+    workflows = [f["path"] for f in changed if f["path"].startswith(".github/workflows/") and f["status"] != "D"]
+    return {path: CONCURRENCY in (clone.show(head, path) or "") for path in workflows}
+
+
+def _checks(view: dict[str, Any]) -> dict[str, Any]:
+    """Each check on the head, by name, with how it ended or where it stands."""
+    return {
+        (c.get("name") or c.get("context")): (c.get("conclusion") or c.get("state"))
+        for c in view.get("statusCheckRollup") or []
+    }
 
 
 def main(argv: list[str] | None = None) -> int:
