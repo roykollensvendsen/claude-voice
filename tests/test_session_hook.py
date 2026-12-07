@@ -19,6 +19,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from crash_refusal import crash_refused
 
 from claude_voice import session_hook
 
@@ -502,8 +503,7 @@ def test_a_hook_that_cannot_decide_refuses_and_says_what_to_do(tmp_root, monkeyp
     monkeypatch.setattr(session_hook, judge, _boom)
     hook_input = {"tool_name": "Bash", "session_id": SID, "cwd": "/", "tool_input": {"command": command}}
     said = session_hook.answer(hook_input, tmp_root=tmp_root, repos=OWN, terms=None)["hookSpecificOutput"]
-    assert said["permissionDecision"] == "deny"
-    assert "(RuntimeError)" in said["permissionDecisionReason"]
+    crash_refused(said, "RuntimeError")
     assert "tell the manager" in said["permissionDecisionReason"]
 
 
@@ -513,8 +513,7 @@ def test_a_hook_that_fails_outside_its_judges_still_refuses(monkeypatch, capsys)
     hook_input = {"tool_name": "Bash", "session_id": SID, "cwd": "/", "tool_input": {"command": "ls"}}
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(hook_input)))
     assert session_hook.main(["--repos", ",".join(OWN)]) == 0
-    said = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
-    assert said["permissionDecision"] == "deny" and "(RuntimeError)" in said["permissionDecisionReason"]
+    crash_refused(json.loads(capsys.readouterr().out)["hookSpecificOutput"], "RuntimeError")
 
 
 @pytest.mark.parametrize("hook", ["session", "guard"])

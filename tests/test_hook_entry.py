@@ -14,6 +14,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from crash_refusal import crash_refused
 
 import claude_voice
 from claude_voice import boxes, crash_line, guard, hook_entry, permissions, roles, session_hook
@@ -328,8 +329,7 @@ def test_the_guard_is_used_only_when_it_loaded_from_the_same_package_as_the_star
     monkeypatch.setattr(hook_entry.importlib, "import_module", lambda name: elsewhere)
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(SAMPLE)))
     assert hook_entry.main(["guard"]) == 0
-    said = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
-    assert said["permissionDecision"] == "deny" and "(ImportError)" in said["permissionDecisionReason"]
+    crash_refused(json.loads(capsys.readouterr().out)["hookSpecificOutput"], "ImportError")
 
 
 def test_a_session_hook_file_that_is_missing_refuses_every_command(tmp_path):
@@ -357,8 +357,7 @@ def test_an_unknown_hook_word_refuses(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(SAMPLE)))
     assert hook_entry.main(["sessoin"]) == 0
-    said = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
-    assert said["permissionDecision"] == "deny" and "(UnknownHook)" in said["permissionDecisionReason"]
+    crash_refused(json.loads(capsys.readouterr().out)["hookSpecificOutput"], "UnknownHook")
 
 
 @pytest.mark.crash_path
@@ -370,8 +369,7 @@ def test_a_hook_that_fails_after_loading_still_refuses(tmp_path, monkeypatch, ca
     monkeypatch.setitem(hook_entry.LOADERS, "session", lambda: boom)
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(SAMPLE)))
     assert hook_entry.main(["session"]) == 0
-    said = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
-    assert said["permissionDecision"] == "deny" and "(RuntimeError)" in said["permissionDecisionReason"]
+    crash_refused(json.loads(capsys.readouterr().out)["hookSpecificOutput"], "RuntimeError")
 
 
 @pytest.mark.crash_path
@@ -382,8 +380,7 @@ def test_a_start_file_line_that_cannot_be_written_never_undoes_the_refusal(tmp_p
     monkeypatch.setitem(hook_entry.LOADERS, "session", lambda: (_ for _ in ()).throw(SyntaxError("bad")))
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(SAMPLE)))
     assert hook_entry.main(["session"]) == 0
-    said = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
-    assert said["permissionDecision"] == "deny" and "(SyntaxError)" in said["permissionDecisionReason"]
+    crash_refused(json.loads(capsys.readouterr().out)["hookSpecificOutput"], "SyntaxError")
 
 
 def test_the_start_file_writes_where_the_doctor_reads_and_counts():

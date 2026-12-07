@@ -9,13 +9,11 @@ import sys
 from pathlib import Path
 
 import pytest
+from crash_refusal import crash_refused
 
 from claude_voice import boxes, crash_line, doctor, guard
 
 UPSTREAM = "acme/bridge"
-# Every test here is of the guard failing, so each sees the real crash refusal.
-pytestmark = pytest.mark.crash_path
-CRASHED = "(RuntimeError)"
 SECRET = "hunter2-not-in-the-log"
 
 
@@ -33,18 +31,19 @@ def _lines(home: Path) -> list[dict]:
     return [json.loads(raw) for raw in log.read_text(encoding="utf-8").splitlines()]
 
 
+@pytest.mark.crash_path
 def test_a_push_guard_crash_refusal_leaves_a_line_in_the_box_log(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))  # where Windows looks for `~`
     monkeypatch.setattr(guard, "decide", _boom)
-    said = guard.answer(_hook_input(tmp_path), UPSTREAM)["hookSpecificOutput"]
-    assert said["permissionDecision"] == "deny" and CRASHED in said["permissionDecisionReason"]
+    crash_refused(guard.answer(_hook_input(tmp_path), UPSTREAM)["hookSpecificOutput"], "RuntimeError")
     [line] = _lines(tmp_path)
     assert line["cause"] == "hook-crash" and line["kind"] == "RuntimeError"
     assert line["session"] == "s1" and line["tool"] == "Bash" and line["hook"] == "push guard"
     assert SECRET not in json.dumps(line) and "git push" not in json.dumps(line)
 
 
+@pytest.mark.crash_path
 def test_a_guard_crash_outside_its_judges_leaves_a_line_too(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))  # where Windows looks for `~`
@@ -52,12 +51,12 @@ def test_a_guard_crash_outside_its_judges_leaves_a_line_too(tmp_path, monkeypatc
     monkeypatch.setattr(sys, "argv", ["guard", "--upstream", UPSTREAM])
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(_hook_input(tmp_path))))
     assert guard.main() == 0
-    said = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
-    assert said["permissionDecision"] == "deny" and CRASHED in said["permissionDecisionReason"]
+    crash_refused(json.loads(capsys.readouterr().out)["hookSpecificOutput"], "RuntimeError")
     [line] = _lines(tmp_path)
     assert line["cause"] == "hook-crash" and line["session"] == "s1"
 
 
+@pytest.mark.crash_path
 def test_a_guard_crash_line_that_cannot_be_written_never_undoes_the_refusal(tmp_path, monkeypatch):
     """Neither a log folder that cannot be written nor a writer that cannot be loaded, missing or
     broken, undoes the refusal; each costs only the line."""
@@ -66,16 +65,14 @@ def test_a_guard_crash_line_that_cannot_be_written_never_undoes_the_refusal(tmp_
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))
     monkeypatch.setattr(guard, "decide", _boom)
-    said = guard.answer(_hook_input(tmp_path), UPSTREAM)["hookSpecificOutput"]
-    assert said["permissionDecision"] == "deny" and CRASHED in said["permissionDecisionReason"]
+    crash_refused(guard.answer(_hook_input(tmp_path), UPSTREAM)["hookSpecificOutput"], "RuntimeError")
 
     def broken(name):
         raise FileNotFoundError(f"{name}.py")
 
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr(guard, "_beside", broken)
-    said = guard.answer(_hook_input(tmp_path), UPSTREAM)["hookSpecificOutput"]
-    assert said["permissionDecision"] == "deny" and "(RuntimeError)" in said["permissionDecisionReason"]
+    crash_refused(guard.answer(_hook_input(tmp_path), UPSTREAM)["hookSpecificOutput"], "RuntimeError")
     assert not (tmp_path / ".local").exists()
 
 
@@ -84,10 +81,11 @@ def test_the_guard_writes_the_line_the_session_hook_writes_to_the_log_the_bridge
     assert not hasattr(guard, "BOX_LOG") and not hasattr(guard, "CRASH_CAUSE")  # the one writer holds both
 
 
+@pytest.mark.crash_path
 def test_the_doctor_counts_push_guard_crashes(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))  # where Windows looks for `~`
     monkeypatch.setattr(guard, "decide", _boom)
     for _ in range(doctor.HOOK_CRASHES_FLAGGED):
-        guard.answer(_hook_input(tmp_path), UPSTREAM)
+        crash_refused(guard.answer(_hook_input(tmp_path), UPSTREAM)["hookSpecificOutput"], "RuntimeError")
     assert doctor.hook_crashes(tmp_path / ".local" / "state" / "claude-voice")["ok"] is False
