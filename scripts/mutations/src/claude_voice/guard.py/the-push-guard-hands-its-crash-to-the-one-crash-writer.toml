@@ -1,0 +1,5 @@
+[[rule]]
+name = "the push guard hands its crash to the one crash writer"
+file = "src/claude_voice/guard.py"
+find = '^        writer\.write\(failed, "push guard", session\)$'
+replace = '        pass'

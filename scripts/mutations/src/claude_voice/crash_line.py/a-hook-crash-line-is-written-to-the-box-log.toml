@@ -1,0 +1,5 @@
+[[rule]]
+name = "a hook crash line is written to the box log"
+file = "src/claude_voice/crash_line.py"
+find = '^            out\.write\(json\.dumps\(line\) \+ "\\n"\)$'
+replace = '            pass'
