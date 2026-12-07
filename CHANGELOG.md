@@ -17,6 +17,14 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   that holds no link and lies outside any linked worktree. When it does not, the refusal,
   `claude-voice hook-check` and the doctor each name the first part of the path at fault,
   with the fix.
+- The session hook makes the same check on its start file's place as the push guard. A start
+  file under a link, or named by a path not written in full, is refused with the fix "run
+  `claude-voice permissions`". One in a linked worktree is told to install in a real clone
+  first. The session hook runs for shell commands only, so reading, editing and messages
+  still work while it refuses.
+- An update checks the start file the session hook names before it merges anything. It stops,
+  having changed nothing, when that file lies in a bad place or the new version lacks it, and
+  says which check failed.
 - The push guard writes the same box log line when it refuses a command because it failed,
   so the doctor counts its failures together with the session hook's.
 - Each command the session hook refuses because it failed leaves one line in the box log,

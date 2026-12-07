@@ -182,6 +182,34 @@ def running(path: Path = LOG) -> bool:
     return bool(body.get("running")) and procs.alive(int(body.get("pid") or 0))
 
 
+def start_file_place(repo: Path, target: str) -> tuple[str, str] | None:
+    """Which check the start file this clone's session hook names fails, and why; None when both
+    pass. It runs before the merge, so an update that would leave both hooks refusing every
+    command stops while nothing has changed. The place is judged by the code still in place."""
+    from . import hook_entry, permissions
+
+    try:
+        written = permissions.written_hook(permissions._read(repo / permissions.SETTINGS))
+    except permissions.PermissionsError:
+        return None  # settings that cannot be read name no start file; the doctor says so
+    start = hook_entry.start_path(written or "")
+    if not start:
+        return None
+    why = hook_entry.unsafe_place(start)
+    # RULE: an update stops before the merge when the start file lies in a bad place
+    if why:
+        return "place", f"{why}; fix: {hook_entry.place_fix(why)}"
+    try:
+        inside = Path(start).relative_to(os.path.realpath(repo)).as_posix()
+    except ValueError:
+        return None  # a start file in another clone is not changed by this merge
+    ok, _ = _git(repo, "rev-parse", "--verify", "--quiet", f"{target}:{inside}")
+    # RULE: an update stops before the merge when the new version has no start file there
+    if not ok:
+        return "presence", f"the new version has no {inside}, which the session hook starts"
+    return None
+
+
 def run(
     repo: Path,
     log_path: Path,
@@ -192,6 +220,7 @@ def run(
     note: Callable[[str, str, str], object] = lambda reason, frm, to: None,
     rules: Callable[[str], str] = lambda sha: "",
     kept: Callable[[], None] = lambda: None,
+    place: Callable[[Path, str], tuple[str, str] | None] = start_file_place,
 ) -> dict[str, Any]:
     """Update the clone, and say why before each restart through `note(reason, from, to)`."""
     log = Log(log_path)
@@ -213,6 +242,14 @@ def run(
     if (behind or "0") == "0":
         log.step("done", True, "already up to date")
         return log.finish("up_to_date", "Already the latest version.")
+
+    _, target = _git(repo, "rev-parse", "@{upstream}")
+    failed = place(repo, target)
+    if failed:
+        check, why = failed
+        log.step("start file", False, f"the {check} check failed: {why}")
+        return log.finish("stopped", f"The update changed nothing: the start file's {check} check failed ({why}).")
+    log.step("start file", True, "the session hook's start file is in a real place in the new version")
 
     ok, out = _git(repo, "merge", "--ff-only", "@{upstream}")
     if not ok:

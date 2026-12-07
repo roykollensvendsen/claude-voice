@@ -92,7 +92,7 @@ def test_a_start_file_the_settings_name_under_a_link_fails_its_check(tmp_path):
     real = str(clone / "src")
     settings.write_text(settings.read_text(encoding="utf-8").replace(real, str(clone.parent / "link" / "src")), "utf-8")
     found = by_id(doctor.examine(host, {"folder": str(clone)}, state_dir=state, port=8811))["start_file_place"]
-    assert found["ok"] is False and f"symlink or linked worktree at {clone.parent / 'link'}" in found["detail"]
+    assert found["ok"] is False and f"symlink at {clone.parent / 'link'}" in found["detail"]
 
 
 def test_what_is_left_of_the_retired_approver_is_named_for_the_owner(tmp_path):
