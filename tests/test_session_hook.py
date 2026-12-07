@@ -191,6 +191,25 @@ def test_a_command_too_deep_to_read_is_refused_with_its_own_reason(tmp_root, wra
     assert "OpenCode" in _reason(_nested(wrap, 6, "opencode run x"), tmp_root)
 
 
+def test_a_command_too_deep_to_reread_counts_as_nested(tmp_root):
+    assert "flatten" in _reason("eval " * 1000 + "ls", tmp_root)
+
+
+def _broken(command: str) -> str:
+    raise RecursionError(command[:10])
+
+
+@pytest.mark.parametrize("broken", [False, True])
+def test_choosing_the_reason_never_undoes_a_refusal(tmp_root, monkeypatch, broken):
+    if broken:
+        monkeypatch.setattr(session_hook, "_deny_reason", _broken)
+    hook_input = {"tool_name": "Bash", "session_id": SID, "cwd": "/", "tool_input": {"command": ""}}
+    hook_input["tool_input"]["command"] = "eval " * 2000 + "opencode run x"
+    said = session_hook.answer(hook_input, tmp_root=tmp_root, repos=OWN, terms=None)["hookSpecificOutput"]
+    assert said["permissionDecision"] == "deny"
+    assert said["permissionDecisionReason"]
+
+
 def test_the_refusal_says_opencode_acts_as_the_owner(tmp_root):
     hook_input = {"tool_name": "Bash", "session_id": SID, "cwd": "/", "tool_input": {"command": "opencode api x"}}
     said = session_hook.answer(hook_input, tmp_root=tmp_root, repos=OWN, terms=None)

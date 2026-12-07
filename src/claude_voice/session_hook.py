@@ -810,11 +810,12 @@ def _command_values(words: list[str], at: int) -> list[str]:
 
 #: How many command lines inside command lines the check reads before it refuses outright.
 MAX_DEPTH = 3
-#: A depth no command reaches, for reading a command to its end: each layer is shorter.
-NO_LIMIT = sys.maxsize
+#: How deep the reason step reads again, to tell a command that is only too deep from one
+#: that runs OpenCode further down. Deeper than this counts as too deep, never as a crash.
+REREAD_LIMIT = 32
 
 
-def _program_is_opencode(words: list[str], depth: int = 0, limit: int = MAX_DEPTH) -> bool:
+def _program_is_opencode(words: list[str], depth: int = 0, limit: int = MAX_DEPTH, past: bool = True) -> bool:
     """Whether a command's program is OpenCode: its own name, or the program a launcher or a
     package runner runs, whose base name starts with `opencode`, so `opencode2` and `opencode-ai` too.
     Every reading of the launchers' options is followed, and any that reaches OpenCode counts."""
@@ -827,7 +828,7 @@ def _program_is_opencode(words: list[str], depth: int = 0, limit: int = MAX_DEPT
         seen.add(at)
         name = os.path.basename(words[at])
         if name in LAUNCHERS | RUNNERS:
-            if _values_run_opencode(_command_values(words, at), depth, limit):
+            if _values_run_opencode(_command_values(words, at), depth, limit, past):
                 return True
             # RULE: after a launcher only the program it runs is judged
             todo += _launched_at(words, at)
@@ -841,31 +842,33 @@ def _too_deep(depth: int, limit: int) -> bool:
     return depth >= limit
 
 
-def _values_run_opencode(lines: list[str], depth: int, limit: int) -> bool:
-    """Whether a launcher's command-line values run OpenCode, or sit too deep to read."""
+def _values_run_opencode(lines: list[str], depth: int, limit: int, past: bool) -> bool:
+    """Whether a launcher's command-line values run OpenCode; values too deep to read count as `past`."""
     if lines and _too_deep(depth, limit):
-        return True
+        return past
     # RULE: the command line a launcher takes as a value is judged as a command
-    return any(runs_opencode(line, depth + 1, limit) for line in lines)
+    return any(runs_opencode(line, depth + 1, limit, past) for line in lines)
 
 
-def _part_runs_opencode(part: str, depth: int, limit: int) -> bool:
+def _part_runs_opencode(part: str, depth: int, limit: int, past: bool) -> bool:
     words = _words(part)
     inner = _inner(words)
     if inner is None:
-        return _program_is_opencode(words, depth, limit)
-    return _too_deep(depth, limit) or runs_opencode(inner, depth + 1, limit)
+        return _program_is_opencode(words, depth, limit, past)
+    if _too_deep(depth, limit):
+        return past
+    return runs_opencode(inner, depth + 1, limit, past)
 
 
-def runs_opencode(command: str, depth: int = 0, limit: int = MAX_DEPTH) -> bool:
+def runs_opencode(command: str, depth: int = 0, limit: int = MAX_DEPTH, past: bool = True) -> bool:
     """Whether any command in `command`, a shell's -c string or an eval included, runs OpenCode.
-    A command nested `limit` layers deep counts as one that does."""
-    return any(_part_runs_opencode(part, depth, limit) for part in SEPARATORS.split(command))
+    A command nested `limit` layers deep counts as `past`: as one that does, unless told otherwise."""
+    return any(_part_runs_opencode(part, depth, limit, past) for part in SEPARATORS.split(command))
 
 
 def nested_too_deep(command: str) -> bool:
-    """Whether `command` is refused only for its depth: read to its end, it runs no OpenCode."""
-    return runs_opencode(command) and not runs_opencode(command, limit=NO_LIMIT)
+    """Whether `command` is refused only for its depth: read again much deeper, it shows no OpenCode."""
+    return runs_opencode(command) and not runs_opencode(command, limit=REREAD_LIMIT, past=False)
 
 
 def _opencode(command: str) -> str | None:
@@ -937,6 +940,15 @@ def _deny_reason(command: str) -> str:
     return OPENCODE_REFUSED if runs_opencode(command) else REASONS[DENY]
 
 
+def _safe_deny_reason(command: str) -> str:
+    """The reason for a refusal; choosing it never undoes the refusal, whatever goes wrong."""
+    try:
+        return _deny_reason(command)
+    except Exception:  # noqa: BLE001 - the refusal stands with the plain reason
+        # RULE: choosing the reason never undoes a refusal
+        return REASONS[DENY]
+
+
 def answer(hook_input: dict[str, Any], *, tmp_root: Path, repos: Sequence[str], terms: Path | None) -> dict[str, Any]:
     """Claude Code's hook answer. A hook that fails while judging a remove or an issue asks."""
     command = str((hook_input.get("tool_input") or {}).get("command", ""))
@@ -947,7 +959,7 @@ def answer(hook_input: dict[str, Any], *, tmp_root: Path, repos: Sequence[str], 
         said = ASK if removes_a_tree(command) or ISSUE.search(command) else None
     if said is None:
         return {}
-    reason = _deny_reason(command) if said == DENY else REASONS[said]
+    reason = _safe_deny_reason(command) if said == DENY else REASONS[said]
     if said == ASK and NOTE.search(command):
         reason = NOTE_ASKED
     return {
