@@ -53,7 +53,7 @@ def note(
     path = state_dir.expanduser() / REASON_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(body), encoding="utf-8")
+    tmp.write_text(json.dumps(body), encoding="utf-8", newline="")
     tmp.replace(path)
     return path
 
@@ -106,7 +106,7 @@ def _read(path: Path) -> str | None:
 def _write(path: Path, text: str) -> None:
     with contextlib.suppress(OSError):
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
+        path.write_text(text, encoding="utf-8", newline="")
 
 
 def changes(git: Callable[..., str | None], since: str | None, until: str | None) -> int | None:

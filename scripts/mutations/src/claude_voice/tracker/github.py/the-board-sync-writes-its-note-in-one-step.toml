@@ -1,5 +1,5 @@
 [[rule]]
 name = "the board sync writes its note in one step"
 file = "src/claude_voice/tracker/github.py"
-find = '^\s*part\.write_text\(text, encoding="utf-8"\)$'
-replace = '        part = path; part.write_text(text, encoding="utf-8")'
+find = '^\s*part\.write_text\(text, encoding="utf-8", newline=""\)$'
+replace = '        part = path; part.write_text(text, encoding="utf-8", newline="")'
