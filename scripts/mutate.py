@@ -717,8 +717,8 @@ def _chosen(changed_since_ref: str | None, files_since: str | None, follow_sourc
     return changed_since(changed_since_ref) if changed_since_ref else all_rows()
 
 
-def main() -> int:
-    """Mutate every rule in turn, restore the tree, and report."""
+def _parser() -> argparse.ArgumentParser:
+    """The command line this check takes."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--write", type=pathlib.Path, help="write the evidence table here")
     parser.add_argument("--json", type=pathlib.Path, help="write the run's figures here, for the checks to keep")
@@ -742,7 +742,12 @@ def main() -> int:
     parser.add_argument(
         "--row", metavar="NAME", help="run only the row with this name, to prove its test before a push"
     )
-    args = _checked(parser)
+    return parser
+
+
+def main() -> int:
+    """Mutate every rule in turn, restore the tree, and report."""
+    args = _checked(_parser())
 
     check_self()
     stop_cleanly()
@@ -752,17 +757,39 @@ def main() -> int:
         return 1
     chosen = _chosen(args.changed_since, args.files_changed_since, args.follow_source_imports)
     rules = in_order(named_row(chosen, args.row) if args.row is not None else chosen)
-    if not rules and args.files_changed_since is not None:
+    # RULE: an empty rule table is not a crash
+    if not rules:
+        return _none_to_run(args)
+    results, bad_rows, lost = _run_rules(rules)
+    failing = _tally(results, bad_rows, lost)
+    if args.write:
+        args.write.write_text(report(results, *_weak(results)), encoding="utf-8")
+    publish(args.json, results)
+    return 1 if failing else 0
+
+
+def _none_to_run(args: argparse.Namespace) -> int:
+    """What a run with no rule to take says and returns: a selection, or a table with no rows."""
+    if args.files_changed_since is not None:
         return _nothing_selected(args.files_changed_since, args.json)
-    if not rules and args.changed_since:
+    if args.changed_since:
         print(f"no rows added or changed since {args.changed_since}")  # noqa: T201
         return 0
-    # RULE: an empty rule table is not a crash
     # A scaffolded repository starts with a table of comments and no rows.
-    if not rules:
-        print(f"no rules in {ROWS.relative_to(ROOT).as_posix()} yet; add one file per rule the code enforces")  # noqa: T201
-        return 0
-    results = []
+    print(f"no rules in {ROWS.relative_to(ROOT).as_posix()} yet; add one file per rule the code enforces")  # noqa: T201
+    return 0
+
+
+#: One rule's run: its name, its file, the tests gone red, its own test's name, and whether that one went red.
+Result = tuple[str, str, int, str, bool]
+
+
+def _run_rules(rules: list[dict]) -> tuple[list[Result], list[str], list[str]]:
+    """Turn each rule's line off in turn and run its tests, putting the line back after.
+
+    Gives the results, the rows that could not be run, and the files changed while mutated.
+    """
+    results: list[Result] = []
     lost: list[str] = []
     bad_rows: list[str] = []
     standing: tuple[pathlib.Path, str, str] | None = None
@@ -773,16 +800,10 @@ def main() -> int:
             # bulk snapshot taken up front is restored over anything edited
             # since, and losing an edit that way costs more than the run.
             text = path.read_text(encoding="utf-8")
-            unclear = ambiguous(text, rule)
-            if unclear:
+            mutated, fault = _mutated_or_fault(text, rule)
+            if fault:
                 bad_rows.append(rule["name"])
-                print(f"BROKEN   {rule['name']}: {unclear}")  # noqa: T201
-                continue
-            mutated = switched_off(text, rule)
-            why = broken(rule["file"], mutated)
-            if why:
-                bad_rows.append(rule["name"])
-                print(f"BROKEN   {rule['name']}: the replacement is not valid code ({why})")  # noqa: T201
+                print(f"BROKEN   {rule['name']}: {fault}")  # noqa: T201
                 continue
             RECOVERY.write_text(
                 json.dumps({"file": rule["file"], "original": text, "mutated": mutated}), encoding="utf-8"
@@ -796,17 +817,38 @@ def main() -> int:
                 lost.append(rule["file"])
             standing = None
             RECOVERY.unlink(missing_ok=True)
-            # A kill by some other test is not evidence about this rule.
-            own = test_name_for(rule["name"])
-            by_its_own = own in failed
-            results.append((rule["name"], rule["file"], count, own, by_its_own))
-            verdict = "KILLED  " if by_its_own else ("BY LUCK " if count else "SURVIVED")
-            print(f"{verdict} {rule['name']}: {count}")  # noqa: T201
+            results.append(_judged(rule, count, failed))
     finally:
         if standing is not None:
             restore(*standing)
         RECOVERY.unlink(missing_ok=True)
+    return results, bad_rows, lost
 
+
+def _mutated_or_fault(text: str, rule: dict) -> tuple[str, str | None]:
+    """The file with the rule's line off, or why the row cannot be run, as one sentence."""
+    unclear = ambiguous(text, rule)
+    if unclear:
+        return "", unclear
+    mutated = switched_off(text, rule)
+    why = broken(rule["file"], mutated)
+    if why:
+        return mutated, f"the replacement is not valid code ({why})"
+    return mutated, None
+
+
+def _judged(rule: dict, count: int, failed: list[str]) -> Result:
+    """One rule's result, said as its verdict."""
+    # A kill by some other test is not evidence about this rule.
+    own = test_name_for(rule["name"])
+    by_its_own = own in failed
+    verdict = "KILLED  " if by_its_own else ("BY LUCK " if count else "SURVIVED")
+    print(f"{verdict} {rule['name']}: {count}")  # noqa: T201
+    return (rule["name"], rule["file"], count, own, by_its_own)
+
+
+def _tally(results: list[Result], bad_rows: list[str], lost: list[str]) -> bool:
+    """Say how the run went, and whether any of it fails the check."""
     survived, lucky = _weak(results)
     proven = len(results) - len(survived) - len(lucky)
     print(f"\n{proven}/{len(results)} rules turned off the test that names them")  # noqa: T201
@@ -823,14 +865,7 @@ def main() -> int:
     if lost:
         print("CHANGED WHILE MUTATED, so left as they are:", ", ".join(sorted(set(lost))))  # noqa: T201
         print("Edit the tree while this runs and the result is not about your code.")  # noqa: T201
-    if args.write:
-        args.write.write_text(report(results, survived, lucky), encoding="utf-8")
-    publish(args.json, results)
-    return 1 if survived or lucky or lost or bad_rows else 0
-
-
-#: One rule's run: its name, its file, the tests gone red, its own test's name, and whether that one went red.
-Result = tuple[str, str, int, str, bool]
+    return bool(survived or lucky or lost or bad_rows)
 
 
 def _weak(results: list[Result]) -> tuple[list[str], list[str]]:
