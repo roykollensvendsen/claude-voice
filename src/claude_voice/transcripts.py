@@ -944,17 +944,22 @@ async def start_background(
                 err.decode(errors="replace").strip()[-300:] or f"{terminal[0]} exited {window.returncode}"
             )
         return
+    await _run_or_raise(command, "claude --bg", cwd=cwd, env=clean_env(os.environ))
+
+
+async def _run_or_raise(command: list[str], what: str, **where: Any) -> None:
+    """Run one Claude Code command, waiting up to a minute; if it fails, raise with the end
+    of what it printed, or else with `what` and its exit code."""
     proc = await asyncio.create_subprocess_exec(
         *command,
-        cwd=cwd,
-        env=clean_env(os.environ),
+        **where,
         stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.STDOUT,
     )
     out, _ = await asyncio.wait_for(proc.communicate(), 60)
     if proc.returncode:
-        raise RuntimeError(out.decode(errors="replace").strip()[-300:] or f"claude --bg exited {proc.returncode}")
+        raise RuntimeError(out.decode(errors="replace").strip()[-300:] or f"{what} exited {proc.returncode}")
 
 
 LOGIN_SHELLS = ("bash", "zsh", "sh", "ksh")  # shells that take -l -i -c and "$@"
@@ -1016,17 +1021,7 @@ async def stop_background(session_id: str) -> None:
     except ValueError:
         jobs = []
     job = next((str(j.get("id")) for j in jobs if j.get("sessionId") == session_id and j.get("id")), session_id[:8])
-    proc = await asyncio.create_subprocess_exec(
-        cli,
-        "stop",
-        job,
-        stdin=asyncio.subprocess.DEVNULL,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.STDOUT,
-    )
-    out, _ = await asyncio.wait_for(proc.communicate(), 60)
-    if proc.returncode:
-        raise RuntimeError(out.decode(errors="replace").strip()[-300:] or f"claude stop exited {proc.returncode}")
+    await _run_or_raise([cli, "stop", job], "claude stop")
 
 
 def open_pull_requests(folder: str) -> list[dict[str, Any]]:
