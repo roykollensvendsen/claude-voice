@@ -258,6 +258,42 @@ def test_a_worktree_a_program_started_working_in_is_kept(cleaner, repo, never, c
     assert f"keep worktree {place}: a program started working in it" in capsys.readouterr().out
 
 
+def test_a_branch_whose_worktree_a_program_entered_stays_with_it(cleaner, repo, never, capsys):
+    place = _worktree(repo, "done", "feat/done")
+    looks = iter([[], [place]])
+    cleaner.main(
+        ["--repo", str(repo), "--base", "main", "--never-touch", str(never), "--apply"], cwds=lambda: next(looks)
+    )
+    out = capsys.readouterr().out.splitlines()
+    assert out[-2:] == [
+        f"keep worktree {place}: a program started working in it",
+        "keep branch feat/done: checked out in a worktree that stays",
+    ]
+
+
+def test_a_list_of_working_folders_that_cannot_be_read_stops_everything(cleaner, repo, never, capsys):
+    def unreadable():
+        raise OSError("no /proc here")
+
+    place = _worktree(repo, "done", "feat/done")
+    argv = ["--repo", str(repo), "--base", "main", "--never-touch", str(never), "--apply"]
+    assert cleaner.main(argv, cwds=unreadable) == 2
+    assert place.exists() and "feat/done" in _branches(repo)
+    assert capsys.readouterr().out == "stop: no /proc here\n"
+
+
+def test_a_dry_run_says_each_removal_and_deletion_and_changes_nothing(cleaner, repo, never, capsys):
+    place = _worktree(repo, "done", "feat/done")
+    judged = _git(repo, "rev-parse", "feat/done").strip()
+    assert _run(cleaner, repo, never) == 0
+    assert place.exists() and "feat/done" in _branches(repo)
+    assert capsys.readouterr().out.splitlines() == [
+        "keep branch feat/open: 1 commit not on main",
+        f"would remove worktree {place}: merged: every change on it is on main, nothing uncommitted, no program in it",
+        f"would delete branch feat/done at {judged[:12]}: every change on it is on main",
+    ]
+
+
 def test_a_missing_never_touch_list_stops_everything(cleaner, repo, tmp_path, capsys):
     gone = tmp_path / "nowhere.txt"
     assert _run(cleaner, repo, gone, "--apply") == 2
