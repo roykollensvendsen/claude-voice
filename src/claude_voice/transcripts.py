@@ -288,20 +288,25 @@ def doing_line(session_id: str, cwd: str, projects_dir: Path = PROJECTS_DIR) -> 
     if tail is None:
         return ""
     for line in reversed(tail):
-        try:
-            entry = json.loads(line)
-        except ValueError:
-            continue
-        if entry.get("type") != "assistant" or entry.get("isSidechain"):
-            continue
-        texts = [
-            b.get("text", "")
-            for b in (entry.get("message") or {}).get("content") or []
-            if isinstance(b, dict) and b.get("type") == "text" and b.get("text", "").strip()
-        ]
+        texts = _own_words(line)
         if texts:
             return first_sentence(texts[-1])
     return ""
+
+
+def _own_words(line: str) -> list[str]:
+    """The non-blank texts of one transcript line, if the session itself said them; else none."""
+    try:
+        entry = json.loads(line)
+    except ValueError:
+        return []
+    if entry.get("type") != "assistant" or entry.get("isSidechain"):
+        return []
+    return [
+        b.get("text", "")
+        for b in (entry.get("message") or {}).get("content") or []
+        if isinstance(b, dict) and b.get("type") == "text" and b.get("text", "").strip()
+    ]
 
 
 def read_raw_transcript(session_id: str, cwd: str, projects_dir: Path = PROJECTS_DIR) -> list[Any]:
