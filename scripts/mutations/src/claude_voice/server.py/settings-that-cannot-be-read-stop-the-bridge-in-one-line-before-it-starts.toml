@@ -1,0 +1,5 @@
+[[rule]]
+name = "settings that cannot be read stop the bridge in one line before it starts"
+file = "src/claude_voice/server.py"
+find = '^        raise ConfigError\(str\(exc\)\) from None$'
+replace = '        pass'

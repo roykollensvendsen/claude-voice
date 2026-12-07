@@ -161,6 +161,21 @@ def test_settings_that_cannot_be_read_leave_no_machines_and_name_the_fix(tmp_pat
     assert env["CLAUDE_VOICE_CONFIG"] in said and "claude-voice permissions" in said
 
 
+def test_a_listing_of_machines_from_settings_that_are_not_toml_fails_in_one_line(tmp_path, capsys):
+    assert cli.machines_command("list", None, _settings(tmp_path, "this is = = not toml")) == 1
+    said = capsys.readouterr().err
+    assert said.startswith("claude-voice: ") and said.count("\n") == 1
+
+
+def test_settings_that_cannot_be_read_stop_the_bridge_in_one_line_before_it_starts(tmp_path, capsys):
+    started = []
+    env = {**_settings(tmp_path, "this is = = not toml"), "CLAUDE_VOICE_ROOT": str(tmp_path)}
+    assert cli.main(["serve", "--transport", "stdio"], env=env, serve=started.append) == 1
+    said = capsys.readouterr().err
+    assert started == []
+    assert said.startswith("claude-voice: ") and said.count("\n") == 1 and "fix the TOML" in said
+
+
 def test_the_folders_named_are_the_clones_used(tmp_path):
     assert cli._the_clones([tmp_path], {}) == [tmp_path]
 

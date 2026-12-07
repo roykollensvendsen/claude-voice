@@ -365,14 +365,23 @@ def _path(value: Any, home: str) -> Path | None:
     return Path(text)
 
 
+def _read(file: Path) -> dict[str, Any]:
+    """The settings file's tables, or one plain refusal naming where the TOML breaks."""
+    with file.open("rb") as f:
+        try:
+            return tomllib.load(f)
+        except tomllib.TOMLDecodeError as exc:
+            # RULE: a settings file that is not valid TOML is refused naming where to fix it
+            raise ConfigError(f"{file} is not valid TOML: {exc}; fix the TOML there, or restore the file") from None
+
+
 def load(path: Path | None = FILE, own_clone: Path | None = None, env: Mapping[str, str] = os.environ) -> Config:
     """The settings: the file laid over the defaults."""
     home = env.get("HOME") or str(Path.home())
     raw: dict[str, Any] = {}
     file = _path(env.get("CLAUDE_VOICE_CONFIG"), home) or (_path(str(path), home) if path else None)
     if file is not None and file.is_file():
-        with file.open("rb") as f:
-            raw = tomllib.load(f)
+        raw = _read(file)
     if "approver" in raw:
         # RULE: an old approver block is ignored with a warning
         log.warning("%s: [approver] is no longer read, since the approver is retired; remove the block", file)

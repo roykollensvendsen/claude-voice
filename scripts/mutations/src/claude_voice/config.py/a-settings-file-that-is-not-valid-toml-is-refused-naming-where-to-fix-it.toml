@@ -1,0 +1,5 @@
+[[rule]]
+name = "a settings file that is not valid TOML is refused naming where to fix it"
+file = "src/claude_voice/config.py"
+find = '^            raise ConfigError\(f"\{file\} is not valid TOML: \{exc\}; fix the TOML there, or restore the file"\) from None$'
+replace = '            raise'
