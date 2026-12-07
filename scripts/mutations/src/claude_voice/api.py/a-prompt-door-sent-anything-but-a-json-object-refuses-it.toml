@@ -1,0 +1,5 @@
+[[rule]]
+name = "a prompt door sent anything but a JSON object refuses it"
+file = "src/claude_voice/api.py"
+find = '^\s*return body if isinstance\(body, dict\) else None$'
+replace = '        return body'

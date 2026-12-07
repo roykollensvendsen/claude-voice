@@ -371,3 +371,27 @@ async def test_a_change_whose_body_is_a_json_null_answers_as_it_always_has(metho
     async with client(event_api) as c:
         got = await c.request(method, path, headers={**SIGNED, "Content-Type": "application/json"}, content=b"null")
     assert (got.status_code, got.json(), seen.handed) == (status, answer, handed)
+
+
+@pytest.mark.parametrize("body", [b"not json", b"null", b"[]", b'"yes"'])
+@pytest.mark.parametrize("door", ["open", "answer", "answer elsewhere", "close"])
+async def test_a_prompt_door_sent_anything_but_a_json_object_refuses_it(door, body):
+    handed = []
+
+    async def elsewhere(prompt, given):
+        handed.append(given)
+        return 200, {"ok": True}
+
+    routes = Routes()
+    build(answer_remote=elsewhere).routes(routes)
+    transport = httpx.ASGITransport(app=Starlette(routes=routes.routes), raise_app_exceptions=False)
+    async with httpx.AsyncClient(transport=transport, base_url=HOST) as c:
+        opened = await c.post("/api/v1/prompts", headers=SIGNED, json={"kind": "question", "session_id": "s"})
+        path = {
+            "open": "/api/v1/prompts",
+            "answer": f"/api/v1/prompts/{opened.json()['id']}",
+            "answer elsewhere": "/api/v1/prompts/laptop-a/3",
+            "close": "/api/v1/prompts/x/close",
+        }[door]
+        got = await c.post(path, headers={**SIGNED, "Content-Type": "application/json"}, content=body)
+    assert (got.status_code, got.json(), handed) == (400, {"error": "send a JSON object"}, [])

@@ -148,6 +148,9 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Opening, answering or closing a question box with a body that is not a JSON object now
+  gets 400 and "send a JSON object", instead of a server error. An answer for another
+  machine with such a body is refused here and never passed on.
 - A settings file that is not valid TOML now stops the bridge and every command that reads it
   with one line. The line names the file, the line and column, and says to fix the TOML or
   restore the file, instead of a Python traceback.
