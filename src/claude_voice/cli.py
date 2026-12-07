@@ -964,7 +964,7 @@ def _session_hooks(folders: list[Path], env: Mapping[str, str]) -> dict[Path, st
 
 def hook_check_command(folders: list[Path], env: Mapping[str, str]) -> int:
     """Run the session hook written in each repository once, and say whether it answers."""
-    from . import permissions, session_hook
+    from . import hook_entry, permissions, session_hook
 
     folders = _the_clones(folders, env)
     if not folders:
@@ -975,6 +975,11 @@ def hook_check_command(folders: list[Path], env: Mapping[str, str]) -> int:
             written = permissions.written_hook(permissions._read(folder / permissions.SETTINGS))
         except permissions.PermissionsError:
             written = None
+        # RULE: a session hook written in its old form is named with the fix, never as fine
+        if written and hook_entry.session_hook_form(written) == "old":
+            sys.stdout.write(f"{folder}: {OLD_HOOK}\n")
+            code = 1
+            continue
         found = session_hook.self_check(shlex.split(written)) if written else None
         if found and found["ok"]:
             # RULE: a hook that answers but lists no repositories says every issue asks
@@ -1030,6 +1035,10 @@ NO_REPOS = (
     "its session hook lists no repositories, so every new issue asks. "
     "Fix: add this folder to its programme's component in org.toml, with the component's remotes, "
     "then run `claude-voice permissions` again."
+)
+OLD_HOOK = (
+    "its session hook is written in the old form, without the start file that refuses when the hook "
+    "cannot load. Fix: run `claude-voice permissions` to write it again."
 )
 
 
