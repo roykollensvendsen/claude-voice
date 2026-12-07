@@ -212,6 +212,29 @@ def test_a_use_the_protocol_does_not_name_refuses_the_entry():
     assert "wallet" not in held.answer("phone-a", fresh=True)["say"]
 
 
+@pytest.mark.parametrize(
+    ("entry", "why"),
+    [
+        (
+            {**PHONE, "name": "Phone", "uses": ["wallet"], "access": {"camera": "granted"}},
+            "an entry with a name the protocol does not allow",
+        ),
+        ({**PHONE, "uses": ["wallet"], "access": {"camera": "granted"}}, "phone: a use the protocol does not name"),
+    ],
+    ids=["name-first", "use-before-key"],
+)
+def test_an_entry_wrong_in_several_ways_gives_only_the_first_reason(entry, why):
+    held = access.read(info(entry))
+    assert held.plugins == {} and held.tools == {} and held.refused == [why]
+
+
+def test_only_text_uses_and_tools_are_read_and_access_that_is_not_a_table_is_unknown():
+    entry = {**PHONE, "uses": ["calls", 7], "tools": ["phone_call", None], "access": ["calls"]}
+    held = access.read(info(entry))
+    assert held.plugins == {"phone": {"calls": "unknown"}} and held.refused == []
+    assert held.tools == {"phone_call": "phone"}
+
+
 async def test_a_machine_that_never_answered_is_not_reported_as_all_clear():
     client = FakeClient(PHONE)
     client.fail_info = True
