@@ -1,0 +1,5 @@
+[[rule]]
+name = "a start file in a bad place loads nothing of the bridge"
+file = "src/claude_voice/hook_entry.py"
+find = '^    if why:$'
+replace = '    if False:'
