@@ -1140,3 +1140,65 @@ def test_the_bridge_sorts_a_session_outside_every_known_repo_as_no_shape(tmp_pat
     elsewhere = tmp_path / "other"
     subprocess.run(["git", "init", "-q", str(elsewhere)], check=True)
     assert server.route_prompt("Bash", {"command": "git status"}, str(elsewhere), [], [repo])["shape"] is False
+
+
+# -- the option reader and the sorter, pinned before they are split ------------------------
+
+FLAGS = frozenset({"-n", "-i", "--count"})
+VALUES = {"-m": 1, "--max-count": 1, "--two": 2}
+
+
+@pytest.mark.parametrize(
+    ("words", "plain"),
+    [
+        ("grep x f", ["x", "f"]),
+        ("grep -n -i x", ["x"]),
+        ("grep -ni x", ["x"]),
+        ("grep - x", ["-", "x"]),
+        ("grep -- -n --count", ["-n", "--count"]),
+        ("grep --count x", ["x"]),
+        ("grep --max-count=5 x", ["x"]),
+        ("grep --max-count 5 x", ["x"]),
+        ("grep --two a b x", ["x"]),
+        ("grep -m5 x", ["x"]),
+        ("grep -m 5 x", ["x"]),
+        ("grep -nm 5 x", ["x"]),
+    ],
+)
+def test_the_option_reader_keeps_only_the_plain_words(words, plain):
+    assert routing._options(words.split(), FLAGS, VALUES) == plain
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "grep --count=1 x",
+        "grep --other x",
+        "grep --two=a x",
+        "grep -x f",
+        "grep -nx f",
+        "grep --max-count",
+        "grep -m",
+        "grep --two a",
+    ],
+)
+def test_the_option_reader_refuses_an_option_off_its_list_or_short_of_its_value(words):
+    assert routing._options(words.split(), FLAGS, VALUES) is None
+
+
+def test_the_sorter_reads_a_given_that_is_no_mapping_as_empty(place):
+    assert routing.sort("Read", ["not", "a", "dict"], place=place, now=DAY) == routing.sort(
+        "Read", {}, place=place, now=DAY
+    )
+
+
+def test_the_sorter_sends_a_command_it_cannot_split_to_the_owner(place):
+    out = bash("echo 'unclosed", place)
+    assert out.lines == (9,) and out.shape is False
+
+
+def test_the_sorter_takes_an_mcp_tool_as_known_and_the_owners_list_by_its_text(place):
+    assert 9 not in routing.sort("mcp__x__y", {}, place=place, now=DAY).lines
+    asked = routing.sort("mcp__x__y", {"a": 1}, place=place, now=DAY, also=['mcp__x__y {"a": 1}'])
+    assert asked.lines == (7,) and asked.shape is False
+    assert bash("ls src", place, also=["ls *"]).lines == (7,)
