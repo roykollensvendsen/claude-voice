@@ -164,26 +164,61 @@ def test_the_doctor_names_a_start_file_under_a_link_or_a_linked_worktree(tmp_pat
     assert found["fix"].startswith("Move the checkout to a real directory")
 
 
+def test_a_session_hook_slot_that_starts_another_hook_is_named_with_that_hook(tmp_path, capsys):
+    """A role's push guard belongs only in the role's own settings; started in a clone's settings
+    it judges every command there, and no session hook runs."""
+    from claude_voice import cli
+
+    clone = tmp_path / "clone"
+    _written(clone, GUARD_COMMAND)
+    assert cli.hook_check_command([clone], {"HOME": str(tmp_path)}) == 1
+    out = capsys.readouterr().out
+    assert "start the push guard where only the session hook belongs" in out
+    assert "remove that hook" in out and "claude-voice permissions" in out
+
+
+def test_the_doctor_names_a_session_hook_slot_that_starts_another_hook(tmp_path):
+    from claude_voice import doctor
+
+    clone = tmp_path / "clone"
+    _written(clone, GUARD_COMMAND)
+    found = doctor.start_file_place(clone)
+    assert found["ok"] is False and "start the push guard where only the session hook belongs" in found["detail"]
+    assert found["fix"].startswith("Remove that hook")
+
+
 def test_the_session_hook_and_a_roles_guard_start_the_very_same_file():
     """hook-check and the doctor read the start file from the session hook alone; that covers
     each role's guard only while both commands name one file."""
-    role = {"folder": "/somewhere"}
-    guard = hook_entry.start_path(roles._guard_command(role, "acme/garage", only_deletes=False, denied=False))
-    session = hook_entry.start_path(permissions.hook_command(["acme/garage"], None))
-    assert guard is not None and session == guard
+    guard = hook_entry.start_path(GUARD_COMMAND, "guard")
+    assert guard is not None and hook_entry.start_path(SESSION_COMMAND, "session") == guard
 
 
+GUARD_COMMAND = roles._guard_command({"folder": "/somewhere"}, "acme/garage", only_deletes=False, denied=False)
+SESSION_COMMAND = permissions.hook_command(["acme/garage"], None)
+
+
+@pytest.mark.parametrize("kind", ["session", "guard"])
 @pytest.mark.parametrize(
     "command",
     [
         "/venv/bin/python3 /x/claude_voice/hook_entry.py guard --upstream a/b",  # not isolated
+        "/venv/bin/python3 /x/claude_voice/hook_entry.py session --repos a/b",
         "/venv/bin/python3 -I /x/claude_voice/hook_entry.py sessoin --upstream a/b",
         "/venv/bin/python3 -I /x/claude_voice/guard.py guard --upstream a/b",
         "/venv/bin/python3 -I /x/claude_voice/hook_entry.py",
     ],
 )
-def test_only_a_start_through_the_start_file_names_a_start_path(command):
-    assert hook_entry.start_path(command) is None
+def test_only_a_start_through_the_start_file_names_a_start_path(command, kind):
+    assert hook_entry.start_path(command, kind) is None
+
+
+def test_a_start_path_is_read_only_from_a_command_of_the_kind_its_slot_holds():
+    """A guard command in the session hook's slot, or the reverse, names no start file there."""
+    assert hook_entry.start_kind(GUARD_COMMAND) == "guard" and hook_entry.start_kind(SESSION_COMMAND) == "session"
+    assert hook_entry.start_path(GUARD_COMMAND, "session") is None
+    assert hook_entry.start_path(SESSION_COMMAND, "guard") is None
+    assert hook_entry.start_path(GUARD_COMMAND, "guard") == hook_entry.start_path(SESSION_COMMAND, "session")
 
 
 def test_the_guard_is_used_only_when_it_loaded_from_the_same_package_as_the_start_file(tmp_path, monkeypatch, capsys):
