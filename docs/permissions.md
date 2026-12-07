@@ -306,12 +306,15 @@ but names `main` or `master` is refused too, from the forms under `other pushes`
   home, and `npx`, `bunx`, `pnpm dlx`, `npm exec` and `yarn dlx`. The session
   hook also refuses any command whose program's base name starts with
   `opencode`, including after `~`, `$HOME`, a launcher such as `timeout` or
-  `env`, and inside `bash -c` or `eval`. OpenCode's config, data, state and
+  `env`, and inside `bash -c` or `eval`. Where a launcher's option may or may
+  not take a value, both readings are judged. OpenCode's config, data, state and
   cache folders are in the owner-run group. Its login and service files are
   secrets. This is a slip guard only, since every session runs as the same
   user. A session can still reach the server some other way, such as a copied
   binary under another name. Forms such as `deno run npm:opencode-ai` or a
-  container started with `docker` are not covered either. The real fix is a system user for each session
+  container started with `docker` are not covered either. Nor is a shell
+  started with `sudo -s` or `sudo -i` that reads its command from standard
+  input. The real fix is a system user for each session
   (#640), or a server password the CLI doesn't store.
 - **History that cannot be got back.** A hard reset, discarding changes with
   `checkout --`, `git clean -f`, deleting or moving a branch, forcing a
