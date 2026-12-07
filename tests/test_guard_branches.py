@@ -153,7 +153,11 @@ def test_a_push_that_deletes_or_pushes_many_refs_is_refused(tmp_path, command):
     ],
 )
 def test_only_a_branch_of_this_clone_reaches_a_branch_of_origin(tmp_path, command):
-    assert judge(clone(tmp_path), command) == "deny"
+    """The refusal comes from this check and names it, never from the guard failing on the way."""
+    hook = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(clone(tmp_path))}
+    said = guard.answer(hook, UPSTREAM, branches=True)["hookSpecificOutput"]
+    assert said["permissionDecision"] == "deny"
+    assert "is not a branch of this clone" in said["permissionDecisionReason"]
 
 
 @pytest.mark.parametrize(
