@@ -149,6 +149,23 @@ def test_an_update_stops_before_the_merge_when_the_new_version_has_no_start_file
     assert START in outcome["detail"] and (clone / START).exists()
 
 
+def test_an_update_stops_before_the_merge_when_the_start_file_lies_outside_this_checkout(tmp_path):
+    """The update can only vouch for a start file inside the clone it changes; one elsewhere,
+    in a real place, is not checked, so the update stops rather than go ahead unchecked."""
+    origin, clone = _with_start_file(tmp_path)
+    elsewhere = pathlib.Path(os.path.realpath(tmp_path)) / "elsewhere" / START
+    elsewhere.parent.mkdir(parents=True)
+    elsewhere.write_text("x", encoding="utf-8")
+    _hook_starts(clone, elsewhere)
+    before = git(clone, "rev-parse", "HEAD")
+    commit(origin, "b")
+    service = Service()
+    outcome, steps = run(clone, tmp_path, service)
+    _stopped_untouched(clone, before, outcome, steps, "outside")
+    assert "outside this checkout" in outcome["detail"] and str(elsewhere) in outcome["detail"]
+    assert hook_entry.WRITTEN_FIX in outcome["detail"] and service.restarts == 0
+
+
 def _turn_into(path, kind):
     """Put a link or a folder where a committed file was, as a new version might."""
     path.unlink()
