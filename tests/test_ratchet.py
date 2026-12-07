@@ -666,6 +666,68 @@ def test_a_fast_measure_gives_only_what_the_code_shows(monkeypatch, capsys):
     assert json.loads(capsys.readouterr().out) == {"cycles": 0, "source": str(ratchet.SOURCE)}
 
 
+def drive(monkeypatch, *argv):
+    """Run the ratchet's command line with its cleanup and sweep stubbed out."""
+    monkeypatch.setattr(ratchet, "stop_cleanly", lambda: None)
+    monkeypatch.setattr(ratchet, "sweep", lambda: None)
+    monkeypatch.setattr(sys, "argv", ["ratchet.py", *argv])
+    return ratchet.main()
+
+
+def test_a_full_measure_writes_and_prints_its_levels(monkeypatch, tmp_path, capsys):
+    calls = []
+    monkeypatch.setattr(ratchet, "measure", lambda *args: calls.append(args) or {"tests": 1})
+    out = tmp_path / "levels.json"
+    assert drive(monkeypatch, "measure", "--skip-mutation", "--out", str(out)) == 0
+    assert calls == [(True,)]
+    assert json.loads(capsys.readouterr().out) == {"tests": 1}
+    assert out.exists()
+
+
+def test_a_fast_check_says_what_its_comparison_found(monkeypatch, capsys):
+    monkeypatch.setattr(ratchet, "fast", lambda base: [f"worse than {base}"])
+    assert drive(monkeypatch, "check", "--base", "main", "--fast") == 1
+    assert capsys.readouterr().err == "worse than main\n"
+    monkeypatch.setattr(ratchet, "fast", lambda base: [])
+    assert drive(monkeypatch, "check", "--base", "main", "--fast") == 0
+    assert capsys.readouterr().out == "The ratchet holds: nothing got worse than the base.\n"
+
+
+def test_a_selected_mutation_run_cannot_also_skip_the_mutation_run(monkeypatch):
+    with pytest.raises(SystemExit) as refused:
+        drive(monkeypatch, "check", "--base", "main", "--mutation", "selected", "--skip-mutation")
+    assert refused.value.code == 2
+
+
+def test_an_unmeasurable_base_gives_its_own_exit_code_and_measures_nothing_now(monkeypatch, capsys):
+    def red(levels, load):
+        raise ratchet.BaseUnmeasured("main", "1 failed")
+
+    monkeypatch.setattr(ratchet, "base_levels", red)
+    monkeypatch.setattr(ratchet, "measure", lambda *args: pytest.fail("measured the change"))
+    assert drive(monkeypatch, "check", "--base", "main") == ratchet.BASE_UNMEASURED
+    assert str(ratchet.BaseUnmeasured("main", "1 failed")) in capsys.readouterr().err
+
+
+def test_a_green_check_passes_each_setting_on_writes_levels_and_prints_notes(monkeypatch, tmp_path, capsys):
+    seen = {}
+    monkeypatch.setattr(ratchet, "measure_at", lambda ref, skip: seen.setdefault("base", (ref, skip)) and {"b": 1})
+    monkeypatch.setattr(ratchet, "base_levels", lambda levels, load: seen.setdefault("levels", levels) or load())
+    monkeypatch.setattr(ratchet, "commit_of", lambda ref: f"sha of {ref}")
+    monkeypatch.setattr(ratchet, "measure", lambda *args: seen.setdefault("now", args) and {"n": 1})
+    monkeypatch.setattr(ratchet, "notes", lambda now: [f"note on {sorted(now)}"])
+    monkeypatch.setattr(ratchet, "compare", lambda *args: seen.setdefault("compare", args) and [])
+    monkeypatch.setenv("RATCHET_EXCEPTIONS", "")
+    out, report = tmp_path / "levels.json", tmp_path / "mutations.md"
+    argv = ("check", "--base", "main", "--mutation", "selected", "--out", str(out), "--mutations", str(report))
+    assert drive(monkeypatch, *argv) == 0
+    assert seen["levels"] is None and seen["base"] == ("main", True)
+    assert seen["now"] == (False, {"b": 1}, report, "sha of main", [])
+    assert seen["compare"] == ({"b": 1}, {"n": 1}, ratchet.exceptions(""), False, True)
+    assert json.loads(out.read_text(encoding="utf-8")) == {"n": 1}
+    assert capsys.readouterr().out == "note on ['n']\nThe ratchet holds: nothing got worse than the base.\n"
+
+
 def test_a_fast_measure_never_writes_levels(monkeypatch, tmp_path):
     """Levels from part of the measures would later read as a full record."""
     out = tmp_path / "levels.json"
