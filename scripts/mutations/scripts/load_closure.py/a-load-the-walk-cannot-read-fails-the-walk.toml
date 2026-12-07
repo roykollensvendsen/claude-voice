@@ -1,0 +1,5 @@
+[[rule]]
+name = "a load the walk cannot read fails the walk"
+file = "scripts/load_closure.py"
+find = '^\s*if written is None:$'
+replace = 'if False:'
