@@ -208,6 +208,53 @@ def test_build_stops_when_nothing_is_cleared(world):
         build(world, FakeGh(world))
 
 
+def test_build_never_takes_an_open_batch_as_a_member(world):
+    world.pull_request(4, "four.txt", "4\n")
+    world.pull_request(5, "five.txt", "5\n")
+    world.prs[5]["headRefName"] = "integration/batch3"
+    build(world, FakeGh(world))
+    body = (world.root / "body.md").read_text(encoding="utf-8")
+    assert [e.number for e in batch.parse_body(body).members] == [4]
+    assert "#5" not in body
+
+
+def test_build_leaves_out_a_red_pull_request_without_applying_it(world):
+    world.pull_request(4, "four.txt", "4\n")
+    world.pull_request(9, "four.txt", "nine\n")
+    world.prs[9]["statusCheckRollup"][0]["conclusion"] = "FAILURE"
+    build(world, FakeGh(world))
+    body = (world.root / "body.md").read_text(encoding="utf-8")
+    assert "#9: its own checks are not green at its head" in body
+    assert "does not apply" not in body
+    assert [e.number for e in batch.parse_body(body).members] == [4]
+
+
+def test_build_stops_when_the_batch_as_a_whole_is_harder_to_follow(world, monkeypatch):
+    head = world.pull_request(4, "four.txt", "4\n")
+    seen = []
+
+    def harder(work, base, tip, allowed):
+        seen.append((base, git(work, "show", "-s", "--format=%T", tip), list(allowed)))
+        return ["f got worse", "g got worse"]
+
+    monkeypatch.setattr(batch, "harder_to_follow", harder)
+    with pytest.raises(batch.Stop) as stop:
+        build(world, FakeGh(world))
+    message = "the batch would fail the quality job: f got worse; g got worse; split it in the member that adds it"
+    assert str(stop.value) == message
+    assert seen == [(world.base, git(world.seed, "show", "-s", "--format=%T", head), [])]
+    assert not (world.root / "body.md").exists()
+
+
+def test_build_keeps_each_members_tier_on_this_machine(world):
+    world.pull_request(4, "four.txt", "4\n")
+    head = world.pull_request(9, GATE, "on: push\n")
+    second_stamp(world, 9)
+    build(world, FakeGh(world), [f"9:{head}"])
+    kept = batch.local_record(world.root / "state", "integration/batch1")
+    assert json.loads(kept.read_text(encoding="utf-8")) == {"tiers": {"4": "low", "9": "risky"}}
+
+
 def risky(world):
     head = world.pull_request(4, "four.txt", "4\n", tier="risky")
     other = {"by": "voice-architect", "verdict": "approve", "head": head, "tier": "risky", "at": AT, "pr": 4}
