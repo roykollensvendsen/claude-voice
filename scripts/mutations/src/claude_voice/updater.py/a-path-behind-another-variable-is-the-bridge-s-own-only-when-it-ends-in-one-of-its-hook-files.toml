@@ -1,0 +1,5 @@
+[[rule]]
+name = "a path behind another variable is the bridge's own only when it ends in one of its hook files"
+file = "src/claude_voice/updater.py"
+find = '^    if "\$" in part or "`" in part:$'
+replace = '    if False:'
