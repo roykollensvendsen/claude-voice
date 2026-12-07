@@ -136,8 +136,8 @@ def _parsed(data: bytes, rules: Rules) -> Waivers:
     return Waivers(tuple(entries), notes=tuple(notes))
 
 
-def _entry(table: Any, rules: Rules, notes: list[str]) -> Waiver:
-    """One [[folder]] table, checked whole. Raises Refused."""
+def _fields(table: Any) -> tuple[str, list[str], str]:
+    """A [[folder]] table's path, asks and why, each checked in turn. Raises Refused at the first fault."""
     if not isinstance(table, dict):
         raise Refused("each [[folder]] must be a table")
     if extra := sorted(set(table) - KEYS):
@@ -152,6 +152,12 @@ def _entry(table: Any, rules: Rules, notes: list[str]) -> Waiver:
     # RULE: a waiver without a why refuses the waiver file
     if not isinstance(why, str) or not why.strip():
         raise Refused(f"the waiver for {shown(path)} has no why")
+    return path, asks, why
+
+
+def _entry(table: Any, rules: Rules, notes: list[str]) -> Waiver:
+    """One [[folder]] table, checked whole. Raises Refused."""
+    path, asks, why = _fields(table)
     real = _resolved(path)
     if not real.is_dir():
         # RULE: a waiver for a folder that is gone is noted once
