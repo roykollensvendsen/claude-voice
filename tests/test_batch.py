@@ -197,6 +197,13 @@ def test_a_rebuilt_batch_keeps_its_number_and_takes_the_next_free_letter():
     assert batch.branch_name(taken) == "integration/batch14"
 
 
+def test_a_rebuild_past_the_last_letter_stops_with_a_plain_message():
+    """Every letter from b to z taken: the build stops and says so, with no traceback."""
+    taken = {f"integration/batch7{c}" for c in "bcdefghijklmnopqrstuvwxyz"}
+    with pytest.raises(batch.Stop, match="batch7z"):
+        batch.branch_name(taken, rebuild=7)
+
+
 def test_a_failing_prefix_is_run_again_before_a_culprit_is_named():
     # pull requests 2 and 5 disagree: every prefix that holds both fails
     calls = []
