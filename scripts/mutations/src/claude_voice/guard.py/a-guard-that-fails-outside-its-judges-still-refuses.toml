@@ -1,5 +1,5 @@
 [[rule]]
 name = "a guard that fails outside its judges still refuses"
 file = "src/claude_voice/guard.py"
-find = '^        out = _crashed\(type\(failed\)\.__name__, hook_input\)$'
+find = '^        out = _crashed\(failed, hook_input\)$'
 replace = '        out = {}'

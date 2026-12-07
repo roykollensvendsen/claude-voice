@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import importlib.util
 import json
 import os
 import posixpath
@@ -29,17 +30,18 @@ import subprocess
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 #: Why a file the guard imports failed to load; every shell command is then refused.
-_LOAD_FAILED = ""
+_LOAD_ERROR: BaseException | None = None
 try:
     from claude_voice import home_repo, safe_git
     from claude_voice.shell_text import unquoted as _unquoted
 except Exception as failed:  # noqa: BLE001 - the guard still answers, refusing
     # RULE: a guard whose helpers cannot load refuses every command
-    _LOAD_FAILED = type(failed).__name__
+    _LOAD_ERROR = failed
 
 #: Where one command ends and the next begins: the shell's joiners, a new line, a lone `&`, and
 #: the marks of a subshell or a command substitution. They are kept in the split, so the guard
@@ -918,47 +920,49 @@ def answer(
     A guard that fails anywhere while judging refuses, saying what to do."""
     if hook_input.get("tool_name") != "Bash":
         return {}
-    if _LOAD_FAILED:
-        return _crashed(_LOAD_FAILED, hook_input)
+    if _LOAD_ERROR is not None:
+        return _crashed(_LOAD_ERROR, hook_input)
     try:
         modes = {"merges": merges, "merges_only": merges_only, "stay_in": stay_in, "branches": branches}
         return _judged(hook_input, upstream, own_clone, only_deletes, **modes)
     except Exception as failed:  # noqa: BLE001 - whatever went wrong, the command is refused with the next step
         # RULE: a guard that cannot decide refuses and says what to do
-        return _crashed(type(failed).__name__, hook_input)
+        return _crashed(failed, hook_input)
 
 
 CRASH_REFUSED = (
     "the push guard failed ({kind}) while checking this command, so it is refused;"
     " run it in a simpler form, or tell the manager the exact command and this line"
 )
-#: The box log the bridge reads (boxes.LOG), and the cause the doctor counts. The guard runs
-#: on its own, so it names both here rather than importing them.
-BOX_LOG = "~/.local/state/claude-voice/boxes.jsonl"
-CRASH_CAUSE = "hook-crash"
 
 
-def _note_crash(kind: str, hook_input: dict[str, Any]) -> None:
-    """One line in the box log for a crash refusal: when, which session and what failed, never the command."""
-    line = {
-        "at": datetime.now(UTC).isoformat(timespec="seconds"),
-        "session": str(hook_input.get("session_id") or ""),
-        "tool": "Bash",
-        "cause": CRASH_CAUSE,
-        "kind": kind,
-        "hook": "push guard",
-    }
+def _beside(name: str) -> ModuleType:
+    """A file of the bridge's beside this one that uses the standard library only, loaded by its
+    path from this file's own folder and put in no list of loaded modules."""
+    spec = importlib.util.spec_from_file_location(f"_guard_{name}", Path(__file__).with_name(f"{name}.py"))
+    if spec is None or spec.loader is None:
+        raise ImportError(f"{name}.py is not beside the push guard")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _note_crash(failed: BaseException, hook_input: dict[str, Any]) -> None:
+    """One line in the box log for a crash refusal: when, which session, and what failed where,
+    never the command. The hooks' one writer is loaded here, in a try of its own, so a broken or
+    missing writer costs the line and never the refusal."""
+    session = str(hook_input.get("session_id") or "")
     # RULE: a guard crash line that cannot be written never undoes the refusal
     with contextlib.suppress(Exception):
-        path = os.path.expanduser(BOX_LOG)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600), "a", encoding="utf-8") as out:
-            out.write(json.dumps(line) + "\n")
+        writer = _beside("crash_line")
+        # RULE: the push guard hands its crash to the one crash writer
+        writer.write(failed, "push guard", session)
 
 
-def _crashed(kind: str, hook_input: dict[str, Any] | None = None) -> dict[str, Any]:
+def _crashed(failed: BaseException, hook_input: dict[str, Any] | None = None) -> dict[str, Any]:
+    kind = type(failed).__name__
     # RULE: a push guard crash refusal leaves a line in the box log
-    _note_crash(kind, hook_input or {})
+    _note_crash(failed, hook_input or {})
     return _said(("deny", CRASH_REFUSED.format(kind=kind)))
 
 
@@ -1050,7 +1054,7 @@ def main() -> int:
         )
     except Exception as failed:  # noqa: BLE001 - the command is refused with the next step
         # RULE: a guard that fails outside its judges still refuses
-        out = _crashed(type(failed).__name__, hook_input)
+        out = _crashed(failed, hook_input)
     if out:
         sys.stdout.write(json.dumps(out))
     return 0

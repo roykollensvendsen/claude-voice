@@ -31,7 +31,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-#: The bridge's box log (boxes.LOG) and the cause the doctor counts (session_hook.CRASH_CAUSE).
+#: The bridge's box log (boxes.LOG) and the cause the doctor counts (crash_line.CRASH_CAUSE).
 #: Named again here, since this file may import nothing of the bridge's.
 BOX_LOG = "~/.local/state/claude-voice/boxes.jsonl"
 CRASH_CAUSE = "hook-crash"
@@ -114,7 +114,9 @@ LOADERS: dict[str, Callable[[], Callable[[Sequence[str]], int]]] = {"session": _
 
 def _note_crash(kind: str, hook: str, session: str) -> None:
     """One line in the box log for a refusal given because the hook could not run: when, which
-    session, which hook and what failed, never the command. Writing it never undoes the refusal."""
+    session, which hook and what failed, never the command. Writing it never undoes the refusal.
+    It loads no file to write it, since the files beside it may be the ones that are broken or
+    lie in a place a session may change; crash_line.py writes the same line for the hooks."""
     at = datetime.now(UTC).isoformat(timespec="seconds")
     line = {"at": at, "session": session, "tool": "Bash", "cause": CRASH_CAUSE, "kind": kind, "hook": hook}
     # RULE: a start file line that cannot be written never undoes the refusal

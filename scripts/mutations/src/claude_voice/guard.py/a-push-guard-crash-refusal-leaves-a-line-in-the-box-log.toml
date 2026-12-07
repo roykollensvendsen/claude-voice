@@ -1,5 +1,5 @@
 [[rule]]
 name = "a push guard crash refusal leaves a line in the box log"
 file = "src/claude_voice/guard.py"
-find = '^    _note_crash\(kind, hook_input or \{\}\)$'
+find = '^    _note_crash\(failed, hook_input or \{\}\)$'
 replace = '    pass'
