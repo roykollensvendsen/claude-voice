@@ -92,7 +92,7 @@ def main(argv: list[str]) -> int:
         found = kind(*(os.environ.get(name, "") for name in facts))
         # RULE: a member run leaves every slower job to its batch
         runs = "false" if found == MEMBER else "true"
-        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8", newline="") as out:
             out.write(f"kind={found}\n")
             out.writelines(f"{job}={runs}\n" for job in SLOWER)
         print(f"kind: {found}; the slower jobs {'run' if runs == 'true' else 'are left to the batch'}")

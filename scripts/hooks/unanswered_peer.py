@@ -173,7 +173,7 @@ def main(stdin: IO[str] = sys.stdin, stdout: IO[str] = sys.stdout) -> int:
 
     try:
         state.parent.mkdir(parents=True, exist_ok=True)
-        state.write_text(json.dumps(sorted(nagged | {m["key"] for m in fresh})), encoding="utf-8")
+        state.write_text(json.dumps(sorted(nagged | {m["key"] for m in fresh})), encoding="utf-8", newline="")
     except OSError:
         return 0  # without memory this could hold a turn back more than once
     lines_out = [f'- {m["name"]} ({m["address"]}): "{m["text"].splitlines()[0][:200]}"' for m in fresh]

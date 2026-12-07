@@ -864,7 +864,7 @@ def build(
     _keep_tiers(where.state, branch, entries)
     record = Recorded(branch, base, entries)
     body = render_body(record, exceptions(chosen), left_out, pinned(chosen), rows_removed(chosen))
-    body_file.write_text(body, encoding="utf-8")
+    body_file.write_text(body, encoding="utf-8", newline="")
     return [
         f"git -C {work} push origin {branch}",
         f"gh pr create --repo {repo} --draft --base main --head {branch}"
@@ -916,7 +916,7 @@ def _keep_tiers(state: Path, branch: str, entries: list[Entry]) -> None:
     """Keep each member's tier on this machine, where the merge list reads it back."""
     kept = local_record(state, branch)
     kept.parent.mkdir(parents=True, exist_ok=True)
-    kept.write_text(json.dumps({"tiers": {str(e.number): e.tier for e in entries}}), encoding="utf-8")
+    kept.write_text(json.dumps({"tiers": {str(e.number): e.tier for e in entries}}), encoding="utf-8", newline="")
 
 
 def trusted(root: Path, main: str) -> None:

@@ -111,7 +111,7 @@ def _download(
         levels = Path(tmp) / name
         saved.parent.mkdir(parents=True, exist_ok=True)
         found = levels.read_text(encoding="utf-8") if got is not None and levels.exists() else "null"
-        saved.write_text(found, encoding="utf-8")
+        saved.write_text(found, encoding="utf-8", newline="")
 
 
 def _read_saved(saved: Path) -> dict[str, Any] | None:

@@ -1073,7 +1073,10 @@ def _read_from_terminal(prompt: str) -> str:
     """One line typed at the terminal itself, never from a pipe into stdin. A terminal can't
     seek, and a file opened "r+" in text mode needs to, so it is opened once each way."""
     # RULE: the typed answer is read from a real terminal
-    with open(TERMINAL, "w", encoding="utf-8") as out, open(TERMINAL, encoding="utf-8") as typed:
+    with (
+        open(TERMINAL, "w", encoding="utf-8") as out,  # newline: a terminal, the platform's endings are wanted
+        open(TERMINAL, encoding="utf-8") as typed,
+    ):
         out.write(prompt)
         out.flush()
         return typed.readline()

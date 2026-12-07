@@ -494,7 +494,7 @@ def _read(file: Path) -> dict[str, Any]:
 def _write(file: Path, settings: dict[str, Any]) -> None:
     file.parent.mkdir(parents=True, exist_ok=True)
     temporary = file.with_name(file.name + ".tmp")
-    temporary.write_text(json.dumps(settings, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    temporary.write_text(json.dumps(settings, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="")
     if file.exists():
         shutil.copymode(file, temporary)
     os.replace(temporary, file)

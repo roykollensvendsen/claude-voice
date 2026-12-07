@@ -360,7 +360,7 @@ class CallLog:
             kept = [row for row in self.read() if str(row.get("ended_at", "")) >= cutoff][-self.max_lines :]
             spare = self.path.with_name(self.path.name + ".new")
             handle = os.open(spare, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with os.fdopen(handle, "w", encoding="utf-8") as out:
+            with os.fdopen(handle, "w", encoding="utf-8", newline="") as out:
                 out.writelines(json.dumps(row, separators=(",", ":")) + "\n" for row in kept)
             # RULE: old lines and lines beyond the cap are pruned through a rename
             os.replace(spare, self.path)

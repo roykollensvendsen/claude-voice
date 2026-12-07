@@ -108,7 +108,7 @@ class Reader:
         state.calls = dict(list(state.calls.items())[-KEPT:])
         self.file.parent.mkdir(parents=True, exist_ok=True)
         part = self.file.with_name(self.file.name + ".part")
-        part.write_text(json.dumps(state.__dict__), encoding="utf-8")
+        part.write_text(json.dumps(state.__dict__), encoding="utf-8", newline="")
         part.replace(self.file)
 
     def _new_bytes(self, path: Path) -> bytes:
