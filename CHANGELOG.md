@@ -81,6 +81,9 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Choosing a session on the event API with no session named now answers `400` and
+  says what to send, and that `DELETE` clears the choice. It used to answer a
+  misleading `404` for a session called "". The choice stays as it was (#660).
 - The shipped rules no longer carry Write asks on the files that steer the next
   session. Claude Code judges the Write tool by Edit rules, so the Edit asks beside
   them already ask for both. An update drops the old Write asks once (#620).

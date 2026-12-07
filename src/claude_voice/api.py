@@ -37,6 +37,8 @@ FAILURE_WINDOW = 600.0
 KEEP_ALIVE_SECONDS = 15.0
 NEWS_SECONDS = 2.0
 RECHECK = 5.0  # seconds a waiting prompt waits before it asks again whether the owner is away
+#: The answer to a choice of session that names none: how to send one, and how to clear the choice.
+NO_SESSION_NAMED = 'send {"session": "<id or name>"}; DELETE clears the choice'
 
 # Tools that talk to a session, by its `session`, `session_id` or `name` argument: they
 # put it in focus, the session the voice is talking to now.
@@ -166,6 +168,13 @@ async def _json_or_none(request: Request) -> Any:
         return await request.json()
     except ValueError:
         return None
+
+
+async def _named_session(request: Request) -> str | None:
+    """The session a choice's body names, as a non-empty string; None for any other body."""
+    body = await _json_or_none(request)
+    session = body.get("session") if isinstance(body, dict) else None
+    return session if isinstance(session, str) and session else None
 
 
 def now_iso() -> str:
@@ -470,12 +479,12 @@ class EventApi:
             if self.clear_active is not None:
                 self.clear_active()
             return Response(status_code=204)
+        named = await _named_session(request)
+        # RULE: a choice that names no session is refused with how to send one
+        if named is None:
+            return JSONResponse({"error": NO_SESSION_NAMED}, 400)
         try:
-            body = await request.json()
-        except ValueError:
-            body = {}
-        try:
-            return JSONResponse(self.set_active(str((body or {}).get("session", "")), "page"))
+            return JSONResponse(self.set_active(named, "page"))
         except LookupError as exc:
             return JSONResponse({"error": str(exc)}, 404)
 

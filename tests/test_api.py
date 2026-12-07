@@ -97,6 +97,27 @@ async def test_guessing_the_secret_on_the_page_stops_after_five_wrong_tries(brid
     assert codes[:5] == [401] * 5 and codes[5] == 429 and after.status_code == 429
 
 
+@pytest.mark.parametrize("body", [None, {}, [], {"session": ""}, {"session": None}, {"session": 5}, "billing-ab"])
+async def test_a_choice_that_names_no_session_is_refused_with_how_to_send_one(bridge, body):
+    """An empty choice says what to send, not that a session called '' is missing (#660)."""
+    _, app, _, _ = bridge
+    async with client(app) as c:
+        await c.put("/api/v1/active", json={"session": "billing-ab"}, headers=BEARER)
+        empty = await c.put("/api/v1/active", json=body, headers=BEARER)
+        active = (await c.get("/api/v1/active", headers=BEARER)).json()
+    assert empty.status_code == 400
+    assert empty.json() == {"error": 'send {"session": "<id or name>"}; DELETE clears the choice'}
+    assert active["name"] == "billing-ab"  # the choice that was there stays
+
+
+async def test_a_choice_with_a_body_that_is_not_json_is_refused_with_how_to_send_one(bridge):
+    _, app, _, _ = bridge
+    async with client(app) as c:
+        empty = await c.put("/api/v1/active", content=b"{not json", headers=BEARER)
+    assert empty.status_code == 400
+    assert empty.json() == {"error": api.NO_SESSION_NAMED}
+
+
 async def test_the_session_chosen_in_the_app_is_the_one_the_voice_talks_to(bridge):
     server, app, _, _ = bridge
     async with client(app) as c:

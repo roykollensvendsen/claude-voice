@@ -1,0 +1,5 @@
+[[rule]]
+name = "a choice that names no session is refused with how to send one"
+file = "src/claude_voice/api.py"
+find = '^\s*if named is None:$'
+replace = 'if False:'
