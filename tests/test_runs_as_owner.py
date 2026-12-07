@@ -8,6 +8,7 @@ the stated carve-outs hold.
 
 from __future__ import annotations
 
+import ast
 import json
 import sys
 from pathlib import Path
@@ -238,14 +239,14 @@ ALLOWED = {
         "noticed_by": NOTICED,
     },
     ("session_hook", "self_check"): {
-        "at": "session_hook.py:1031",
+        "at": "session_hook.py:1032",
         "form": "a child process, its command passed in",
         "target": "src/claude_voice/hook_entry.py",
         "why": "the doctor runs the written session hook once, whose start file is a start of this walk",
         "noticed_by": NOTICED,
     },
     ("session_hook", "_names_a_term"): {
-        "at": "session_hook.py:338",
+        "at": "session_hook.py:339",
         "form": "a child process, its command built from a list",
         "target": "program:grep",
         "why": "runs grep -c -F on the terms file and reads only the count",
@@ -302,6 +303,23 @@ def test_each_allowance_names_its_line_and_covers_only_a_program_or_an_owner_run
 def test_the_start_file_reaches_both_hooks_and_what_they_load():
     """Without this the walk could miss the hooks the start file loads by name, and pass on nothing."""
     assert {"session_hook", "guard", "home_repo", "safe_git", "__init__"} <= loaded_by(PACKAGE, "hook_entry")
+
+
+#: Everything the session hook loads, besides the package start the walk always counts.
+SESSION_HOOK_LOADS = {"session_hook", "safe_git", "shell_text", "steering"}
+
+
+def test_the_session_hook_loads_exactly_its_three_helpers_and_they_use_the_standard_library_only():
+    """Run as a hook the session hook has no package, so it loads these by path from its own
+    folder; anything more would be found through the import path instead."""
+    assert loaded_by(PACKAGE, "session_hook") - {"__init__"} == SESSION_HOOK_LOADS
+    for name in SESSION_HOOK_LOADS - {"session_hook"}:
+        tree = ast.parse((PACKAGE / f"{name}.py").read_text(encoding="utf-8"))
+        roots = {
+            alias.name.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names
+        }
+        roots |= {(node.module or "").split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
+        assert roots <= set(sys.stdlib_module_names) | {"__future__"}, (name, roots)
 
 
 def _package(folder: Path, files: dict[str, str]) -> Path:

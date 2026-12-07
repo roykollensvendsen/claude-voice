@@ -40,6 +40,7 @@ from typing import Any
 def _beside(name: str) -> ModuleType:
     """A module of the bridge's that sits beside this file and uses the standard library only,
     loaded by its path: run as a script, this file has no package to import from."""
+    # RULE: the session hook loads its helpers by path and registers none
     spec = importlib.util.spec_from_file_location(f"_session_hook_{name}", Path(__file__).with_name(f"{name}.py"))
     if spec is None or spec.loader is None:
         raise ImportError(f"{name}.py is not beside the session hook")
