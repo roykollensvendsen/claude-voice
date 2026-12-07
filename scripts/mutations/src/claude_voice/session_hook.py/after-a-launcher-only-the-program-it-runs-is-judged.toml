@@ -1,5 +1,5 @@
 [[rule]]
 name = "after a launcher only the program it runs is judged"
 file = "src/claude_voice/session_hook.py"
-find = '^        at = _launched_at\(words, at\)$'
-replace = '        return any(os.path.basename(w).startswith("opencode") for w in words[at + 1 :])'
+find = '^            todo \+= _launched_at\(words, at\)$'
+replace = '            return any(os.path.basename(w).startswith("opencode") for w in words[at + 1 :])'

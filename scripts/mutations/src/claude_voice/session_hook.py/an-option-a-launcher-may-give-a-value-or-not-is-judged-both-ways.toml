@@ -1,0 +1,5 @@
+[[rule]]
+name = "an option a launcher may give a value or not is judged both ways"
+file = "src/claude_voice/session_hook.py"
+find = '^    return \(1, 2\)$'
+replace = '    return (1,)'
