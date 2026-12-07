@@ -31,6 +31,9 @@ CREATE TABLE IF NOT EXISTS feed(
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
 """
 
+Watched = tuple[Any, Any, str]  # a watched session's status, session id and project
+Change = tuple[str, str, str | None, str | None]  # a session's name, kind, status and project
+
 BRIDGE_KINDS = {
     "result",
     "error",
@@ -88,28 +91,21 @@ class LiveWatcher:
             return None
         return str(path.relative_to(self.root)) or "."
 
-    def check(self) -> list[dict[str, Any]]:
-        """Diff the running sessions against the last look; record and return the changes."""
+    def _watched(self) -> dict[str, Watched]:
+        """Each named running session under the root: its status, session id and project."""
         now = {}
         for d in read_live(self.live_dir):
             project = self._project(d.get("cwd"))
             if project is not None and d.get("name"):
                 now[d["name"]] = (d.get("status"), d.get("sessionId"), project)
+        return now
 
+    def check(self) -> list[dict[str, Any]]:
+        """Diff the running sessions against the last look; record and return the changes."""
+        now = self._watched()
         before = {r[0]: (r[1], r[2]) for r in self.db.execute("SELECT * FROM live_snapshot").fetchall()}
         baselined = self.db.execute("SELECT 1 FROM meta WHERE key='baselined'").fetchone()
-
-        changes: list[tuple[str, str, str | None, str | None]] = []
-        if baselined:
-            for name, (status, _, project) in now.items():
-                if name not in before:
-                    changes.append((name, "started", status, project))
-                elif before[name][0] != status:
-                    kind = _transition(before[name][0], status)
-                    if kind:
-                        changes.append((name, kind, status, project))
-            for name in before.keys() - now.keys():
-                changes.append((name, "ended", None, None))
+        changes = _changes(before, now) if baselined else []
 
         ts = self.clock()
         with self.db:
@@ -145,6 +141,21 @@ class LiveWatcher:
 
     def last_seq(self) -> int:
         return self.db.execute("SELECT COALESCE(MAX(seq), 0) FROM feed").fetchone()[0]
+
+
+def _changes(before: dict[str, Any], now: dict[str, Watched]) -> list[Change]:
+    """What the sessions did between two looks: started, a spoken change of status, or ended."""
+    changes: list[Change] = []
+    for name, (status, _, project) in now.items():
+        if name not in before:
+            changes.append((name, "started", status, project))
+        elif before[name][0] != status:
+            kind = _transition(before[name][0], status)
+            if kind:
+                changes.append((name, kind, status, project))
+    for name in before.keys() - now.keys():
+        changes.append((name, "ended", None, None))
+    return changes
 
 
 def _live_sentence(name: str, kind: str, project: str | None) -> str:
