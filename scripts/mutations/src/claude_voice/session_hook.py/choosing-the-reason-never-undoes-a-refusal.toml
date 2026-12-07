@@ -1,0 +1,5 @@
+[[rule]]
+name = "choosing the reason never undoes a refusal"
+file = "src/claude_voice/session_hook.py"
+find = '^        return REASONS\[DENY\]$'
+replace = '        raise'
