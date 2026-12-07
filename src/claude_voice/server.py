@@ -3329,7 +3329,7 @@ def build_server(
         if across.split(session_id):
             return NOT_LOCAL
         desk: Terminals = mcp.terminals  # type: ignore[attr-defined]
-        return desk.open(session_id, live_sessions(), tmux.pane)  # no encoding: a terminal, not a file  # newline: same
+        return desk.open(session_id, live_sessions(), tmux.pane)  # no encoding: a terminal  # newline: not a file
 
     if oauth is not None:
 
