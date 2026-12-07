@@ -43,6 +43,10 @@ START_REFUSED = "the {name} could not start ({kind}), so this command is refused
 def _session() -> Callable[[Sequence[str]], int]:
     """The session hook's main, loaded by its path, as a script without a package: so it loads
     its helpers from beside it with the standard library only, as when it ran on its own."""
+    why = unsafe_place(sys.argv[0])  # checks the place before anything beside it is loaded
+    # RULE: a session hook start file in a bad place loads nothing beside it
+    if why:
+        raise UnsafePlace(why)
     path = Path(__file__).with_name("session_hook.py")
     spec = importlib.util.spec_from_file_location("_hook_entry_session_hook", path)
     if spec is None or spec.loader is None:
@@ -52,34 +56,41 @@ def _session() -> Callable[[Sequence[str]], int]:
     return module.main
 
 
-PLACE_REFUSED = "the {name} could not start ({why}); run claude-voice hook-check"
-#: The fix `claude-voice hook-check` and the doctor give for such a place.
-PLACE_FIX = (
-    "move the checkout to a real directory, or point the hook at the resolved path, then run `claude-voice permissions`"
-)
+PLACE_REFUSED = "the {name} could not start ({why}); fix: {fix}"
+#: What `claude-voice permissions` writes is the start file's resolved path, so it mends a path
+#: under a link or not written in full. A linked worktree stays one, so it needs a real clone.
+WRITTEN_FIX = "run `claude-voice permissions`; it writes the resolved path"
+WORKTREE = "linked worktree at "
+WORKTREE_FIX = "install the bridge in a real clone, then run `claude-voice permissions` from it"
 
 
 class UnsafePlace(ImportError):
-    """The start file lies where the guard may not be loaded from; the message names the spot."""
+    """The start file lies where no hook may be loaded from; the message names the spot."""
 
 
 def unsafe_place(given: str) -> str | None:
-    """Why a start file named by this path may not load the guard, naming the first part of the
+    """Why a start file named by this path may not load a hook, naming the first part of the
     path at fault; None when it may. The path must be written in full, every part of it must read
     the same with links followed, and its checkout must not be a linked worktree, which a session
-    may change. The guard, `claude-voice hook-check` and the doctor all ask this one function."""
+    may change. Both hooks, `claude-voice hook-check`, the doctor and an update ask this one function."""
     if not os.path.isabs(given):
         return f"a path not written in full: {given}"
     lexical = Path(os.path.normpath(given))
     for part in [*reversed(lexical.parents), lexical]:
         # RULE: the guard package path is written in full and holds no link
         if Path(os.path.realpath(part)) != part:
-            return f"symlink or linked worktree at {part}"
+            return f"symlink at {part}"
     checkout = lexical.parent.parent.parent
     # RULE: the guard package never comes from a linked worktree
     if (checkout / ".git").is_file():
-        return f"symlink or linked worktree at {checkout}"
+        return f"{WORKTREE}{checkout}"
     return None
+
+
+def place_fix(why: str) -> str:
+    """The fix for a start file in a bad place, by what put it there."""
+    # RULE: the fix for a start file in a bad place follows its cause
+    return WORKTREE_FIX if why.startswith(WORKTREE) else WRITTEN_FIX
 
 
 def bridge_src(given: str) -> Path:
@@ -138,8 +149,10 @@ def _session_id() -> str:
 def _refused(kind: str, hook: str, failed: BaseException | None = None) -> dict[str, Any]:
     _note_crash(kind, hook, _session_id())
     # RULE: a start file in an unsafe place is refused naming the place and the check to run
-    place = isinstance(failed, UnsafePlace)
-    reason = PLACE_REFUSED.format(name=hook, why=failed) if place else START_REFUSED.format(name=hook, kind=kind)
+    if isinstance(failed, UnsafePlace):
+        reason = PLACE_REFUSED.format(name=hook, why=failed, fix=place_fix(str(failed)))
+    else:
+        reason = START_REFUSED.format(name=hook, kind=kind)
     return {
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",

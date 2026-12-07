@@ -641,6 +641,20 @@ def test_the_session_hook_is_written_once_beside_the_rules_and_every_other_hook_
     assert again.line().endswith("already has every rule")
 
 
+def test_the_session_hook_is_run_for_shell_commands_only(tmp_path):
+    """A session hook that cannot start refuses only shell commands: reading, editing, messages
+    and the bridge's own tools never pass through it, so a session can still say what broke."""
+    from claude_voice import hook_entry, permissions
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    hook = permissions.hook_command(["acme/garage"], None)
+    permissions.apply(repo, permissions.Rules(allow=[], deny=[]), backup_root=tmp_path / "b", hook=hook)
+    written = json.loads((repo / permissions.SETTINGS).read_text(encoding="utf-8"))["hooks"]["PreToolUse"]
+    ours = [entry for entry in written if any(hook_entry.is_session_hook(h["command"]) for h in entry["hooks"])]
+    assert [entry["matcher"] for entry in ours] == ["Bash"]
+
+
 def test_a_programmes_repositories_are_only_those_its_chart_lists():
     from claude_voice import org
 

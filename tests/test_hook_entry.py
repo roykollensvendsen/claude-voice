@@ -105,25 +105,52 @@ def test_the_guard_package_path_is_written_in_full_and_holds_no_link(tmp_path):
     _denied(out, "(a path not written in full: copy/claude_voice/hook_entry.py)")
     (tmp_path / "through").symlink_to(entry.parent.parent, target_is_directory=True)
     out, _ = _run(tmp_path / "through" / "claude_voice" / "hook_entry.py", "guard", tmp_path)
-    _denied(out, f"(symlink or linked worktree at {tmp_path / 'through'})")
+    _denied(out, f"(symlink at {tmp_path / 'through'})")
 
 
 def test_the_guard_package_never_comes_from_a_linked_worktree(tmp_path):
     entry = _copy(tmp_path, "guard")
     (tmp_path / ".git").write_text("gitdir: /elsewhere/.git/worktrees/w\n", encoding="utf-8")
     out, _ = _run(entry, "guard", tmp_path)
-    _denied(out, f"(symlink or linked worktree at {tmp_path})")
+    _denied(out, f"(linked worktree at {tmp_path})")
 
 
-def test_a_start_file_in_an_unsafe_place_is_refused_naming_the_place_and_the_check_to_run(tmp_path):
-    entry = _copy(tmp_path, "guard")
+@pytest.mark.parametrize(("hook", "name"), [("guard", "push guard"), ("session", "session hook")])
+def test_a_start_file_in_an_unsafe_place_is_refused_naming_the_place_and_the_check_to_run(tmp_path, hook, name):
+    entry = _copy(tmp_path, hook)
     (tmp_path / "linked").symlink_to(tmp_path / "copy", target_is_directory=True)
-    out, lines = _run(tmp_path / "linked" / "claude_voice" / "hook_entry.py", "guard", tmp_path)
+    out, lines = _run(tmp_path / "linked" / "claude_voice" / "hook_entry.py", hook, tmp_path)
     reason = json.loads(out.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
-    why = f"symlink or linked worktree at {tmp_path / 'linked'}"
-    assert reason == f"the push guard could not start ({why}); run claude-voice hook-check"
+    why = f"symlink at {tmp_path / 'linked'}"
+    assert reason == f"the {name} could not start ({why}); fix: {hook_entry.WRITTEN_FIX}"
     assert [line["kind"] for line in lines] == ["UnsafePlace"]
     assert hook_entry.unsafe_place(str(entry)) is None  # the same copy, by its real path, is fine
+
+
+def test_a_session_hook_start_file_in_a_bad_place_loads_nothing_beside_it(tmp_path):
+    """The session hook's file beside a start file under a link never runs: here it would leave
+    a marker. The same copy reached by its real path answers as before, and does run it."""
+    entry = _copy(tmp_path, "session")
+    marker = tmp_path / "loaded"
+    with (entry.parent / "session_hook.py").open("a", encoding="utf-8") as out:
+        out.write(f"\nopen({str(marker)!r}, 'w', encoding='utf-8').close()\n")
+    (tmp_path / "linked").symlink_to(tmp_path / "copy", target_is_directory=True)
+    out, _ = _run(tmp_path / "linked" / "claude_voice" / "hook_entry.py", "session", tmp_path)
+    _denied(out, f"the session hook could not start (symlink at {tmp_path / 'linked'})")
+    assert not marker.exists()
+    out, _ = _run(entry, "session", tmp_path)
+    assert json.loads(out.stdout)["hookSpecificOutput"]["permissionDecision"] == "ask"
+    assert marker.exists()
+
+
+def test_the_fix_for_a_start_file_in_a_bad_place_follows_its_cause(tmp_path):
+    """A link or a short path is mended by writing the resolved path again; a linked worktree
+    stays one however the path is written, so its fix starts with a real clone."""
+    assert hook_entry.place_fix(f"symlink at {tmp_path}") == hook_entry.WRITTEN_FIX
+    assert hook_entry.place_fix("a path not written in full: copy/hook_entry.py") == hook_entry.WRITTEN_FIX
+    fix = hook_entry.place_fix(f"linked worktree at {tmp_path}")
+    assert fix == hook_entry.WORKTREE_FIX
+    assert fix.index("real clone") < fix.index("claude-voice permissions")
 
 
 def _marks_on_import(package: Path, marker: Path) -> None:
@@ -140,7 +167,7 @@ def test_a_start_file_in_a_bad_place_loads_nothing_of_the_bridge(tmp_path):
     _marks_on_import(entry.parent, marker)
     (tmp_path / "linked").symlink_to(tmp_path / "copy", target_is_directory=True)
     out, _ = _run(tmp_path / "linked" / "claude_voice" / "hook_entry.py", "guard", tmp_path)
-    _denied(out, f"(symlink or linked worktree at {tmp_path / 'linked'})")
+    _denied(out, f"(symlink at {tmp_path / 'linked'})")
     assert not marker.exists()
 
 
@@ -215,7 +242,7 @@ def test_the_first_part_of_the_path_at_fault_is_named(tmp_path):
     (tmp_path / "real" / "a" / "b").mkdir(parents=True)
     (tmp_path / "link").symlink_to(tmp_path / "real", target_is_directory=True)
     given = str(tmp_path / "link" / "a" / "b" / "hook_entry.py")
-    assert hook_entry.unsafe_place(given) == f"symlink or linked worktree at {tmp_path / 'link'}"
+    assert hook_entry.unsafe_place(given) == f"symlink at {tmp_path / 'link'}"
     assert hook_entry.unsafe_place(str(tmp_path / "real" / "a" / "b" / "hook_entry.py")) is None
 
 
@@ -234,8 +261,8 @@ def test_a_start_file_under_a_link_or_a_linked_worktree_is_named_with_the_fix(tm
     _written(clone, f"python3 -I {tmp_path / 'linked' / 'claude_voice' / 'hook_entry.py'} session --repos a/b")
     assert cli.hook_check_command([clone], {"HOME": str(tmp_path)}) == 1
     out = capsys.readouterr().out
-    assert f"symlink or linked worktree at {tmp_path / 'linked'}" in out
-    assert "move the checkout to a real directory" in out and "claude-voice permissions" in out
+    assert f"symlink at {tmp_path / 'linked'}" in out
+    assert f"Fix: {hook_entry.WRITTEN_FIX}." in out
 
 
 def test_the_doctor_names_a_start_file_under_a_link_or_a_linked_worktree(tmp_path, monkeypatch):
@@ -252,8 +279,8 @@ def test_the_doctor_names_a_start_file_under_a_link_or_a_linked_worktree(tmp_pat
     assert doctor.start_file_place(real)["ok"] is True
     found = doctor.start_file_place(linked)
     assert found["ok"] is False and found["required"] is False
-    assert f"symlink or linked worktree at {tmp_path / 'linked'}" in found["detail"]
-    assert found["fix"].startswith("Move the checkout to a real directory")
+    assert f"symlink at {tmp_path / 'linked'}" in found["detail"]
+    assert found["fix"] == "Run `claude-voice permissions`; it writes the resolved path"
 
 
 def test_the_session_hook_and_a_roles_guard_start_the_very_same_file():

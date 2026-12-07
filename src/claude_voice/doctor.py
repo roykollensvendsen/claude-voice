@@ -333,10 +333,14 @@ def _session_hook(host: Host) -> dict[str, Any]:
     return session_hook.self_check([python, "-I", session_hook.__file__])
 
 
+def _capital(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
 def start_file_place(folder: Path) -> dict[str, Any]:
-    """Whether the start file the clone's written session hook names lies where the push guard
-    may be loaded from, judged by the very function the guard runs. It reads the path the settings
-    start, never the file this bridge imported, since the two can differ."""
+    """Whether the start file the clone's written session hook names lies where both hooks may be
+    loaded from, judged by the very function the hooks run. It reads the path the settings start,
+    never the file this bridge imported, since the two can differ."""
     from . import hook_entry, permissions
 
     try:
@@ -353,9 +357,9 @@ def start_file_place(folder: Path) -> dict[str, Any]:
         ok,
         f"{start or 'no start file'} is written in {folder}'s session hook"
         if ok
-        else f"the push guard would refuse every push ({why})",
-        affects="every push a session makes: the push guard refuses each one",
-        fix=hook_entry.PLACE_FIX[:1].upper() + hook_entry.PLACE_FIX[1:],
+        else f"both hooks would refuse every command ({why})",
+        affects="every shell command a session runs: both hooks refuse each one",
+        fix=_capital(hook_entry.place_fix(why or "")),
     )
 
 

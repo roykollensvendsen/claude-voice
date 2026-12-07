@@ -1053,7 +1053,7 @@ def start_file_trouble(written: str | None) -> str | None:
     start = hook_entry.start_path(written or "")
     why = hook_entry.unsafe_place(start) if start else None
     # RULE: a start file under a link or a linked worktree is named with the fix
-    return f"the hooks' start file cannot load the push guard ({why}). Fix: {hook_entry.PLACE_FIX}." if why else None
+    return f"the hooks' start file cannot load either hook ({why}). Fix: {hook_entry.place_fix(why)}." if why else None
 
 
 def _read_from_terminal(prompt: str) -> str:
