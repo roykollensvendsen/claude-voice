@@ -808,7 +808,13 @@ def _command_values(words: list[str], at: int) -> list[str]:
     return found
 
 
-def _program_is_opencode(words: list[str], depth: int = 0) -> bool:
+#: How many command lines inside command lines the check reads before it refuses outright.
+MAX_DEPTH = 3
+#: A depth no command reaches, for reading a command to its end: each layer is shorter.
+NO_LIMIT = sys.maxsize
+
+
+def _program_is_opencode(words: list[str], depth: int = 0, limit: int = MAX_DEPTH) -> bool:
     """Whether a command's program is OpenCode: its own name, or the program a launcher or a
     package runner runs, whose base name starts with `opencode`, so `opencode2` and `opencode-ai` too.
     Every reading of the launchers' options is followed, and any that reaches OpenCode counts."""
@@ -821,7 +827,7 @@ def _program_is_opencode(words: list[str], depth: int = 0) -> bool:
         seen.add(at)
         name = os.path.basename(words[at])
         if name in LAUNCHERS | RUNNERS:
-            if _values_run_opencode(_command_values(words, at), depth):
+            if _values_run_opencode(_command_values(words, at), depth, limit):
                 return True
             # RULE: after a launcher only the program it runs is judged
             todo += _launched_at(words, at)
@@ -830,34 +836,36 @@ def _program_is_opencode(words: list[str], depth: int = 0) -> bool:
     return False
 
 
-#: How many command lines inside command lines the check reads before it refuses outright.
-MAX_DEPTH = 3
-
-
-def _too_deep(depth: int) -> bool:
+def _too_deep(depth: int, limit: int) -> bool:
     # RULE: a command nested past the depth the check reads is refused
-    return depth >= MAX_DEPTH
+    return depth >= limit
 
 
-def _values_run_opencode(lines: list[str], depth: int) -> bool:
+def _values_run_opencode(lines: list[str], depth: int, limit: int) -> bool:
     """Whether a launcher's command-line values run OpenCode, or sit too deep to read."""
-    if lines and _too_deep(depth):
+    if lines and _too_deep(depth, limit):
         return True
     # RULE: the command line a launcher takes as a value is judged as a command
-    return any(runs_opencode(line, depth + 1) for line in lines)
+    return any(runs_opencode(line, depth + 1, limit) for line in lines)
 
 
-def _part_runs_opencode(part: str, depth: int) -> bool:
+def _part_runs_opencode(part: str, depth: int, limit: int) -> bool:
     words = _words(part)
     inner = _inner(words)
     if inner is None:
-        return _program_is_opencode(words, depth)
-    return _too_deep(depth) or runs_opencode(inner, depth + 1)
+        return _program_is_opencode(words, depth, limit)
+    return _too_deep(depth, limit) or runs_opencode(inner, depth + 1, limit)
 
 
-def runs_opencode(command: str, depth: int = 0) -> bool:
-    """Whether any command in `command`, a shell's -c string or an eval included, runs OpenCode."""
-    return any(_part_runs_opencode(part, depth) for part in SEPARATORS.split(command))
+def runs_opencode(command: str, depth: int = 0, limit: int = MAX_DEPTH) -> bool:
+    """Whether any command in `command`, a shell's -c string or an eval included, runs OpenCode.
+    A command nested `limit` layers deep counts as one that does."""
+    return any(_part_runs_opencode(part, depth, limit) for part in SEPARATORS.split(command))
+
+
+def nested_too_deep(command: str) -> bool:
+    """Whether `command` is refused only for its depth: read to its end, it runs no OpenCode."""
+    return runs_opencode(command) and not runs_opencode(command, limit=NO_LIMIT)
 
 
 def _opencode(command: str) -> str | None:
@@ -910,6 +918,10 @@ PAGE_SECRET_REFUSED = "the phone page's secret is made only by the owner, typing
 OPENCODE_REFUSED = (
     "OpenCode, which signs in with the owner's stored login; only the bridge runs it, from its own process"
 )
+NESTED_REFUSED = (
+    "a command nested more than three layers deep (bash -c, eval or a launcher's command value),"
+    " which the check cannot read; flatten it and run it again"
+)
 
 
 def _deny_reason(command: str) -> str:
@@ -918,6 +930,9 @@ def _deny_reason(command: str) -> str:
         return PUSH_REFUSED
     if makes_page_secret(command):
         return PAGE_SECRET_REFUSED
+    # RULE: a command too deep to read is refused with its own reason
+    if nested_too_deep(command):
+        return NESTED_REFUSED
     # RULE: the refusal says opencode acts as the owner
     return OPENCODE_REFUSED if runs_opencode(command) else REASONS[DENY]
 
