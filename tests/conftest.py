@@ -275,3 +275,25 @@ def no_real_claude_sign_in(monkeypatch):
     from claude_voice import work
 
     monkeypatch.setattr(work, "read_login_expiry", lambda: None)
+
+
+def _crash_rises(*args, **kwargs):
+    """Stands in for a safety hook's crash refusal: the failure goes on up, so the test errors."""
+    failed = next((arg for arg in args if isinstance(arg, BaseException)), kwargs.get("failed"))
+    if failed is None:
+        raise  # noqa: PLE0704 - called inside the hook's own except, so this is its failure
+    raise failed
+
+
+@pytest.fixture(autouse=True)
+def hook_crashes_fail_the_test(request, monkeypatch):
+    """A safety hook refuses a command when it fails while checking it. In a test of a refusal
+    rule, that refusal would pass for the rule's own, so here a failure goes on up instead. A test
+    of the crash path itself is marked `crash_path` and sees the real refusal."""
+    if request.node.get_closest_marker("crash_path"):
+        return
+    from claude_voice import guard, hook_entry, session_hook
+
+    monkeypatch.setattr(session_hook, "_crashed", _crash_rises)
+    monkeypatch.setattr(guard, "_crashed", _crash_rises)
+    monkeypatch.setattr(hook_entry, "_refused", _crash_rises)

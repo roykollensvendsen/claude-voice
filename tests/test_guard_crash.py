@@ -13,6 +13,8 @@ import pytest
 from claude_voice import guard
 
 UPSTREAM = "acme/bridge"
+# Every test here is of the guard failing, so each sees the real crash refusal.
+pytestmark = pytest.mark.crash_path
 
 
 def _boom(*args, **kwargs):
@@ -35,7 +37,8 @@ def test_a_guard_that_fails_outside_its_judges_still_refuses(monkeypatch, capsys
     hook_input = {"tool_name": "Bash", "cwd": "/", "tool_input": {"command": "ls"}}
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(hook_input)))
     assert guard.main() == 0
-    assert json.loads(capsys.readouterr().out)["hookSpecificOutput"]["permissionDecision"] == "deny"
+    said = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
+    assert said["permissionDecision"] == "deny" and "(RuntimeError)" in said["permissionDecisionReason"]
 
 
 def test_a_guard_whose_helpers_cannot_load_refuses_every_command(tmp_path):

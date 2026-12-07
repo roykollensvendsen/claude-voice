@@ -311,6 +311,7 @@ def test_a_start_path_is_read_only_from_a_command_of_the_kind_its_slot_holds():
     assert hook_entry.start_path(GUARD_COMMAND, "guard") == hook_entry.start_path(SESSION_COMMAND, "session")
 
 
+@pytest.mark.crash_path
 def test_the_guard_is_used_only_when_it_loaded_from_the_same_package_as_the_start_file(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr(sys, "path", list(sys.path))
@@ -319,7 +320,8 @@ def test_the_guard_is_used_only_when_it_loaded_from_the_same_package_as_the_star
     monkeypatch.setattr(hook_entry.importlib, "import_module", lambda name: elsewhere)
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(SAMPLE)))
     assert hook_entry.main(["guard"]) == 0
-    assert json.loads(capsys.readouterr().out)["hookSpecificOutput"]["permissionDecision"] == "deny"
+    said = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
+    assert said["permissionDecision"] == "deny" and "(ImportError)" in said["permissionDecisionReason"]
 
 
 def test_a_session_hook_file_that_is_missing_refuses_every_command(tmp_path):
@@ -342,6 +344,7 @@ def test_a_sound_guard_answers_through_the_start_file(tmp_path):
     assert out.stdout == "" and lines == []  # no push, so the guard leaves the command alone
 
 
+@pytest.mark.crash_path
 def test_an_unknown_hook_word_refuses(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(SAMPLE)))
@@ -350,6 +353,7 @@ def test_an_unknown_hook_word_refuses(tmp_path, monkeypatch, capsys):
     assert said["permissionDecision"] == "deny" and "(UnknownHook)" in said["permissionDecisionReason"]
 
 
+@pytest.mark.crash_path
 def test_a_hook_that_fails_after_loading_still_refuses(tmp_path, monkeypatch, capsys):
     def boom(argv):
         raise RuntimeError("boom")
@@ -362,6 +366,7 @@ def test_a_hook_that_fails_after_loading_still_refuses(tmp_path, monkeypatch, ca
     assert said["permissionDecision"] == "deny" and "(RuntimeError)" in said["permissionDecisionReason"]
 
 
+@pytest.mark.crash_path
 def test_a_start_file_line_that_cannot_be_written_never_undoes_the_refusal(tmp_path, monkeypatch, capsys):
     home = tmp_path / "home"
     home.write_text("a file where the home folder should be", encoding="utf-8")
@@ -369,7 +374,8 @@ def test_a_start_file_line_that_cannot_be_written_never_undoes_the_refusal(tmp_p
     monkeypatch.setitem(hook_entry.LOADERS, "session", lambda: (_ for _ in ()).throw(SyntaxError("bad")))
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(SAMPLE)))
     assert hook_entry.main(["session"]) == 0
-    assert json.loads(capsys.readouterr().out)["hookSpecificOutput"]["permissionDecision"] == "deny"
+    said = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
+    assert said["permissionDecision"] == "deny" and "(SyntaxError)" in said["permissionDecisionReason"]
 
 
 def test_the_start_file_writes_where_the_doctor_reads_and_counts():
