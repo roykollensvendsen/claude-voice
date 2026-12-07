@@ -8,6 +8,9 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Each command the session hook refuses because it failed leaves one line in the box log,
+  with the session and what failed, never the command. The doctor flags three or more in
+  an hour, and says to check the bridge log and tell the manager.
 - The sessions file records a session's tmux server only when its socket is the owner's,
   in a folder only the owner can use. A row on any other socket keeps no server and is
   not checked, so nothing is restored onto it (#627).

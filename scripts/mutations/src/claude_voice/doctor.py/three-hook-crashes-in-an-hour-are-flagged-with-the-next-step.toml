@@ -1,0 +1,5 @@
+[[rule]]
+name = "three hook crashes in an hour are flagged with the next step"
+file = "src/claude_voice/doctor.py"
+find = '^    ok = found < HOOK_CRASHES_FLAGGED$'
+replace = '    ok = True'
