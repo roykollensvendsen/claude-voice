@@ -95,17 +95,67 @@ def test_an_entry_whose_package_lacks_the_guard_refuses(tmp_path):
 def test_the_guard_package_path_is_written_in_full_and_holds_no_link(tmp_path):
     entry = _copy(tmp_path, "guard")
     out, _ = _run("copy/claude_voice/hook_entry.py", "guard", tmp_path)  # run from tmp_path, so relative
-    _denied(out, "(ImportError)")
+    _denied(out, "(a path not written in full: copy/claude_voice/hook_entry.py)")
     (tmp_path / "through").symlink_to(entry.parent.parent, target_is_directory=True)
     out, _ = _run(tmp_path / "through" / "claude_voice" / "hook_entry.py", "guard", tmp_path)
-    _denied(out, "(ImportError)")
+    _denied(out, f"(symlink or linked worktree at {tmp_path / 'through'})")
 
 
 def test_the_guard_package_never_comes_from_a_linked_worktree(tmp_path):
     entry = _copy(tmp_path, "guard")
     (tmp_path / ".git").write_text("gitdir: /elsewhere/.git/worktrees/w\n", encoding="utf-8")
     out, _ = _run(entry, "guard", tmp_path)
-    _denied(out, "(ImportError)")
+    _denied(out, f"(symlink or linked worktree at {tmp_path})")
+
+
+def test_a_start_file_in_an_unsafe_place_is_refused_naming_the_place_and_the_check_to_run(tmp_path):
+    entry = _copy(tmp_path, "guard")
+    (tmp_path / "linked").symlink_to(tmp_path / "copy", target_is_directory=True)
+    out, lines = _run(tmp_path / "linked" / "claude_voice" / "hook_entry.py", "guard", tmp_path)
+    reason = json.loads(out.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
+    why = f"symlink or linked worktree at {tmp_path / 'linked'}"
+    assert reason == f"the push guard could not start ({why}); run claude-voice hook-check"
+    assert [line["kind"] for line in lines] == ["UnsafePlace"]
+    assert hook_entry.unsafe_place(str(entry)) is None  # the same copy, by its real path, is fine
+
+
+def test_the_first_part_of_the_path_at_fault_is_named(tmp_path):
+    (tmp_path / "real" / "a" / "b").mkdir(parents=True)
+    (tmp_path / "link").symlink_to(tmp_path / "real", target_is_directory=True)
+    given = str(tmp_path / "link" / "a" / "b" / "hook_entry.py")
+    assert hook_entry.unsafe_place(given) == f"symlink or linked worktree at {tmp_path / 'link'}"
+    assert hook_entry.unsafe_place(str(tmp_path / "real" / "a" / "b" / "hook_entry.py")) is None
+
+
+def _written(clone: Path, command: str) -> None:
+    (clone / ".claude").mkdir(parents=True)
+    settings = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": command}]}]}}
+    (clone / permissions.SETTINGS).write_text(json.dumps(settings), encoding="utf-8")
+
+
+def test_a_start_file_under_a_link_or_a_linked_worktree_is_named_with_the_fix(tmp_path, capsys):
+    from claude_voice import cli
+
+    _copy(tmp_path, "session")
+    (tmp_path / "linked").symlink_to(tmp_path / "copy", target_is_directory=True)
+    clone = tmp_path / "clone"
+    _written(clone, f"python3 -I {tmp_path / 'linked' / 'claude_voice' / 'hook_entry.py'} session --repos a/b")
+    assert cli.hook_check_command([clone], {"HOME": str(tmp_path)}) == 1
+    out = capsys.readouterr().out
+    assert f"symlink or linked worktree at {tmp_path / 'linked'}" in out
+    assert "move the checkout to a real directory" in out and "claude-voice permissions" in out
+
+
+def test_the_doctor_names_a_start_file_under_a_link_or_a_linked_worktree(tmp_path):
+    from claude_voice import doctor
+
+    entry = _copy(tmp_path, "guard")
+    assert doctor.start_file_place(str(entry))["ok"] is True
+    (tmp_path / "linked").symlink_to(tmp_path / "copy", target_is_directory=True)
+    found = doctor.start_file_place(str(tmp_path / "linked" / "claude_voice" / "hook_entry.py"))
+    assert found["ok"] is False and found["required"] is False
+    assert f"symlink or linked worktree at {tmp_path / 'linked'}" in found["detail"]
+    assert found["fix"].startswith("Move the checkout to a real directory")
 
 
 def test_the_guard_is_used_only_when_it_loaded_from_the_same_package_as_the_start_file(tmp_path, monkeypatch, capsys):
@@ -223,10 +273,7 @@ def test_a_session_hook_written_in_its_old_form_is_named_with_the_fix_never_as_f
     from claude_voice import cli
 
     clone = tmp_path / "clone"
-    (clone / ".claude").mkdir(parents=True)
-    command = "python3 -I /x/session_hook.py --repos a/b"
-    settings = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": command}]}]}}
-    (clone / permissions.SETTINGS).write_text(json.dumps(settings), encoding="utf-8")
+    _written(clone, "python3 -I /x/session_hook.py --repos a/b")
     assert cli.hook_check_command([clone], {"HOME": str(tmp_path)}) == 1
     out = capsys.readouterr().out
     assert "old form" in out and "claude-voice permissions" in out and "answers" not in out

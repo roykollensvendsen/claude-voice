@@ -1,5 +1,5 @@
 [[rule]]
 name = "the guard package never comes from a linked worktree"
 file = "src/claude_voice/hook_entry.py"
-find = '^    if \(resolved\.parent / "\.git"\)\.is_file\(\):$'
+find = '^    if \(checkout / "\.git"\)\.is_file\(\):$'
 replace = '    if False:'
