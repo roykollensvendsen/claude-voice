@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from crash_refusal import crash_refused
+from crash_guard import crash_refused
 
 from claude_voice import boxes, crash_line, doctor, session_hook
 
