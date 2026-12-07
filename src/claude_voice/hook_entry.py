@@ -186,9 +186,17 @@ def is_session_hook(command: str) -> bool:
 
 
 def start_path(command: str) -> str | None:
-    """The start file a written session hook names, as written; None unless it starts through it.
-    A role's guard command names the very same file, so this one read covers both."""
-    return _words(command)[2] if session_hook_form(command) == "new" else None
+    """The start file a written hook command names, as written; None unless it starts through it.
+    The session hook's command must have the whole shape the bridge writes. A role's push guard
+    starts the very same file with the word guard, so this one read covers both."""
+    words = _words(command)
+    if session_hook_form(command) == "new":
+        return words[2]
+    starts_guard = words[1:2] == ["-I"] and [Path(word).name for word in words[2:3]] + words[3:4] == [
+        "hook_entry.py",
+        "guard",
+    ]
+    return words[2] if starts_guard else None
 
 
 def main(argv: Sequence[str] | None = None) -> int:
