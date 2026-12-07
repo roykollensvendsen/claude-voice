@@ -7,12 +7,13 @@ folders outside the session's own, and refuses the owner's private folders by na
 
 import json
 import os
+import re
 import stat
 import sys
 
 import pytest
 
-from claude_voice import opencode_floor
+from claude_voice import opencode_floor, permissions
 
 HOME = opencode_floor.Path("/home/someone")
 
@@ -41,6 +42,8 @@ def test_shell_and_edits_ask_and_folders_outside_are_refused():
         ".cache/opencode",
         ".config/claude-voice",
         ".local/state/claude-voice",
+        ".local/share/claude-voice",
+        ".gnupg",
     ],
 )
 def test_every_folder_that_runs_as_the_owner_is_refused_to_reads_and_edits(folder):
@@ -48,6 +51,32 @@ def test_every_folder_that_runs_as_the_owner_is_refused_to_reads_and_edits(folde
     for tool in ("read", "edit"):
         assert f"{HOME}/{folder}" in denied(config, tool)
         assert f"{HOME}/{folder}/**" in denied(config, tool)
+
+
+def opencode_decides(rules, path):
+    """OpenCode's own reading: `*` and `?` are wildcards that cross folders, and the last
+    rule that matches wins."""
+    found = None
+    for pattern, action in rules.items():
+        if re.fullmatch(re.escape(pattern).replace(r"\*", ".*").replace(r"\?", "."), path):
+            found = action
+    return found
+
+
+def example(pattern):
+    """A path the main rules' pattern names: a leading `*` stands anywhere under the home."""
+    pattern = pattern[1:] if pattern.startswith("*") else pattern
+    return f"{HOME.as_posix()}/" + pattern.replace("*", "x")
+
+
+def test_every_secret_and_owner_run_path_of_the_main_rules_is_refused():
+    """The floor takes the same lists as the main rules, so a path added there is refused here."""
+    raw = json.loads(permissions.TABLE.read_text(encoding="utf-8"))
+    paths = raw["secrets"]["files"] + raw["what later runs as the owner"]["home"]
+    permission = opencode_floor.floor(HOME)["permission"]
+    for tool in ("read", "edit"):
+        allowed = [p for p in paths if opencode_decides(permission[tool], example(p)) != "deny"]
+        assert allowed == [], tool
 
 
 def test_a_refusal_comes_after_the_general_rule_so_it_wins():

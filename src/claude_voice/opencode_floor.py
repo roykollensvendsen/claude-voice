@@ -32,7 +32,21 @@ PRIVATE = (
     ".cache/opencode",
     ".config/claude-voice",
     ".local/state/claude-voice",
+    ".local/share/claude-voice",
+    ".gnupg",
 )
+#: The main rules, whose secret files and owner-run paths the floor refuses too.
+RULES = Path(__file__).with_name("permissions.json")
+
+
+def _from_rules(home: Path) -> list[str]:
+    """The main rules' secret files and owner-run home paths, as OpenCode patterns. In those,
+    `*` crosses folders, so a secret file's leading `*` stands anywhere, as in the main rules."""
+    raw = json.loads(RULES.read_text(encoding="utf-8"))
+    secrets = list(raw["secrets"]["files"])
+    owner_run = [f"{home.as_posix()}/{path}" for path in raw["what later runs as the owner"]["home"]]
+    return secrets + owner_run
+
 
 #: OpenCode's session ids, and nothing that could name another file.
 SESSION_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
@@ -47,6 +61,8 @@ def floor(home: Path) -> dict[str, Any]:
         place = f"{home.as_posix()}/{folder}"
         # RULE: every folder that runs as the owner is refused to reads and edits
         refused |= {place: "deny", f"{place}/**": "deny"}
+    # RULE: every secret and owner-run path of the main rules is refused
+    refused |= dict.fromkeys(_from_rules(home), "deny")
     return {
         "$schema": SCHEMA,
         "permission": {
