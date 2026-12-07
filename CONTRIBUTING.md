@@ -168,7 +168,10 @@ nothing on it ([ADR-CV-021](decisions/ADR-CV-021-the-test-suite-has-no-time-cap.
    A safety hook refuses a command when it fails while checking it. In the
    tests, a fixture in `tests/conftest.py` makes that failure raise instead, so
    a broken check never passes for a rule's refusal. Only a test of the failure
-   itself is marked `@pytest.mark.crash_path`, and it asserts the failure's reason.
+   itself is marked `@pytest.mark.crash_path`. It checks the refusal through
+   `crash_refused` from `tests/crash_refusal.py`, naming the failure's kind; a
+   marked test that never calls it fails. Every test that runs a hook stays
+   under `tests/`, where the fixture is.
 
    A row has a file of its own, named after the rule, in a folder that is the
    whole path of the file it switches off: `# RULE: a write is kept` in
