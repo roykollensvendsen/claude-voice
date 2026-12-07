@@ -213,9 +213,9 @@ def test_choosing_the_reason_never_undoes_a_refusal(tmp_root, tmp_path, monkeypa
     hook_input["tool_input"]["command"] = "eval " * 2000 + "opencode run x"
     said = session_hook.answer(hook_input, tmp_root=tmp_root, repos=OWN, terms=None)["hookSpecificOutput"]
     assert said["permissionDecision"] == "deny"
-    assert said["permissionDecisionReason"]
-    if broken:
-        assert said["permissionDecisionReason"] == session_hook.REASONS[session_hook.DENY]
+    # The plain reason, never the one the hook gives when it fails: the reason was chosen.
+    chosen = session_hook.REASONS[session_hook.DENY] if broken else session_hook.NESTED_REFUSED
+    assert said["permissionDecisionReason"] == chosen
     assert not (tmp_path / ".local" / "state" / "claude-voice" / "boxes.jsonl").exists()
 
 
