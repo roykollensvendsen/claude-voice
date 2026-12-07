@@ -1,0 +1,5 @@
+[[rule]]
+name = "a guard that cannot decide refuses and says what to do"
+file = "src/claude_voice/guard.py"
+find = '^        return _crashed\(type\(failed\)\.__name__\)$'
+replace = '        return {}'
