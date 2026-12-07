@@ -1,5 +1,6 @@
 """The edges of reading and reaching sessions: broken lines, missing files, failed starts and stops."""
 
+import asyncio
 import json
 import logging
 import signal
@@ -308,6 +309,34 @@ async def test_a_stop_claude_refuses_says_why(started):
     started.procs += [Proc(out=b"[]"), Proc(code=4)]
     with pytest.raises(RuntimeError, match="claude stop exited 4"):
         await transcripts.stop_background("session-long-id")
+
+
+async def test_a_start_and_a_stop_wait_a_minute_and_say_only_the_end_of_what_claude_printed(started, monkeypatch):
+    waits = []
+
+    async def wait_for(work, seconds):
+        waits.append(seconds)
+        return await work
+
+    monkeypatch.setattr(transcripts.asyncio, "wait_for", wait_for)
+    printed = b"  " + b"x" * 400 + b"the end\n"
+    started.procs.append(Proc(out=printed, code=1))
+    with pytest.raises(RuntimeError) as start:
+        await transcripts.start_background("/work", "worker")
+    started.procs += [Proc(out=b"[]"), Proc(out=printed, code=1)]
+    with pytest.raises(RuntimeError) as stop:
+        await transcripts.stop_background("session-long-id")
+    assert str(start.value) == str(stop.value) == "x" * 293 + "the end"
+    assert waits == [60, 60, 60]
+    pipes = {
+        "stdin": asyncio.subprocess.DEVNULL,
+        "stdout": asyncio.subprocess.PIPE,
+        "stderr": asyncio.subprocess.STDOUT,
+    }
+    argv, how = started.calls[0]
+    assert {k: v for k, v in how.items() if k != "env"} == {"cwd": "/work", **pipes}
+    assert "CLAUDE_CODE_SESSION_ID" not in how["env"]
+    assert started.calls[2] == (("/bin/claude", "stop", "session-"), pipes)
 
 
 def test_a_window_is_stopped_by_ending_its_process_and_never_without_one(monkeypatch):
