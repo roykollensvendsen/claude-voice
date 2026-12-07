@@ -115,6 +115,25 @@ def test_after_a_launcher_only_the_program_it_runs_is_judged(tmp_root, command):
     assert decide(command, tmp_root) is None
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        "timeout --signal KILL 5 opencode run x",
+        "sudo --user root opencode run x",
+        "env --chdir /tmp opencode run x",
+        "sudo -E opencode run x",
+        "sudo -k opencode run x",
+        "time -p opencode run x",
+        "xargs -o opencode run x",
+        "unbuffer -p opencode run x",
+        "taskset -c 0-3 opencode run x",
+        "sudo --chroot /srv opencode run x",
+    ],
+)
+def test_an_option_a_launcher_may_give_a_value_or_not_is_judged_both_ways(tmp_root, command):
+    assert decide(command, tmp_root) == "deny"
+
+
 def test_the_refusal_says_opencode_acts_as_the_owner(tmp_root):
     hook_input = {"tool_name": "Bash", "session_id": SID, "cwd": "/", "tool_input": {"command": "opencode api x"}}
     said = session_hook.answer(hook_input, tmp_root=tmp_root, repos=OWN, terms=None)
