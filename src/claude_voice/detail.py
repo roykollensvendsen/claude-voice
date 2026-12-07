@@ -59,15 +59,28 @@ def _blocks(entry: dict[str, Any]) -> list[dict[str, Any]]:
     return [b for b in content if isinstance(b, dict)] if isinstance(content, list) else []
 
 
+def _owner_turn(entry: dict[str, Any]) -> bool:
+    """A user entry the owner wrote: not a notice Claude Code marks, and not a helper's own turn."""
+    return entry.get("type") == "user" and not entry.get("isMeta") and not entry.get("isSidechain")
+
+
+def _text_parts(content: list[Any]) -> str | None:
+    """The text of a turn that comes in parts, or None when it carries a tool's result."""
+    blocks = [b for b in content if isinstance(b, dict)]
+    if any(b.get("type") == "tool_result" for b in blocks):
+        return None
+    return " ".join(str(b.get("text", "")) for b in blocks if b.get("type") == "text")
+
+
 def _typed(entry: dict[str, Any]) -> str | None:
     """What the owner typed in a user entry, or None for tool results and notices."""
-    if entry.get("type") != "user" or entry.get("isMeta") or entry.get("isSidechain"):
+    if not _owner_turn(entry):
         return None
     content = (entry.get("message") or {}).get("content")
     if isinstance(content, list):
-        if any(b.get("type") == "tool_result" for b in content if isinstance(b, dict)):
+        content = _text_parts(content)
+        if content is None:
             return None
-        content = " ".join(str(b.get("text", "")) for b in content if isinstance(b, dict) and b.get("type") == "text")
     text = str(content or "").strip()
     # Notices Claude Code writes as user turns (task notifications, commands) start with a tag.
     return text if text and not text.startswith("<") else None
