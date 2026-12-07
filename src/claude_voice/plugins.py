@@ -402,7 +402,7 @@ def _write(name: str, entry: dict[str, Any], path: Path | None) -> None:
 def _save(target: Path, body: dict[str, Any]) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     spare = target.with_name(target.name + ".tmp")
-    spare.write_text(json.dumps(body, indent=2) + "\n", encoding="utf-8")
+    spare.write_text(json.dumps(body, indent=2) + "\n", encoding="utf-8", newline="")
     os.chmod(spare, 0o600)
     os.replace(spare, target)
 
