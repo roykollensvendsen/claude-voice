@@ -964,7 +964,7 @@ def _session_hooks(folders: list[Path], env: Mapping[str, str]) -> dict[Path, st
 
 def hook_check_command(folders: list[Path], env: Mapping[str, str]) -> int:
     """Run the session hook written in each repository once, and say whether it answers."""
-    from . import hook_entry, permissions, session_hook
+    from . import permissions, session_hook
 
     folders = _the_clones(folders, env)
     if not folders:
@@ -975,9 +975,8 @@ def hook_check_command(folders: list[Path], env: Mapping[str, str]) -> int:
             written = permissions.written_hook(permissions._read(folder / permissions.SETTINGS))
         except permissions.PermissionsError:
             written = None
-        # RULE: a session hook written in its old form is named with the fix, never as fine
-        if written and hook_entry.session_hook_form(written) == "old":
-            sys.stdout.write(f"{folder}: {OLD_HOOK}\n")
+        if trouble := start_file_trouble(written):
+            sys.stdout.write(f"{folder}: {trouble}\n")
             code = 1
             continue
         found = session_hook.self_check(shlex.split(written)) if written else None
@@ -1040,6 +1039,20 @@ OLD_HOOK = (
     "its session hook is written in the old form, without the start file that refuses when the hook "
     "cannot load. Fix: run `claude-voice permissions` to write it again."
 )
+
+
+def start_file_trouble(written: str | None) -> str | None:
+    """What is wrong with a written session hook's start file, with the fix; None when nothing is.
+    The place is judged by the very function the push guard runs, never by a copy of it."""
+    from . import hook_entry
+
+    form = hook_entry.session_hook_form(written or "")
+    # RULE: a session hook written in its old form is named with the fix, never as fine
+    if form == "old":
+        return OLD_HOOK
+    why = hook_entry.unsafe_place(shlex.split(written or "")[2]) if form == "new" else None
+    # RULE: a start file under a link or a linked worktree is named with the fix
+    return f"the hooks' start file cannot load the push guard ({why}). Fix: {hook_entry.PLACE_FIX}." if why else None
 
 
 def _read_from_terminal(prompt: str) -> str:

@@ -1,0 +1,5 @@
+[[rule]]
+name = "the doctor names a start file under a link or a linked worktree"
+file = "src/claude_voice/doctor.py"
+find = '^    ok = why is None$'
+replace = '    ok = True'
