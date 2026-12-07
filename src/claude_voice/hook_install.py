@@ -110,8 +110,42 @@ def committed_on_main(folder: Path) -> None:
     if branch != "main":
         raise Refused(f"{folder} is on {branch or 'no branch'}, not main; switch it to main first")
     # RULE: the phone hook is installed only as it is committed
-    if _git(folder, "status", "--porcelain", "--", HOOK.as_posix()) != "":
+    if not _same_as_committed(folder):
         raise Refused(f"{folder / HOOK} differs from what is committed; restore it first")
+
+
+def _committed_bytes(folder: Path) -> bytes | None:
+    """The hook as HEAD holds it, byte for byte, or None when HEAD holds no hook or git failed."""
+    try:
+        done = safe_git.run(
+            "-C",
+            str(folder),
+            "show",
+            "--no-textconv",
+            f"HEAD:{HOOK.as_posix()}",
+            capture_output=True,
+            timeout=30,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def _same_as_committed(folder: Path) -> bool:
+    """Whether the hook's bytes are the committed bytes.
+
+    A carriage return just before a line's end is not a change. A Windows clone checks text out
+    with CRLF, and this check reads no system config to learn that. Any other change counts."""
+    committed = _committed_bytes(folder)
+    # RULE: the phone hook installed has a committed copy to match
+    if committed is None:
+        return False
+    try:
+        written = (folder / HOOK).read_bytes()
+    except OSError:
+        return False
+    return written.replace(b"\r\n", b"\n") == committed.replace(b"\r\n", b"\n")
 
 
 #: Why a settings file is refused: it is neither of the two the hook may go into.

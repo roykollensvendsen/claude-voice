@@ -1,0 +1,5 @@
+[[rule]]
+name = "the phone hook installed has a committed copy to match"
+file = "src/claude_voice/hook_install.py"
+find = '^\s*if committed is None:$'
+replace = 'if False:'
