@@ -992,7 +992,7 @@ def hook_check_command(folders: list[Path], env: Mapping[str, str]) -> int:
             sys.stdout.write(f"{folder}: the session hook {said}\n")
             continue
         detail = found["detail"] if found else "no session hook is written"
-        sys.stdout.write(f"{folder}: {detail}. Fix: run `claude-voice permissions` to write it again.\n")
+        sys.stdout.write(f"{folder}: {detail}. {REWRITE}\n")
         code = 1
     return code
 
@@ -1041,6 +1041,8 @@ NO_REPOS = (
     "Fix: add this folder to its programme's component in org.toml, with the component's remotes, "
     "then run `claude-voice permissions` again."
 )
+#: The fix for a session hook that is missing or not of the shape the bridge writes.
+REWRITE = "Fix: run `claude-voice permissions` to write it again."
 #: Said of a folder whose settings start another hook where the session hook belongs.
 MISPLACED = (
     "its settings start the {kind} where only the session hook belongs, so it judges every command here. "

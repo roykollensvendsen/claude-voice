@@ -109,8 +109,11 @@ def _with_start_file(tmp_path):
 
 
 def _hook_starts(clone, start):
+    _hook_written(clone, f"python3 -I {start} session --repos a/b")
+
+
+def _hook_written(clone, command):
     (clone / ".claude").mkdir(exist_ok=True)
-    command = f"python3 -I {start} session --repos a/b"
     settings = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": command}]}]}}
     (clone / ".claude" / "settings.local.json").write_text(json.dumps(settings), encoding="utf-8")
 
@@ -183,9 +186,33 @@ def test_an_update_stops_before_the_merge_when_the_settings_cannot_be_read(tmp_p
 
 def test_an_update_whose_settings_name_no_session_hook_goes_ahead(tmp_path):
     origin, clone = _with_start_file(tmp_path)
+    _hook_written(clone, "echo another tool's own hook")
     new = commit(origin, "b")
     outcome, _ = run(clone, tmp_path, Service())
     assert outcome["result"] == "updated" and git(clone, "rev-parse", "HEAD") == new
+
+
+@pytest.mark.parametrize(
+    ("check", "written", "fix"),
+    [
+        ("old-form", "python3 -I {clone}/src/claude_voice/session_hook.py --repos a/b", "write it again"),
+        ("misplaced", "python3 -I {clone}/src/claude_voice/hook_entry.py guard", "remove that hook"),
+        ("unknown", "python3 {clone}/src/claude_voice/hook_entry.py session --repos a/b", "write it again"),
+    ],
+)
+def test_an_update_stops_before_the_merge_when_the_session_slot_holds_no_hook_it_can_judge(
+    tmp_path, check, written, fix
+):
+    """Only the exact command the bridge writes names a start file the update can check; the
+    old form, a guard in the session's place, or a command of another shape would be a guess."""
+    origin, clone = _with_start_file(tmp_path)
+    _hook_written(clone, written.format(clone=clone))
+    before = git(clone, "rev-parse", "HEAD")
+    commit(origin, "b")
+    service = Service()
+    outcome, steps = run(clone, tmp_path, service)
+    _stopped_untouched(clone, before, outcome, steps, check)
+    assert fix in outcome["detail"] and "claude-voice permissions" in outcome["detail"]
 
 
 def _turn_into(path, kind):

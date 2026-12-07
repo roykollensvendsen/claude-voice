@@ -201,6 +201,39 @@ def _not_plain(repo: Path, target: str, start: str) -> list[str]:
     return [path for path in wanted if modes.get(path) not in PLAIN]
 
 
+#: The files a hook command of the bridge's own starts; a command naming one is ours.
+OWN_HOOK_FILES = ("hook_entry.py", "session_hook.py")
+
+
+def _hook_commands(settings: dict[str, Any]) -> list[str]:
+    """Every command these settings run before a tool."""
+    entries = (settings.get("hooks") or {}).get("PreToolUse") or []
+    return [str(hook.get("command", "")) for entry in entries for hook in entry.get("hooks") or []]
+
+
+def _names_own_hook(command: str) -> bool:
+    """Whether a command names a file only the bridge's own hooks start, whatever its shape."""
+    from . import hook_entry
+
+    return any(Path(word).name in OWN_HOOK_FILES for word in hook_entry._words(command) or command.split())
+
+
+def _slot_trouble(settings: dict[str, Any], written: str | None) -> tuple[str, str] | None:
+    """Why the session slot holds no hook whose start file the update can check, with the fix
+    hook-check gives; None when it holds the bridge's own new form, or nothing of ours at all."""
+    from . import cli, hook_entry, permissions
+
+    if hook_entry.session_hook_form(written or "") == "old":
+        return "old-form", cli.OLD_HOOK
+    if kind := permissions.misplaced_hook(settings):
+        return "misplaced", cli.MISPLACED.format(kind=hook_entry.HOOKS[kind])
+    ours = [] if written else [command for command in _hook_commands(settings) if _names_own_hook(command)]
+    # RULE: an update whose settings name no session hook goes ahead
+    if not ours:
+        return None
+    return "unknown", f"the session hook {ours[0]!r} is not the shape the bridge writes. {cli.REWRITE}"
+
+
 def start_file_place(repo: Path, target: str) -> tuple[str, str] | None:
     """Which check the start file this clone's session hook names fails, and why; None when all
     pass. It runs before the merge, so an update that would leave both hooks refusing every
@@ -208,11 +241,14 @@ def start_file_place(repo: Path, target: str) -> tuple[str, str] | None:
     from . import hook_entry, permissions
 
     try:
-        written = permissions.written_hook(permissions._read(repo / permissions.SETTINGS))
+        settings = permissions._read(repo / permissions.SETTINGS)
     except permissions.PermissionsError as exc:
         # Unreadable settings leave the start file the sessions run unknown; going ahead is a guess.
         # RULE: an update stops before the merge when the settings cannot be read
         return "settings", f"{repo / permissions.SETTINGS} cannot be read ({exc}), so the start file is unknown"
+    written = permissions.written_hook(settings)
+    if trouble := _slot_trouble(settings, written):
+        return trouble
     start = hook_entry.start_path(written or "", "session")
     if not start:
         return None  # these settings name no session hook, so the merge cannot break one

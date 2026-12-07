@@ -1,0 +1,5 @@
+[[rule]]
+name = "an update whose settings name no session hook goes ahead"
+file = "src/claude_voice/updater.py"
+find = '^    if not ours:$'
+replace = '    if False:'
