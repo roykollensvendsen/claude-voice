@@ -187,4 +187,4 @@ def accept(
         files[str(item.path)] = {"sha256": item.sha256, "source": source, "at": when}
     target = (record or RECORD).expanduser()
     safefile.private_folder(target.parent, narrow=False)
-    safefile.replace(target, json.dumps({"files": files}, indent=2, sort_keys=True) + "\n")
+    safefile.replace(target, (json.dumps({"files": files}, indent=2, sort_keys=True) + "\n").encode("utf-8"))

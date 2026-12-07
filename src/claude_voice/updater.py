@@ -344,7 +344,7 @@ class TestRuns:
             # RULE: a sixth recorded run pushes out the oldest
             runs = [*self.seconds(), self.ran][-KEPT_RUNS:]
             self.path.expanduser().parent.mkdir(parents=True, exist_ok=True)
-            safefile.replace(self.path.expanduser(), json.dumps(runs) + "\n")
+            safefile.replace(self.path.expanduser(), (json.dumps(runs) + "\n").encode("utf-8"))
 
 
 def run_tests(repo: Path, keep: Path, runs: TestRuns | None = None) -> tuple[bool, str]:
@@ -361,11 +361,11 @@ def run_tests(repo: Path, keep: Path, runs: TestRuns | None = None) -> tuple[boo
         done = cpu_watch.run(command, repo, cap=cap)
         used = _children_cpu() - before
     except (OSError, subprocess.SubprocessError) as exc:
-        safefile.replace(keep, str(exc))
+        safefile.replace(keep, str(exc).encode("utf-8"))
         return False, str(exc)
     said = f"{done.output.rstrip()}\n{done.note}\n".lstrip() if done.note else done.output
     # RULE: the kept test run names its cap and where it came from
-    safefile.replace(keep, f"{source}\n{said}")
+    safefile.replace(keep, f"{source}\n{said}".encode())
     # RULE: only a test run that passed and was not stopped is recorded
     if runs is not None and done.code == 0 and not done.note and _good(used):
         runs.ran = used

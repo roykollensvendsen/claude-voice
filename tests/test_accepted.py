@@ -243,8 +243,47 @@ def test_the_accepted_copy_is_the_shown_bytes_exactly(tmp_path, state, monkeypat
     file.write_bytes(b'{"permissions": {"allow": ["Bash(ls*)"]}}\r\n')
     accept_all(tmp_path)
     assert (state / "accepted" / accepted.sha256(file.read_bytes())).read_bytes() == file.read_bytes()
-    safefile.replace(tmp_path / "plain.txt", "a\nb\n")
-    assert (tmp_path / "plain.txt").read_bytes() == b"a\r\nb\r\n"  # text still gets the system's endings
+
+
+def test_safefile_writes_bytes_only_so_no_line_ending_is_ever_changed(tmp_path, monkeypatch):
+    from claude_voice import safefile
+
+    monkeypatch.setattr(safefile.os, "linesep", "\r\n")  # as on Windows
+    safefile.replace(tmp_path / "plain.txt", b"a\nb\n")
+    assert (tmp_path / "plain.txt").read_bytes() == b"a\nb\n"
+    with pytest.raises(TypeError, match="takes bytes"):
+        safefile.replace(tmp_path / "plain.txt", "a\nb\n")  # type: ignore[arg-type]
+    assert (tmp_path / "plain.txt").read_bytes() == b"a\nb\n"
+
+
+def test_the_record_is_written_with_lf_on_every_system(tmp_path, state, monkeypatch):
+    from claude_voice import safefile
+
+    monkeypatch.setattr(safefile.os, "linesep", "\r\n")  # as on Windows
+    settings(tmp_path, {"permissions": {"allow": ["Bash(ls*)"]}})
+    accept_all(tmp_path)
+    assert b"\r" not in accepted.RECORD.read_bytes()
+
+
+def crlf_checkout(repo: Path, body: bytes) -> Path:
+    """A rights file as a Windows checkout with autocrlf=true leaves it: each line ends in CRLF."""
+    file = repo / ".claude" / "settings.local.json"
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_bytes(body.replace(b"\n", b"\r\n"))
+    return file
+
+
+def test_an_untouched_crlf_checkout_is_not_shown_again(tmp_path, state):
+    crlf_checkout(tmp_path, b'{\n  "permissions": {"allow": ["Bash(ls*)"]}\n}\n')
+    accept_all(tmp_path)
+    assert accepted.show(tmp_path, accepted.RECORD, accepted.COPIES) == []
+
+
+def test_an_edit_to_a_crlf_checkout_is_still_shown(tmp_path, state):
+    crlf_checkout(tmp_path, b'{\n  "permissions": {"allow": ["Bash(ls*)"]}\n}\n')
+    accept_all(tmp_path)
+    crlf_checkout(tmp_path, b'{\n  "permissions": {"allow": ["Bash(ls*)", "Bash(curl *)"]}\n}\n')
+    assert kinds(tmp_path) == [(accepted.WIDENS, "+ allow Bash(curl *)")]
 
 
 # -- several repositories at once ------------------------------------------------------

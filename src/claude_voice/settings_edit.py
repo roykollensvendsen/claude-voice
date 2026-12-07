@@ -61,7 +61,7 @@ def _save(path: Path, raw: dict[str, Any], now: datetime | None = None) -> None:
         safefile.backup(path, now or datetime.now())
     else:
         path.parent.mkdir(parents=True, exist_ok=True)
-    safefile.replace(path, tomlkit.dumps(raw))  # tomlkit keeps the owner's comments and order
+    safefile.replace(path, tomlkit.dumps(raw).encode("utf-8"))  # tomlkit keeps the owner's comments and order
 
 
 def value_of(text: str) -> Any:

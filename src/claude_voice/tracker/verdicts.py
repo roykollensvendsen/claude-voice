@@ -159,5 +159,5 @@ def claim(path: Path, by: str, head: str, at: str) -> bool:
     if body.get("verdict") == "approve" and body.get("head") == head:
         return False
     body.update(by=by, verdict="reviewing", head=head, at=at)
-    safefile.replace(path, json.dumps(body, indent=2) + "\n")
+    safefile.replace(path, (json.dumps(body, indent=2) + "\n").encode("utf-8"))
     return True

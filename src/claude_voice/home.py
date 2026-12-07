@@ -55,7 +55,7 @@ def write(home: Path, position: dict[str, float], say: Callable[[str], None]) ->
     target = path(home)
     if safefile.private_folder(target.parent):
         say(f"Narrowed ~/.config/{FOLDER} to owner-only (0700); others could list it.")
-    safefile.replace(target, text(position))
+    safefile.replace(target, text(position).encode("utf-8"))
     return target
 
 

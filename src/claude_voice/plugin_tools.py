@@ -75,7 +75,7 @@ def from_manifest(
         raise Refused(f"{name}'s manifest has none of its tools left; that is the owner's to settle")
     kept = _backup(config, home / BACKUPS, now or datetime.now())
     table["tools"] = after
-    safefile.replace(config, _dumped(raw))
+    safefile.replace(config, _dumped(raw).encode("utf-8"))
     return [
         f"{name}: tools = {list(spec.tools)} -> {after}",
         "New tools wait for the owner's approval; nothing was approved.",

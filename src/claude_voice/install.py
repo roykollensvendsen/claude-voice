@@ -245,11 +245,11 @@ class Run:
         if safefile.private_folder(path.parent, narrow):
             self.note(f"narrowed {self.shown(path.parent)} to owner-only (0700); others could list it.")
         if old is None:
-            safefile.replace(path, new)
+            safefile.replace(path, new.encode("utf-8"))
             self.outcome.changes.append(Change("new", shown, f"rm {shown}"))
             return
         spare = safefile.backup(path, self.now)
-        safefile.replace(path, new)
+        safefile.replace(path, new.encode("utf-8"))
         self.note(f"backup: {self.shown(spare)}")
         self.outcome.changes.append(Change("changed", shown, f"cp {self.shown(spare)} {shown}"))
 

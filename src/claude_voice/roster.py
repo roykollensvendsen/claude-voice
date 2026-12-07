@@ -390,5 +390,5 @@ def write(path: Path, rows: Iterable[Row]) -> bool:
     except FileNotFoundError:
         pass
     safefile.private_folder(path.parent, narrow=False)
-    safefile.replace(path, text)
+    safefile.replace(path, text.encode("utf-8"))
     return True

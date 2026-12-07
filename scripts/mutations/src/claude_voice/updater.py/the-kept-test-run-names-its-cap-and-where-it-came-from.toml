@@ -1,5 +1,5 @@
 [[rule]]
 name = "the kept test run names its cap and where it came from"
 file = "src/claude_voice/updater.py"
-find = '^    safefile\.replace\(keep, f"\{source\}\\n\{said\}"\)$'
-replace = '    safefile.replace(keep, said)'
+find = '^    safefile\.replace\(keep, f"\{source\}\\n\{said\}"\.encode\(\)\)$'
+replace = '    safefile.replace(keep, said.encode())'

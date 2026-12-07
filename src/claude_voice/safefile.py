@@ -60,18 +60,22 @@ def _owned(path: Path) -> bool:
     return path.stat().st_uid == os.getuid()
 
 
-def replace(path: Path, text: str | bytes) -> None:
-    """Write `text` as the whole of `path`, owner-only, or leave the old file as it was.
-    Bytes are written exactly as they are, with no line endings changed on Windows."""
+def replace(path: Path, body: bytes) -> None:
+    """Write `body` as the whole of `path`, owner-only, or leave the old file as it was.
+
+    It takes bytes only and writes them exactly, so no line ending is changed on any system.
+    A caller encodes its text itself, with "\\n" as every reader here expects."""
+    # RULE: safefile writes bytes only, so no line ending is ever changed
+    if not isinstance(body, bytes):
+        raise TypeError(f"safefile.replace takes bytes, not {type(body).__name__}; encode the text first")
     real = target(path)
     fd, spare = tempfile.mkstemp(dir=real.parent, prefix=f".{real.name}.", suffix=".tmp")
     try:
         with os.fdopen(fd, "wb") as f:
-            text = text if isinstance(text, bytes) else text.replace("\n", os.linesep).encode("utf-8")
             if sys.platform != "win32":  # Windows has no owner-only mode to set
                 # RULE: a written file is readable by its owner alone
                 os.fchmod(f.fileno(), 0o600)
-            f.write(text)
+            f.write(body)
             f.flush()
             os.fsync(f.fileno())
         os.replace(spare, real)

@@ -1,0 +1,5 @@
+[[rule]]
+name = "safefile writes bytes only, so no line ending is ever changed"
+file = "src/claude_voice/safefile.py"
+find = '^        raise TypeError\(f"safefile\.replace takes bytes.*$'
+replace = '        body = body.replace("\n", os.linesep).encode("utf-8")'

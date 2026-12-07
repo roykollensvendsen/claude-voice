@@ -45,7 +45,7 @@ def test_a_written_file_is_readable_by_its_owner_alone(tmp_path):
     target = tmp_path / "config.toml"
     target.write_text("old\n", encoding="utf-8")
     os.chmod(target, 0o644)
-    safefile.replace(target, "new\n")
+    safefile.replace(target, b"new\n")
     assert target.read_text(encoding="utf-8") == "new\n" and mode(target) == 0o600
 
 
@@ -55,16 +55,16 @@ def test_a_symlinked_file_is_written_only_at_a_regular_file_its_owner_owns(tmp_p
     real.write_text("old\n", encoding="utf-8")
     link = tmp_path / "config.toml"
     link.symlink_to(real)
-    safefile.replace(link, "new\n")
+    safefile.replace(link, b"new\n")
     assert link.is_symlink() and real.read_text(encoding="utf-8") == "new\n"  # the link stays a link
     dangling = tmp_path / "dangling.toml"
     dangling.symlink_to(tmp_path / "nowhere")
     with pytest.raises(Unsafe):
-        safefile.replace(dangling, "x")
+        safefile.replace(dangling, b"x")
     folder = tmp_path / "folder.toml"
     folder.symlink_to(real.parent)
     with pytest.raises(Unsafe):
-        safefile.replace(folder, "x")
+        safefile.replace(folder, b"x")
     assert not (tmp_path / "nowhere").exists()
 
 
@@ -78,7 +78,7 @@ def test_a_temporary_file_is_removed_when_a_write_fails(tmp_path, monkeypatch, f
 
     monkeypatch.setattr(os, "fsync", broken)
     with pytest.raises(type(failure)):
-        safefile.replace(target, "new\n")
+        safefile.replace(target, b"new\n")
     assert target.read_text(encoding="utf-8") == "old\n"  # whole or not at all
     assert [p.name for p in tmp_path.iterdir()] == ["config.toml"]
 
