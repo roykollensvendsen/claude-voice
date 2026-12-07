@@ -126,23 +126,31 @@ def session_hook_form(command: str) -> str | None:
     """Which form of the session hook a whole written command is: "new" through this file,
     "old" when it names the hook's own file, or None when it is not the session hook at all.
     The whole command must have the shape the bridge writes; a name found inside it is not enough."""
-    try:
-        words = shlex.split(command)
-    except ValueError:
+    found = _form_and_options(command)
+    if found is None:
         return None
-    if len(words) < 3 or words[1] != "-I":
-        return None
-    name = Path(words[2]).name
-    if name == "hook_entry.py" and words[3:4] == ["session"]:
-        form, rest = "new", words[4:]
-    elif name == "session_hook.py":
-        form, rest = "old", words[3:]
-    else:
-        return None
+    form, rest = found
     # RULE: only the whole command the bridge writes counts as the session hook
     if len(rest) % 2 or any(flag not in SESSION_OPTIONS for flag in rest[::2]):
         return None
     return form
+
+
+def _form_and_options(command: str) -> tuple[str, list[str]] | None:
+    """The form a command's start names, and the words after it, when it starts as the bridge writes it."""
+    words = _words(command)
+    shape = [Path(word).name for word in words[2:4]] if words[1:2] == ["-I"] else []
+    if shape == ["hook_entry.py", "session"]:
+        return "new", words[4:]
+    return ("old", words[3:]) if shape[:1] == ["session_hook.py"] else None
+
+
+def _words(command: str) -> list[str]:
+    """The command's words as the shell splits them; none when it cannot be split."""
+    try:
+        return shlex.split(command)
+    except ValueError:
+        return []
 
 
 def is_session_hook(command: str) -> bool:
