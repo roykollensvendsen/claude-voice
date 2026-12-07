@@ -165,6 +165,10 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `phone-hook install` no longer refuses a clean Windows clone whose hook is checked out
+  with CRLF line endings. It compares the hook's bytes with the committed ones, and a
+  carriage return just before a line's end is not a change. Any other change is still
+  refused, and so are a hook with no committed copy and a hook that is a link (#659).
 - Choosing a session from the page with no session named now answers 400 and says how to ask,
   instead of a 404 for a session called "". The earlier choice stays (#660).
 - A hook that refuses because it failed no longer makes a folder named `~` when no home
