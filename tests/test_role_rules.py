@@ -107,5 +107,5 @@ def test_the_pack_denies_are_added_beside_the_guards_other_permissions(pins, mon
 def test_the_push_guard_stays_for_a_role_that_asks_for_it(pins):
     found = settings({"name": "contribute", "guard": True, "upstream": "owner/repo"}, pins)
     (guard,) = [h["command"] for m in found["hooks"]["PreToolUse"] for h in m["hooks"]]
-    assert "claude_voice.guard --upstream owner/repo" in guard
+    assert "hook_entry.py guard --upstream owner/repo" in guard
     assert hooks(found, "SessionStart")
