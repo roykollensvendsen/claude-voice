@@ -1,5 +1,5 @@
 [[rule]]
 name = "the command line a launcher takes as a value is judged as a command"
 file = "src/claude_voice/session_hook.py"
-find = '^            if depth < 3 and any\(runs_opencode\(line, depth \+ 1\) for line in _command_values\(words, at\)\):$'
-replace = '            if False:'
+find = '^    return any\(runs_opencode\(line, depth \+ 1\) for line in lines\)$'
+replace = '    return False'
