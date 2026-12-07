@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from crash_refusal import crash_refused
+from crash_guard import crash_refused
 
 from claude_voice import boxes, crash_line, doctor, guard
 
