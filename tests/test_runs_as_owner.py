@@ -8,12 +8,12 @@ the stated carve-outs hold.
 
 from __future__ import annotations
 
+import ast
 import sys
 from pathlib import Path
 
 import pytest
 from test_permissions import apply, decision, read
-from test_session_hook import imports_beyond_the_standard_library
 
 import claude_voice
 from claude_voice import permissions, role_up
@@ -210,6 +210,8 @@ OWNER_RUN = [
     "src/claude_voice/shell_text.py",
     "src/claude_voice/phone_hook.py",
     "src/claude_voice/hook_entry.py",
+    "src/claude_voice/guard.py",
+    "src/claude_voice/home_repo.py",
 ]
 
 
@@ -222,11 +224,91 @@ def test_what_runs_from_the_owners_own_checkout_is_refused_there_but_not_in_a_wo
     assert not any(_covers(rule, f"Edit(/{worktree})") for rule in rules.deny)
 
 
-@pytest.mark.parametrize("hook", ["session_hook", "phone_hook", "literal_gh", "org_rules", "hook_entry"])
-def test_every_bridge_file_a_hook_loads_is_refused_in_the_owners_own_checkout(hook):
-    """A hook runs as the owner, so each file it loads beside it is as much the owner's as the hook."""
-    loaded, _ = imports_beyond_the_standard_library(Path(claude_voice.__file__).parent, hook)
-    assert {f"src/claude_voice/{name.replace('.', '/')}.py" for name in loaded} <= set(OWNER_RUN)
+PACKAGE = Path(claude_voice.__file__).parent
+#: Each file Claude Code or a role's start runs as the owner, as a hook.
+HOOK_STARTS = ["hook_entry", "phone_hook", "literal_gh", "org_rules"]
+#: Calls that load a bridge file named by a written-out string: a module name or a file name.
+LOADING_CALLS = {"import_module", "with_name", "_beside"}
+
+
+def _module(folder: Path, name: str) -> str | None:
+    """The bridge file a dotted name inside the package loads: a module, or a subpackage's start."""
+    if (folder / f"{name.replace('.', '/')}.py").is_file():
+        return name
+    package = f"{name}.__init__" if name else "__init__"
+    return package if (folder / f"{package.replace('.', '/')}.py").is_file() else None
+
+
+def _named_by_import(name: str, node: ast.AST) -> list[str]:
+    """The dotted names, inside the package, that one import statement names."""
+    if isinstance(node, ast.ImportFrom) and node.level:
+        base = name.split(".")[: -node.level] if node.level > 0 else []
+        parent = ".".join([*base, node.module] if node.module else base)
+        return [parent] + [f"{parent}.{a.name}".lstrip(".") for a in node.names]
+    if isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] == "claude_voice":
+        parent = node.module.removeprefix("claude_voice").lstrip(".")
+        return [parent] + [f"{parent}.{a.name}".lstrip(".") for a in node.names]
+    if isinstance(node, ast.Import):
+        return [a.name.removeprefix("claude_voice").lstrip(".") for a in node.names if a.name.split(".")[0] == "claude_voice"]
+    return []
+
+
+def _named_by_call(node: ast.AST) -> list[str]:
+    """The dotted names a loading call writes out: import_module("claude_voice.x"), with_name("x.py")."""
+    if not isinstance(node, ast.Call) or getattr(node.func, "attr", getattr(node.func, "id", None)) not in LOADING_CALLS:
+        return []
+    words = [arg.value for arg in node.args if isinstance(arg, ast.Constant) and isinstance(arg.value, str)]
+    return [word.removeprefix("claude_voice.").removesuffix(".py") for word in words]
+
+
+def loaded_by(folder: Path, start: str) -> set[str]:
+    """Every bridge file a hook starting at `start` can load, followed all the way down: by any
+    import, relative or by the package's name, and by a module or file name written in a call.
+    The package's own start is always in it, since importing anything of the package runs it."""
+    seen: set[str] = set()
+    todo = [start, "__init__"]
+    while todo:
+        name = todo.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        tree = ast.parse((folder / f"{name.replace('.', '/')}.py").read_text(encoding="utf-8"))
+        scope = name.removesuffix(".__init__") + ".x" if name.endswith("__init__") else name
+        for node in ast.walk(tree):
+            for found in _named_by_import(scope, node) + _named_by_call(node):
+                todo += [module] if (module := _module(folder, found)) else []
+    return seen
+
+
+@pytest.mark.parametrize("start", HOOK_STARTS)
+def test_every_file_a_hook_loads_all_the_way_down_is_refused_in_the_owners_own_checkout(start):
+    """A hook runs as the owner, so each file it loads, and each file those load, is as much the
+    owner's as the hook itself."""
+    loaded = {f"src/claude_voice/{name.replace('.', '/')}.py" for name in loaded_by(PACKAGE, start)}
+    assert loaded - set(OWNER_RUN) == set()
+
+
+def test_the_start_file_reaches_both_hooks_and_what_they_load():
+    """Without this the walk could miss the hooks the start file loads by name, and pass on nothing."""
+    assert {"session_hook", "guard", "home_repo", "safe_git", "__init__"} <= loaded_by(PACKAGE, "hook_entry")
+
+
+@pytest.mark.parametrize(
+    ("files", "found"),
+    [
+        ({"hook.py": "from . import helper\n", "helper.py": ""}, {"hook", "helper"}),
+        ({"hook.py": "from claude_voice.helper import x\n", "helper.py": ""}, {"hook", "helper"}),
+        ({"hook.py": "import claude_voice.helper\n", "helper.py": ""}, {"hook", "helper"}),
+        ({"hook.py": "importlib.import_module('claude_voice.helper')\n", "helper.py": ""}, {"hook", "helper"}),
+        ({"hook.py": "Path(__file__).with_name('helper.py')\n", "helper.py": ""}, {"hook", "helper"}),
+        ({"hook.py": "from .sub import deep\n", "sub/__init__.py": "", "sub/deep.py": "from .. import helper\n", "helper.py": "from . import last\n", "last.py": ""}, {"hook", "sub.__init__", "sub.deep", "helper", "last"}),
+    ],
+)
+def test_the_walk_follows_every_way_a_bridge_file_is_loaded(tmp_path, files, found):
+    for name, text in {"__init__.py": "", **files}.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text, encoding="utf-8")
+    assert loaded_by(tmp_path, "hook") == found | {"__init__"}
 
 
 @pytest.mark.parametrize("command", ["crontab", "crontab -l", "crontab -e", "crontab -r", "crontab x", "crontab -"])
