@@ -322,6 +322,7 @@ PROPOSALS = {
     NOT_AUTO: "start this session in auto mode",
     NO_RULE: "an allow row for the shipped table, by a pull request, if a careful reviewer would just say yes",
     DENY_RULE: "a bug to report: a deny should never make a box",
+    session_hook.CRASH_CAUSE: "a bug to report: the session hook failed and refused the command",
 }
 
 
@@ -374,6 +375,21 @@ def _day_lines(file: Path, day: date, tz: tzinfo | None) -> list[dict[str, Any]]
         if when == day:
             found.append(line)
     return found
+
+
+def crashes_since(file: Path, since: datetime) -> int:
+    """How many refusals the session hook gave because it failed, at or after `since`, read from
+    the end of the log."""
+    count = 0
+    for raw in _tail(file.expanduser(), RECENT_BYTES).splitlines():
+        try:
+            line = json.loads(raw)
+            when = datetime.fromisoformat(str(line["at"]))
+        except (ValueError, KeyError, TypeError):
+            continue
+        # RULE: only hook crashes in the window are counted
+        count += line.get("cause") == session_hook.CRASH_CAUSE and when >= since
+    return count
 
 
 def report(file: Path, day: date, tz: tzinfo | None = None) -> str:

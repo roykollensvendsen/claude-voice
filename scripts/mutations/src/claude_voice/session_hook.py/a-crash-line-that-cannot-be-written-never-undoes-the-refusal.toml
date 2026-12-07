@@ -1,0 +1,5 @@
+[[rule]]
+name = "a crash line that cannot be written never undoes the refusal"
+file = "src/claude_voice/session_hook.py"
+find = '^    with contextlib\.suppress\(Exception\):$'
+replace = '    if True:'
