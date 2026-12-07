@@ -8,6 +8,8 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The push guard writes the same box log line when it refuses a command because it failed,
+  so the doctor counts its failures together with the session hook's.
 - Each command the session hook refuses because it failed leaves one line in the box log,
   with the session and what failed, never the command. The doctor flags three or more in
   an hour, and says to check the bridge log and tell the manager.
