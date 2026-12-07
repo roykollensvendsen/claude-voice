@@ -221,7 +221,10 @@ def start_file_place(repo: Path, target: str) -> tuple[str, str] | None:
     try:
         inside = Path(start).relative_to(os.path.realpath(repo)).as_posix()
     except ValueError:
-        return None  # a start file in another clone is not changed by this merge
+        inside = ""  # the update can vouch only for a start file inside the clone it changes
+    # RULE: an update stops before the merge when the start file lies outside this checkout
+    if not inside:
+        return "outside", f"the start file {start} lies outside this checkout; fix: {hook_entry.WRITTEN_FIX}"
     ok, _ = _git(repo, "rev-parse", "--verify", "--quiet", f"{target}:{inside}")
     # RULE: an update stops before the merge when the new version has no start file there
     if not ok:

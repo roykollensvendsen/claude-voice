@@ -1,0 +1,5 @@
+[[rule]]
+name = "an update stops before the merge when the start file lies outside this checkout"
+file = "src/claude_voice/updater.py"
+find = '^    if not inside:$'
+replace = '    if False:'
