@@ -210,6 +210,23 @@ def start_file_place(repo: Path, target: str) -> tuple[str, str] | None:
     return None
 
 
+def _merge(repo: Path, log: Log, place: Callable[[Path, str], tuple[str, str] | None]) -> dict[str, Any] | None:
+    """Merge the project's branch once the start file's checks pass; how the update ended when
+    a check or the merge stops it, and None when the merge went ahead."""
+    _, target = _git(repo, "rev-parse", "@{upstream}")
+    failed = place(repo, target)
+    if failed:
+        check, why = failed
+        log.step("start file", False, f"the {check} check failed: {why}")
+        return log.finish("stopped", f"The update changed nothing: the start file's {check} check failed ({why}).")
+    log.step("start file", True, "the session hook's start file is in a real place in the new version")
+    ok, out = _git(repo, "merge", "--ff-only", "@{upstream}")
+    if not ok:
+        log.step("pull", False, out)
+        return log.finish("stopped", "The local branch has moved apart from the project's; update it by hand.")
+    return None
+
+
 def run(
     repo: Path,
     log_path: Path,
@@ -243,18 +260,9 @@ def run(
         log.step("done", True, "already up to date")
         return log.finish("up_to_date", "Already the latest version.")
 
-    _, target = _git(repo, "rev-parse", "@{upstream}")
-    failed = place(repo, target)
-    if failed:
-        check, why = failed
-        log.step("start file", False, f"the {check} check failed: {why}")
-        return log.finish("stopped", f"The update changed nothing: the start file's {check} check failed ({why}).")
-    log.step("start file", True, "the session hook's start file is in a real place in the new version")
-
-    ok, out = _git(repo, "merge", "--ff-only", "@{upstream}")
-    if not ok:
-        log.step("pull", False, out)
-        return log.finish("stopped", "The local branch has moved apart from the project's; update it by hand.")
+    stopped = _merge(repo, log, place)
+    if stopped:
+        return stopped
     _, after = _git(repo, "rev-parse", "HEAD")
     log.body["to"] = after
     log.step("pull", True, f"{before[:7]} → {after[:7]}")
