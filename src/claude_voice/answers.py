@@ -333,17 +333,24 @@ def waiting_on(row: dict[str, Any], book: prompts.Book, projects_dir: Path) -> d
         return None
     sid = str(row.get("sessionId"))
     kind = "approval" if waiting_for in transcripts.PERMISSION_WAITS else "question"
-    held = [p for p in book.items.values() if p["session"] == sid and p["kind"] == kind and p["answer"] is None]
-    prompt = next((p for p in held if _held(book, p)), None)
+    prompt = _held_for(book, sid, kind)
     prompt_id = prompt["id"] if prompt else None
     if kind == "approval":
         return {"kind": kind, "question": None, "options": [], "prompt_id": prompt_id}
-    if prompt is not None:
-        asked = prompt["question"]
-    else:
-        scanned = transcripts.open_question(sid, str(row.get("cwd")), projects_dir, waiting_for) or {}
-        asked = {"text": scanned.get("text"), "options": [{"label": label} for label in scanned.get("options", [])]}
+    asked = prompt["question"] if prompt is not None else _scanned(sid, row, projects_dir, waiting_for)
     return {"kind": kind, "question": asked["text"], "options": numbered(asked), "prompt_id": prompt_id}
+
+
+def _held_for(book: prompts.Book, sid: str, kind: str) -> dict[str, Any] | None:
+    """The unanswered prompt of this kind a hook holds for the session now, or None."""
+    held = [p for p in book.items.values() if p["session"] == sid and p["kind"] == kind and p["answer"] is None]
+    return next((p for p in held if _held(book, p)), None)
+
+
+def _scanned(sid: str, row: dict[str, Any], projects_dir: Path, waiting_for: str) -> dict[str, Any]:
+    """The open question in the session's transcript, in the book's shape; empty when none is found."""
+    scanned = transcripts.open_question(sid, str(row.get("cwd")), projects_dir, waiting_for) or {}
+    return {"text": scanned.get("text"), "options": [{"label": label} for label in scanned.get("options", [])]}
 
 
 def queued_behind(row: dict[str, Any] | None, book: prompts.Book, projects_dir: Path) -> dict[str, Any]:
