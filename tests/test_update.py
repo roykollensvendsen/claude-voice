@@ -166,6 +166,28 @@ def test_an_update_stops_before_the_merge_when_the_start_file_lies_outside_this_
     assert hook_entry.WRITTEN_FIX in outcome["detail"] and service.restarts == 0
 
 
+def test_an_update_stops_before_the_merge_when_the_settings_cannot_be_read(tmp_path):
+    """Settings that cannot be read leave the session hook's start file unknown; going ahead
+    would be a guess, so the update stops and names the file."""
+    origin, clone = _with_start_file(tmp_path)
+    (clone / ".claude").mkdir()
+    settings = clone / ".claude" / "settings.local.json"
+    settings.write_text("{ not json", encoding="utf-8")
+    before = git(clone, "rev-parse", "HEAD")
+    commit(origin, "b")
+    service = Service()
+    outcome, steps = run(clone, tmp_path, service)
+    _stopped_untouched(clone, before, outcome, steps, "settings")
+    assert str(settings) in outcome["detail"] and service.restarts == 0
+
+
+def test_an_update_whose_settings_name_no_session_hook_goes_ahead(tmp_path):
+    origin, clone = _with_start_file(tmp_path)
+    new = commit(origin, "b")
+    outcome, _ = run(clone, tmp_path, Service())
+    assert outcome["result"] == "updated" and git(clone, "rev-parse", "HEAD") == new
+
+
 def _turn_into(path, kind):
     """Put a link or a folder where a committed file was, as a new version might."""
     path.unlink()

@@ -209,11 +209,13 @@ def start_file_place(repo: Path, target: str) -> tuple[str, str] | None:
 
     try:
         written = permissions.written_hook(permissions._read(repo / permissions.SETTINGS))
-    except permissions.PermissionsError:
-        return None  # settings that cannot be read name no start file; the doctor says so
+    except permissions.PermissionsError as exc:
+        # Unreadable settings leave the start file the sessions run unknown; going ahead is a guess.
+        # RULE: an update stops before the merge when the settings cannot be read
+        return "settings", f"{repo / permissions.SETTINGS} cannot be read ({exc}), so the start file is unknown"
     start = hook_entry.start_path(written or "", "session")
     if not start:
-        return None
+        return None  # these settings name no session hook, so the merge cannot break one
     why = hook_entry.unsafe_place(start)
     # RULE: an update stops before the merge when the start file lies in a bad place
     if why:
