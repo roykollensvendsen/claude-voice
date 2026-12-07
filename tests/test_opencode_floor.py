@@ -49,8 +49,8 @@ def test_shell_and_edits_ask_and_folders_outside_are_refused():
 def test_every_folder_that_runs_as_the_owner_is_refused_to_reads_and_edits(folder):
     config = opencode_floor.floor(HOME)
     for tool in ("read", "edit"):
-        assert f"{HOME}/{folder}" in denied(config, tool)
-        assert f"{HOME}/{folder}/**" in denied(config, tool)
+        assert f"{HOME.as_posix()}/{folder}" in denied(config, tool)
+        assert f"{HOME.as_posix()}/{folder}/**" in denied(config, tool)
 
 
 def opencode_decides(rules, path):
