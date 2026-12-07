@@ -9,6 +9,7 @@ from __future__ import annotations
 import ast
 import functools
 import json
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -161,6 +162,20 @@ def test_the_command_line_a_launcher_takes_as_a_value_is_judged_as_a_command(tmp
 )
 def test_a_command_line_written_onto_a_short_option_is_judged_as_a_command(tmp_root, command):
     assert decide(command, tmp_root) == "deny"
+
+
+def _nested(wrap: str, times: int, command: str) -> str:
+    for _ in range(times):
+        command = f"{wrap} {shlex.quote(command)}"
+    return command
+
+
+@pytest.mark.parametrize("wrap", ["env -S", "bash -c", "flock /tmp/l -c"])
+def test_a_command_nested_past_the_depth_the_check_reads_is_refused(tmp_root, wrap):
+    assert decide(_nested(wrap, 3, "opencode run x"), tmp_root) == "deny"
+    assert decide(_nested(wrap, 6, "opencode run x"), tmp_root) == "deny"
+    assert decide(_nested(wrap, 6, "ls"), tmp_root) == "deny"
+    assert decide(_nested(wrap, 2, "ls"), tmp_root) != "deny"
 
 
 def test_the_refusal_says_opencode_acts_as_the_owner(tmp_root):

@@ -821,8 +821,7 @@ def _program_is_opencode(words: list[str], depth: int = 0) -> bool:
         seen.add(at)
         name = os.path.basename(words[at])
         if name in LAUNCHERS | RUNNERS:
-            # RULE: the command line a launcher takes as a value is judged as a command
-            if depth < 3 and any(runs_opencode(line, depth + 1) for line in _command_values(words, at)):
+            if _values_run_opencode(_command_values(words, at), depth):
                 return True
             # RULE: after a launcher only the program it runs is judged
             todo += _launched_at(words, at)
@@ -831,12 +830,29 @@ def _program_is_opencode(words: list[str], depth: int = 0) -> bool:
     return False
 
 
+#: How many command lines inside command lines the check reads before it refuses outright.
+MAX_DEPTH = 3
+
+
+def _too_deep(depth: int) -> bool:
+    # RULE: a command nested past the depth the check reads is refused
+    return depth >= MAX_DEPTH
+
+
+def _values_run_opencode(lines: list[str], depth: int) -> bool:
+    """Whether a launcher's command-line values run OpenCode, or sit too deep to read."""
+    if lines and _too_deep(depth):
+        return True
+    # RULE: the command line a launcher takes as a value is judged as a command
+    return any(runs_opencode(line, depth + 1) for line in lines)
+
+
 def _part_runs_opencode(part: str, depth: int) -> bool:
     words = _words(part)
     inner = _inner(words)
-    if inner is None or depth >= 3:
+    if inner is None:
         return _program_is_opencode(words, depth)
-    return runs_opencode(inner, depth + 1)
+    return _too_deep(depth) or runs_opencode(inner, depth + 1)
 
 
 def runs_opencode(command: str, depth: int = 0) -> bool:
