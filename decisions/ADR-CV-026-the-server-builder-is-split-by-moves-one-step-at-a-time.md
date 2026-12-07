@@ -17,9 +17,11 @@ session manager, the store, the live watcher, the replies, the tool registry
 and the parameters. Each of them reaches that state as a name from the outer
 function, so none can be moved without taking the state with it.
 
-The quality check's complexity count leaves out the functions defined inside
-another one, so it scores `build_server` like an ordinary function. Ruff's
-count, which includes them, puts it far above every other function in the
+The quality check scores each function on its own, including the functions
+defined inside another one, and keeps only each module's highest score. No
+function's score includes the functions defined inside it. So it scores
+`build_server` like an ordinary function. Ruff's count, which adds the inner
+functions into the outer one, puts it far above every other function in the
 repository.
 
 So the point of this split is readability and structure, not the quality
@@ -106,8 +108,10 @@ If a step misbehaves after it merges, its member is undone whole, by a new
 commit, before any fix. No fix is mixed into a move.
 
 After the split, and not before it, the quality check changes how it counts.
-Each function defined inside another one is counted as an entry of its own.
-Then no other module can grow tangled code hidden inside one outer function.
+Each function gets a level of its own, not only the worst one in its module.
+An outer function also gets a second figure that includes the functions
+defined inside it. Then no other module can grow tangled code hidden inside
+one outer function.
 It waits until after the split so that no step's number jumps for a reason
 the step did not cause. That change gets an issue of its own when step 8
 lands, so it is not lost.
