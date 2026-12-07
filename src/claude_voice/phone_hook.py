@@ -125,7 +125,7 @@ def _ask_phone(
 ) -> dict[str, Any] | None:
     """The phone's answer, or None when nobody is looking, none came in time, or the bridge failed."""
     try:
-        opened = bridge.open(body)  # no encoding: the bridge's own call, not a file  # newline: same
+        opened = bridge.open(body)  # no encoding: the bridge's own call, not a file  # newline: not a file
     except Exception as failed:
         # RULE: a box that cannot reach the bridge leaves a line in the log
         missed(body, type(failed).__name__)
