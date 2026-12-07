@@ -1,0 +1,5 @@
+[[rule]]
+name = "a guard whose helpers cannot load refuses every command"
+file = "src/claude_voice/guard.py"
+find = '^    _LOAD_FAILED = type\(failed\)\.__name__$'
+replace = '    raise'

@@ -30,8 +30,14 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from claude_voice import home_repo, safe_git
-from claude_voice.shell_text import unquoted as _unquoted
+#: Why a file the guard imports failed to load; every shell command is then refused.
+_LOAD_FAILED = ""
+try:
+    from claude_voice import home_repo, safe_git
+    from claude_voice.shell_text import unquoted as _unquoted
+except Exception as failed:  # noqa: BLE001 - the guard still answers, refusing
+    # RULE: a guard whose helpers cannot load refuses every command
+    _LOAD_FAILED = type(failed).__name__
 
 #: Where one command ends and the next begins: the shell's joiners, a new line, a lone `&`, and
 #: the marks of a subshell or a command substitution. They are kept in the split, so the guard
@@ -906,9 +912,41 @@ def answer(
 ) -> dict[str, Any]:
     """Claude Code's hook answer: a refusal, a question, or nothing so the command runs.
     `stay_in` is a builder's own folder: its gh and git stay with the upstream there. With
-    `branches`, a builder's own branch goes to origin and any other push is refused."""
+    `branches`, a builder's own branch goes to origin and any other push is refused.
+    A guard that fails anywhere while judging refuses, saying what to do."""
     if hook_input.get("tool_name") != "Bash":
         return {}
+    if _LOAD_FAILED:
+        return _crashed(_LOAD_FAILED)
+    try:
+        modes = {"merges": merges, "merges_only": merges_only, "stay_in": stay_in, "branches": branches}
+        return _judged(hook_input, upstream, own_clone, only_deletes, **modes)
+    except Exception as failed:  # noqa: BLE001 - whatever went wrong, the command is refused with the next step
+        # RULE: a guard that cannot decide refuses and says what to do
+        return _crashed(type(failed).__name__)
+
+
+CRASH_REFUSED = (
+    "the push guard failed ({kind}) while checking this command, so it is refused;"
+    " run it in a simpler form, or tell the manager the exact command and this line"
+)
+
+
+def _crashed(kind: str) -> dict[str, Any]:
+    return _said(("deny", CRASH_REFUSED.format(kind=kind)))
+
+
+def _judged(
+    hook_input: dict[str, Any],
+    upstream: str,
+    own_clone: bool,
+    only_deletes: bool,
+    *,
+    merges: bool,
+    merges_only: bool,
+    stay_in: str | None,
+    branches: bool,
+) -> dict[str, Any]:
     command = str((hook_input.get("tool_input") or {}).get("command", ""))
     cwd = str(hook_input.get("cwd") or ".")
     # RULE: only a role that keeps to its own folder is held to its own repository
@@ -973,16 +1011,20 @@ def main() -> int:
     except ValueError:
         return 0
     mode = options.push_mode
-    out = answer(
-        hook_input,
-        options.upstream,
-        own_clone=mode == OWN_CLONE,
-        only_deletes=mode == NO_DELETES,
-        merges=options.merges,
-        merges_only=mode == MERGES_ONLY,
-        stay_in=options.stay_in,
-        branches=mode == BRANCHES,
-    )
+    try:
+        out = answer(
+            hook_input,
+            options.upstream,
+            own_clone=mode == OWN_CLONE,
+            only_deletes=mode == NO_DELETES,
+            merges=options.merges,
+            merges_only=mode == MERGES_ONLY,
+            stay_in=options.stay_in,
+            branches=mode == BRANCHES,
+        )
+    except Exception as failed:  # noqa: BLE001 - the command is refused with the next step
+        # RULE: a guard that fails outside its judges still refuses
+        out = _crashed(type(failed).__name__)
     if out:
         sys.stdout.write(json.dumps(out))
     return 0

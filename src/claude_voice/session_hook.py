@@ -48,12 +48,18 @@ def _beside(name: str) -> ModuleType:
 
 # Claude Code runs this file with the system's python3, where the bridge's package isn't installed.
 # RULE: the session hook runs with the standard library only
+#: Why a file the hook loads from beside it failed to load; every shell command is then refused.
+_LOAD_FAILED = ""
 if __package__:
     from . import safe_git, shell_text, steering
 else:
-    safe_git = _beside("safe_git")
-    shell_text = _beside("shell_text")
-    steering = _beside("steering")
+    try:
+        safe_git = _beside("safe_git")
+        shell_text = _beside("shell_text")
+        steering = _beside("steering")
+    except Exception as failed:  # noqa: BLE001 - the hook still answers, refusing
+        # RULE: a helper that cannot load leaves every command refused
+        _LOAD_FAILED = type(failed).__name__
 
 ALLOW, ASK, DENY = "allow", "ask", "deny"
 
@@ -921,6 +927,16 @@ PAGE_SECRET_REFUSED = "the phone page's secret is made only by the owner, typing
 OPENCODE_REFUSED = (
     "OpenCode, which signs in with the owner's stored login; only the bridge runs it, from its own process"
 )
+CRASH_REFUSED = (
+    "the session hook failed ({kind}) while checking this command, so it is refused;"
+    " run it in a simpler form, or tell the manager the exact command and this line"
+)
+
+
+def _crashed(failed: BaseException) -> dict[str, Any]:
+    return _said(DENY, CRASH_REFUSED.format(kind=type(failed).__name__))
+
+
 NESTED_REFUSED = (
     "a command nested more than three layers deep (bash -c, eval or a launcher's command value),"
     " which the check cannot read; flatten it and run it again"
@@ -949,19 +965,7 @@ def _safe_deny_reason(command: str) -> str:
         return REASONS[DENY]
 
 
-def answer(hook_input: dict[str, Any], *, tmp_root: Path, repos: Sequence[str], terms: Path | None) -> dict[str, Any]:
-    """Claude Code's hook answer. A hook that fails while judging a remove or an issue asks."""
-    command = str((hook_input.get("tool_input") or {}).get("command", ""))
-    try:
-        said = decision(hook_input, tmp_root=tmp_root, repos=repos, terms=terms)
-    except Exception:  # noqa: BLE001 - whatever went wrong, the owner is asked
-        # RULE: a hook that cannot decide asks
-        said = ASK if removes_a_tree(command) or ISSUE.search(command) else None
-    if said is None:
-        return {}
-    reason = _safe_deny_reason(command) if said == DENY else REASONS[said]
-    if said == ASK and NOTE.search(command):
-        reason = NOTE_ASKED
+def _said(said: str, reason: str) -> dict[str, Any]:
     return {
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",
@@ -969,6 +973,28 @@ def answer(hook_input: dict[str, Any], *, tmp_root: Path, repos: Sequence[str], 
             "permissionDecisionReason": reason,
         }
     }
+
+
+def _judged(hook_input: dict[str, Any], *, tmp_root: Path, repos: Sequence[str], terms: Path | None) -> dict[str, Any]:
+    if _LOAD_FAILED and hook_input.get("tool_name") == "Bash":
+        raise ImportError(_LOAD_FAILED)
+    command = str((hook_input.get("tool_input") or {}).get("command", ""))
+    said = decision(hook_input, tmp_root=tmp_root, repos=repos, terms=terms)
+    if said is None:
+        return {}
+    reason = _safe_deny_reason(command) if said == DENY else REASONS[said]
+    if said == ASK and NOTE.search(command):
+        reason = NOTE_ASKED
+    return _said(said, reason)
+
+
+def answer(hook_input: dict[str, Any], *, tmp_root: Path, repos: Sequence[str], terms: Path | None) -> dict[str, Any]:
+    """Claude Code's hook answer. A hook that fails anywhere while judging refuses, saying what to do."""
+    try:
+        return _judged(hook_input, tmp_root=tmp_root, repos=repos, terms=terms)
+    except Exception as failed:  # noqa: BLE001 - whatever went wrong, the command is refused with the next step
+        # RULE: a hook that cannot decide refuses and says what to do
+        return _crashed(failed)
 
 
 SAMPLE = {"tool_name": "Bash", "session_id": "0" * 8, "cwd": "/", "tool_input": {"command": "rm -r /nowhere"}}
@@ -998,6 +1024,15 @@ def self_check(command: Sequence[str], run: Callable[..., Any] = subprocess.run)
     }
 
 
+def _answered(args: argparse.Namespace) -> dict[str, Any]:
+    try:
+        hook_input = json.load(sys.stdin)
+    except ValueError:
+        hook_input = {"tool_name": "Bash", "tool_input": {"command": "rm -r"}}
+    repos = [r for r in args.repos.split(",") if r]
+    return answer(hook_input, tmp_root=args.tmp_root or _tmp_root(), repos=repos, terms=args.terms)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="session_hook.py")
     parser.add_argument("--repos", default="", help="owner/name of each repository of the session's programme")
@@ -1005,11 +1040,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--tmp-root", type=Path, default=None, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     try:
-        hook_input = json.load(sys.stdin)
-    except ValueError:
-        hook_input = {"tool_name": "Bash", "tool_input": {"command": "rm -r"}}
-    repos = [r for r in args.repos.split(",") if r]
-    out = answer(hook_input, tmp_root=args.tmp_root or _tmp_root(), repos=repos, terms=args.terms)
+        out = _answered(args)
+    except Exception as failed:  # noqa: BLE001 - the command is refused with the next step
+        # RULE: a hook that fails outside its judges still refuses
+        out = _crashed(failed)
     if out:
         sys.stdout.write(json.dumps(out))
     return 0
