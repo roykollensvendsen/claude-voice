@@ -6,6 +6,7 @@ from __future__ import annotations
 import ast
 import io
 import json
+import shlex
 import shutil
 import subprocess
 import sys
@@ -128,6 +129,11 @@ def test_the_first_part_of_the_path_at_fault_is_named(tmp_path):
     assert hook_entry.unsafe_place(str(tmp_path / "real" / "a" / "b" / "hook_entry.py")) is None
 
 
+def _quoted(path: Path) -> str:
+    """A path as the bridge writes it in a command: quoted, so a Windows path keeps its backslashes."""
+    return shlex.quote(str(path))
+
+
 def _written(clone: Path, command: str) -> None:
     (clone / ".claude").mkdir(parents=True)
     settings = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": command}]}]}}
@@ -140,7 +146,7 @@ def test_a_start_file_under_a_link_or_a_linked_worktree_is_named_with_the_fix(tm
     _copy(tmp_path, "session")
     (tmp_path / "linked").symlink_to(tmp_path / "copy", target_is_directory=True)
     clone = tmp_path / "clone"
-    _written(clone, f"python3 -I {tmp_path / 'linked' / 'claude_voice' / 'hook_entry.py'} session --repos a/b")
+    _written(clone, f"python3 -I {_quoted(tmp_path / 'linked' / 'claude_voice' / 'hook_entry.py')} session --repos a/b")
     assert cli.hook_check_command([clone], {"HOME": str(tmp_path)}) == 1
     out = capsys.readouterr().out
     assert f"symlink or linked worktree at {tmp_path / 'linked'}" in out
@@ -156,8 +162,9 @@ def test_the_doctor_names_a_start_file_under_a_link_or_a_linked_worktree(tmp_pat
     monkeypatch.setattr(hook_entry, "__file__", str(entry))
     (tmp_path / "linked").symlink_to(tmp_path / "copy", target_is_directory=True)
     real, linked = tmp_path / "real-clone", tmp_path / "linked-clone"
-    _written(real, f"python3 -I {entry} session --repos a/b")
-    _written(linked, f"python3 -I {tmp_path / 'linked' / 'claude_voice' / 'hook_entry.py'} session --repos a/b")
+    _written(real, f"python3 -I {_quoted(entry)} session --repos a/b")
+    through_link = _quoted(tmp_path / "linked" / "claude_voice" / "hook_entry.py")
+    _written(linked, f"python3 -I {through_link} session --repos a/b")
     assert doctor.start_file_place(real)["ok"] is True
     found = doctor.start_file_place(linked)
     assert found["ok"] is False and found["required"] is False
@@ -290,14 +297,15 @@ def test_the_start_file_writes_where_the_doctor_reads_and_counts():
 
 def test_the_session_hook_is_started_through_the_start_file():
     command = permissions.hook_command(["acme/garage"], None)
-    words = command.split()
+    words = shlex.split(command)  # a Windows path is written in quotes
     assert words[2] == str(Path(hook_entry.__file__).resolve()) and words[3] == "session"
     assert permissions.hook_repos(command) == ["acme/garage"]
 
 
 def test_the_push_guard_is_started_through_the_start_file():
     command = roles._guard_command({}, "acme/garage", False, True)
-    assert f"-I {Path(hook_entry.__file__).resolve()} guard --upstream acme/garage" in command
+    entry = str(Path(hook_entry.__file__).resolve())
+    assert shlex.split(command)[1:6] == ["-I", entry, "guard", "--upstream", "acme/garage"]
 
 
 @pytest.mark.parametrize(
