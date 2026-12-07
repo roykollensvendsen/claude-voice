@@ -103,6 +103,16 @@ def test_the_settings_file_named_in_the_environment_wins_over_the_given_one(tmp_
     assert config.load(folder, own_clone=None, env={}).repos.fork is None  # not a file: the defaults
 
 
+def test_a_settings_file_that_is_not_valid_toml_is_refused_naming_where_to_fix_it(tmp_path):
+    broken = tmp_path / "config.toml"
+    broken.write_text('[repos]\nfork = "a"\nthis is = = not toml\n', encoding="utf-8")
+    with pytest.raises(config.ConfigError) as refused:
+        config.load(broken, own_clone=None, env={"HOME": str(tmp_path)})
+    said = str(refused.value)
+    assert str(broken) in said and "line 3" in said and "column" in said
+    assert "fix the TOML" in said and "restore the file" in said
+
+
 def test_the_ui_folder_setting_still_wins_over_the_file(tmp_path):
     out = config.load(None, own_clone=tmp_path, env={"CLAUDE_VOICE_UI_DIR": str(tmp_path / "built")})
     assert out.paths.ui_dist == tmp_path / "built"

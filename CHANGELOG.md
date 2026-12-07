@@ -134,6 +134,9 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A settings file that is not valid TOML now stops the bridge and every command that reads it
+  with one line. The line names the file, the line and column, and says to fix the TOML or
+  restore the file, instead of a Python traceback.
 - Rebuilding a batch whose rebuild names are taken up to z now stops with a plain message
   that says to build under a new number, instead of a Python traceback.
 - An OpenCode session's floor now refuses every secret file and owner-run path the main
