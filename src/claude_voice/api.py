@@ -163,12 +163,12 @@ def _hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-async def _json_or_none(request: Request) -> Any:
-    """The request's JSON body, or None when it is not JSON."""
+async def _json_body(request: Request, default: Any = None) -> Any:
+    """The request's JSON body, or `default` when it is not JSON. A JSON null is None, not the default."""
     try:
         return await request.json()
     except ValueError:
-        return None
+        return default
 
 
 def now_iso() -> str:
@@ -437,10 +437,7 @@ class EventApi:
         # RULE: guessing the secret on the page stops after five wrong tries
         if len(self._failures) >= MAX_FAILURES:
             return JSONResponse({"error": "too many wrong tries; wait ten minutes"}, 429)
-        try:
-            body = await request.json()
-        except ValueError:
-            body = {}
+        body = await _json_body(request, {})
         secret = str(body.get("secret", "")) if isinstance(body, dict) else ""
         problem = self._page_problem()
         if problem:
@@ -494,10 +491,7 @@ class EventApi:
             if self.clear_active is not None:
                 self.clear_active()
             return Response(status_code=204)
-        try:
-            body = await request.json()
-        except ValueError:
-            body = {}
+        body = await _json_body(request, {})
         try:
             return JSONResponse(self.set_active(str((body or {}).get("session", "")), "page"))
         except LookupError as exc:
@@ -555,10 +549,7 @@ class EventApi:
         refused = await self._change_allowed(request)
         if refused:
             return refused
-        try:
-            body = await request.json()
-        except ValueError:
-            body = {}
+        body = await _json_body(request, {})
         language = body.get("language") if isinstance(body, dict) else None
         try:
             out = await self.summary(request.path_params["session"], str(language) if language else None)
@@ -682,10 +673,7 @@ class EventApi:
         refused = await self._change_allowed(request)
         if refused:
             return refused
-        try:
-            body = await request.json()
-        except ValueError:
-            body = None
+        body = await _json_body(request)
         # RULE: a setting that does not exist or does not fit is refused
         try:
             now = self.settings.change(body)
@@ -846,7 +834,7 @@ class EventApi:
         refused = await self._page_only(request)
         if refused:
             return refused
-        body = await _json_or_none(request)
+        body = await _json_body(request)
         yes = body.get("yes") if isinstance(body, dict) else None
         if not isinstance(yes, bool):
             return JSONResponse({"error": 'send {"yes": true} or {"yes": false}'}, 400)
@@ -925,10 +913,7 @@ class EventApi:
             return refused
         if self.start_role is None:
             return JSONResponse({"error": "no roles here"}, 404)
-        try:
-            body = await request.json()
-        except ValueError:
-            body = {}
+        body = await _json_body(request, {})
         task = (body or {}).get("task")
         try:
             return JSONResponse(await self.start_role(request.path_params["role"], str(task) if task else None))
@@ -969,10 +954,7 @@ class EventApi:
         if refused:
             return refused
         if request.method == "POST":
-            try:
-                body = await request.json()
-            except ValueError:
-                body = None
+            body = await _json_body(request)
             try:
                 await asyncio.to_thread(self.activity.switch, body)
             except ValueError as exc:
