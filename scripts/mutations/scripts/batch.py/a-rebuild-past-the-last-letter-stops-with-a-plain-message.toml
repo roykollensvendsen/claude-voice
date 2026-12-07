@@ -1,0 +1,5 @@
+[[rule]]
+name = "a rebuild past the last letter stops with a plain message"
+file = "scripts/batch.py"
+find = '^        if not free:$'
+replace = '        if False:'

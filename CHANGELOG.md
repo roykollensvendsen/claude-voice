@@ -130,6 +130,8 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Rebuilding a batch whose rebuild names are taken up to z now stops with a plain message
+  that says to build under a new number, instead of a Python traceback.
 - An OpenCode session's floor now refuses every secret file and owner-run path the main
   rules list, read from the same file, so a path added there is refused here too. The
   key folder `.gnupg` and the bridge's `.local/share/claude-voice` are refused as well.

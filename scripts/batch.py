@@ -308,8 +308,11 @@ def branch_name(taken: set[str], rebuild: int | None = None) -> str:
     from b on that no name in `taken` holds, so an older batch branch is never pushed over."""
     if rebuild is not None:
         # RULE: a rebuilt batch keeps its number and takes the next free letter
-        letter = next(c for c in string.ascii_lowercase[1:] if f"{BATCH}batch{rebuild}{c}" not in taken)
-        return f"{BATCH}batch{rebuild}{letter}"
+        free = [c for c in string.ascii_lowercase[1:] if f"{BATCH}batch{rebuild}{c}" not in taken]
+        # RULE: a rebuild past the last letter stops with a plain message
+        if not free:
+            raise Stop(f"every rebuild name up to {BATCH}batch{rebuild}z is taken; build under a new number")
+        return f"{BATCH}batch{rebuild}{free[0]}"
     numbers = [int(m.group(1)) for name in taken if (m := NUMBERED.fullmatch(name))]
     # RULE: the batch branch is numbered one past the highest batch and never reuses a name
     highest = max(numbers, default=0)
