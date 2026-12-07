@@ -1050,7 +1050,8 @@ def start_file_trouble(written: str | None) -> str | None:
     # RULE: a session hook written in its old form is named with the fix, never as fine
     if form == "old":
         return OLD_HOOK
-    why = hook_entry.unsafe_place(shlex.split(written or "")[2]) if form == "new" else None
+    start = hook_entry.start_path(written or "")
+    why = hook_entry.unsafe_place(start) if start else None
     # RULE: a start file under a link or a linked worktree is named with the fix
     return f"the hooks' start file cannot load the push guard ({why}). Fix: {hook_entry.PLACE_FIX}." if why else None
 
