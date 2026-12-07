@@ -743,10 +743,7 @@ class EventApi:
     @staticmethod
     async def _object(request: Request) -> dict[str, Any] | None:
         """The body when it is a JSON object; None for anything else, which the door refuses."""
-        try:
-            body = await request.json()
-        except ValueError:
-            return None
+        body = await _json_body(request)
         # RULE: a prompt door sent anything but a JSON object refuses it
         return body if isinstance(body, dict) else None
 
