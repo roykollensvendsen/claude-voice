@@ -119,6 +119,46 @@ def test_a_start_file_in_an_unsafe_place_is_refused_naming_the_place_and_the_che
     assert hook_entry.unsafe_place(str(entry)) is None  # the same copy, by its real path, is fine
 
 
+def _marks_on_import(package: Path, marker: Path) -> None:
+    """Make every import of this package's start leave a marker file, so a test can see a load."""
+    with (package / "__init__.py").open("a", encoding="utf-8") as out:
+        out.write(f"\nopen({str(marker)!r}, 'w', encoding='utf-8').close()\n")
+
+
+def test_a_start_file_in_a_bad_place_loads_nothing_of_the_bridge(tmp_path):
+    """The place is checked before the folder joins the import path, so a copy under a link is
+    refused before any of its code runs."""
+    entry = _copy(tmp_path, "guard")
+    marker = tmp_path / "loaded"
+    _marks_on_import(entry.parent, marker)
+    (tmp_path / "linked").symlink_to(tmp_path / "copy", target_is_directory=True)
+    out, _ = _run(tmp_path / "linked" / "claude_voice" / "hook_entry.py", "guard", tmp_path)
+    _denied(out, f"(symlink or linked worktree at {tmp_path / 'linked'})")
+    assert not marker.exists()
+
+
+def test_the_bridge_folder_goes_first_on_the_import_path(tmp_path):
+    """A stale copy of the package earlier on the path, here through PYTHONPATH, never loads:
+    the start file's own folder is put in front of it."""
+    entry = _copy(tmp_path, "guard")
+    stale = tmp_path / "stale" / "claude_voice"
+    stale.mkdir(parents=True)
+    marker = tmp_path / "stale-loaded"
+    _marks_on_import(stale, marker)
+    out = subprocess.run(
+        [sys.executable, str(entry), "guard", *ARGS["guard"]],
+        input=json.dumps(SAMPLE),
+        capture_output=True,
+        text=True,
+        check=False,
+        env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin", "PYTHONPATH": str(stale.parent)},
+        cwd=tmp_path,
+    )
+    assert out.returncode == 0, out.stderr
+    assert out.stdout == ""  # the copy's own guard answered: no push, so it leaves the command alone
+    assert not marker.exists()
+
+
 def test_the_first_part_of_the_path_at_fault_is_named(tmp_path):
     (tmp_path / "real" / "a" / "b").mkdir(parents=True)
     (tmp_path / "link").symlink_to(tmp_path / "real", target_is_directory=True)

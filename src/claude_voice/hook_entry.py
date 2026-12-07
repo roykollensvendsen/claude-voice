@@ -86,6 +86,7 @@ def bridge_src(given: str) -> Path:
     """The folder that holds the bridge's package, worked out from this file's path as Claude Code
     was given it, never from the folder the session is in."""
     why = unsafe_place(given)
+    # RULE: a start file in a bad place loads nothing of the bridge
     if why:
         raise UnsafePlace(why)
     return Path(os.path.normpath(given)).parent.parent
@@ -93,7 +94,8 @@ def bridge_src(given: str) -> Path:
 
 def _guard() -> Callable[[Sequence[str]], int]:
     """The push guard's main, from the same copy of the code as this file, and from nowhere else."""
-    src = bridge_src(sys.argv[0])
+    src = bridge_src(sys.argv[0])  # checks the place before anything of the bridge is imported
+    # RULE: the bridge folder goes first on the import path
     sys.path.insert(0, str(src))
     module = importlib.import_module("claude_voice.guard")
     # RULE: the guard is used only when it loaded from the same package as the start file
