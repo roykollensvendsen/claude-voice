@@ -311,6 +311,19 @@ class OAuthProvider:
             return None
         return row
 
+    @staticmethod
+    def _token_fields(token: str, row: tuple) -> dict:
+        """A stored row as the fields of a token for the owner; a row of another length is an error."""
+        client_id, scopes, resource, expires_at, _ = row
+        return {
+            "token": token,
+            "client_id": client_id,
+            "scopes": json.loads(scopes),
+            "expires_at": int(expires_at),
+            "resource": resource,
+            "subject": "owner",
+        }
+
     async def load_access_token(self, token: str) -> AccessToken | None:
         if self.static_token and hmac.compare_digest(token.encode(), self.static_token.encode()):
             return AccessToken(token=token, client_id="static-token", scopes=[SCOPE], subject="owner")
@@ -318,30 +331,14 @@ class OAuthProvider:
         if row is None:
             log.info("oauth access refused: unknown or expired access token")
             return None
-        client_id, scopes, resource, expires_at, _ = row
-        return AccessToken(
-            token=token,
-            client_id=client_id,
-            scopes=json.loads(scopes),
-            expires_at=int(expires_at),
-            resource=resource,
-            subject="owner",
-        )
+        return AccessToken(**self._token_fields(token, row))
 
     async def load_refresh_token(self, client: OAuthClientInformationFull, refresh_token: str) -> RefreshToken | None:
         row = self._load(refresh_token, "refresh")
         if row is None or row[0] != client.client_id:
             log.info("oauth refresh refused for client %s: unknown, spent or expired token", client.client_id[:8])
             return None
-        client_id, scopes, resource, expires_at, _ = row
-        return RefreshToken(
-            token=refresh_token,
-            client_id=client_id,
-            scopes=json.loads(scopes),
-            expires_at=int(expires_at),
-            resource=resource,
-            subject="owner",
-        )
+        return RefreshToken(**self._token_fields(refresh_token, row))
 
     async def exchange_refresh_token(
         self, client: OAuthClientInformationFull, refresh_token: RefreshToken, scopes: list[str]
