@@ -9,6 +9,9 @@ from pathlib import Path
 import crash_refusal
 import pytest
 
+#: pytester runs a test suite of its own, to show what this setup does to a test.
+pytest_plugins = ["pytester"]
+
 #: The owner's real home, read before any test can move it. Only the checkout the suite runs in and
 #: the machine's temporary folder may be written under it.
 REAL_HOME = Path.home().resolve()

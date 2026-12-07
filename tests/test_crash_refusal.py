@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import os
 from pathlib import Path
 
@@ -27,6 +28,46 @@ def test_a_crash_refusal_check_wants_the_kind_in_the_reason():
         crash_refusal.crash_refused(said, "RuntimeError")
     crash_refusal.crash_refused(said, "KeyError")
     crash_refusal.checked_a_crash("test_x")
+
+
+ONLY_DENY = """
+import pytest
+from claude_voice import guard
+
+
+def _boom(*args, **kwargs):
+    raise RuntimeError("boom")
+
+
+@pytest.mark.crash_path
+def test_only_deny(monkeypatch):
+    monkeypatch.setattr(guard, "decide", _boom)
+    said = guard.answer({"tool_name": "Bash", "cwd": "/", "tool_input": {"command": "ls"}}, "a/b")
+    assert said["hookSpecificOutput"]["permissionDecision"] == "deny"
+"""
+
+
+def _crash_fixture_alone() -> str:
+    """The suite's crash fixture and its stand-in, as their source stands in the conftest, without
+    the rest of the conftest."""
+    source = (TESTS / "conftest.py").read_text(encoding="utf-8")
+    found = {node.name: node for node in ast.parse(source).body if isinstance(node, ast.FunctionDef)}
+    stand_in = ast.get_source_segment(source, found["_crash_rises"])
+    fixture = ast.get_source_segment(source, found["hook_crashes_fail_the_test"])
+    head = "import crash_refusal\nimport pytest\n\n"
+    return f"{head}{stand_in}\n\n@pytest.fixture(autouse=True)\n{fixture}\n"
+
+
+def test_a_crash_path_test_that_checks_only_deny_fails_at_teardown(pytester):
+    """The suite's own setup, run on a marked test that sees a real crash refusal but checks only
+    that it refused: the test body passes, and the fixture fails it after."""
+    pytester.makeconftest(_crash_fixture_alone())
+    pytester.makepyfile(crash_refusal=(TESTS / "crash_refusal.py").read_text(encoding="utf-8"))
+    pytester.makeini("[pytest]\nmarkers =\n    crash_path: a test of a hook's crash refusal\n")
+    pytester.makepyfile(test_only_deny=ONLY_DENY)
+    result = pytester.runpytest_subprocess("-p", "no:cacheprovider", "--strict-markers")
+    result.assert_outcomes(passed=1, errors=1)
+    result.stdout.fnmatch_lines(["*test_only_deny is marked crash_path but never called crash_refused*"])
 
 
 def _test_files(root: Path):
