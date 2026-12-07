@@ -9,38 +9,38 @@ import subprocess
 import sys
 
 import pytest
+from crash_refusal import crash_refused
 
 from claude_voice import guard
 
 UPSTREAM = "acme/bridge"
-# Every test here is of the guard failing, so each sees the real crash refusal.
-pytestmark = pytest.mark.crash_path
 
 
 def _boom(*args, **kwargs):
     raise RuntimeError("boom")
 
 
+@pytest.mark.crash_path
 @pytest.mark.parametrize("command", ["ls", "git push origin my-branch"])
 def test_a_guard_that_cannot_decide_refuses_and_says_what_to_do(tmp_path, monkeypatch, command):
     monkeypatch.setattr(guard, "decide", _boom)
     hook_input = {"tool_name": "Bash", "cwd": str(tmp_path), "tool_input": {"command": command}}
     said = guard.answer(hook_input, UPSTREAM)["hookSpecificOutput"]
-    assert said["permissionDecision"] == "deny"
-    assert "(RuntimeError)" in said["permissionDecisionReason"]
+    crash_refused(said, "RuntimeError")
     assert "tell the manager" in said["permissionDecisionReason"]
 
 
+@pytest.mark.crash_path
 def test_a_guard_that_fails_outside_its_judges_still_refuses(monkeypatch, capsys):
     monkeypatch.setattr(guard, "answer", _boom)
     monkeypatch.setattr(sys, "argv", ["guard", "--upstream", UPSTREAM])
     hook_input = {"tool_name": "Bash", "cwd": "/", "tool_input": {"command": "ls"}}
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(hook_input)))
     assert guard.main() == 0
-    said = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
-    assert said["permissionDecision"] == "deny" and "(RuntimeError)" in said["permissionDecisionReason"]
+    crash_refused(json.loads(capsys.readouterr().out)["hookSpecificOutput"], "RuntimeError")
 
 
+@pytest.mark.crash_path
 def test_a_guard_whose_helpers_cannot_load_refuses_every_command(tmp_path):
     """Started as Claude Code starts it, with one of the files it imports made to fail."""
     start = (
@@ -56,6 +56,4 @@ def test_a_guard_whose_helpers_cannot_load_refuses_every_command(tmp_path):
         check=False,
     )
     assert out.returncode == 0, out.stderr
-    said = json.loads(out.stdout)["hookSpecificOutput"]
-    assert said["permissionDecision"] == "deny"
-    assert "(ModuleNotFoundError)" in said["permissionDecisionReason"]
+    crash_refused(json.loads(out.stdout)["hookSpecificOutput"], "ModuleNotFoundError")

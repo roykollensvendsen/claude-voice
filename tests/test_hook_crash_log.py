@@ -8,12 +8,10 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from crash_refusal import crash_refused
 
 from claude_voice import boxes, crash_line, doctor, session_hook
 
-# Every test here is of the hook failing, so each sees the real crash refusal.
-pytestmark = pytest.mark.crash_path
-CRASHED = "(RuntimeError)"
 COMMAND = "rm -r build TOKEN=s3cret"
 CALL = {"tool_name": "Bash", "session_id": "s1", "cwd": "/", "tool_input": {"command": COMMAND}}
 NEXT_STEP = "the session hook is failing; check the bridge log and tell the manager"
@@ -35,17 +33,18 @@ def _lines(home):
     return [json.loads(raw) for raw in log.read_text(encoding="utf-8").splitlines()]
 
 
+@pytest.mark.crash_path
 def test_a_hook_crash_refusal_leaves_a_line_in_the_box_log(monkeypatch, tmp_path):
     monkeypatch.setenv("HOME", str(tmp_path))
     _failing(monkeypatch)
-    said = _answer()["hookSpecificOutput"]
-    assert said["permissionDecision"] == "deny" and CRASHED in said["permissionDecisionReason"]
+    crash_refused(_answer()["hookSpecificOutput"], "RuntimeError")
     [line] = _lines(tmp_path)
     assert (line["cause"], line["kind"], line["session"], line["tool"]) == ("hook-crash", "RuntimeError", "s1", "Bash")
     assert datetime.fromisoformat(line["at"]) > datetime.now(UTC) - timedelta(minutes=1)
     assert "s3cret" not in json.dumps(line) and "rm" not in json.dumps(line)
 
 
+@pytest.mark.crash_path
 def test_a_crash_line_that_cannot_be_written_never_undoes_the_refusal(monkeypatch, tmp_path):
     """Neither a log folder that cannot be written nor a writer that cannot be loaded, missing or
     broken, undoes the refusal; each costs only the line."""
@@ -53,16 +52,14 @@ def test_a_crash_line_that_cannot_be_written_never_undoes_the_refusal(monkeypatc
     blocked.write_text("a file where the home folder should be", encoding="utf-8")
     monkeypatch.setenv("HOME", str(blocked))
     _failing(monkeypatch)
-    said = _answer()["hookSpecificOutput"]
-    assert said["permissionDecision"] == "deny" and CRASHED in said["permissionDecisionReason"]
+    crash_refused(_answer()["hookSpecificOutput"], "RuntimeError")
 
     def broken(name):
         raise FileNotFoundError(f"{name}.py")
 
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr(session_hook, "_beside", broken)
-    said = _answer()["hookSpecificOutput"]
-    assert said["permissionDecision"] == "deny" and "(RuntimeError)" in said["permissionDecisionReason"]
+    crash_refused(_answer()["hookSpecificOutput"], "RuntimeError")
     assert not (tmp_path / ".local").exists()
 
 

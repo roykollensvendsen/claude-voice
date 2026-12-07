@@ -6,6 +6,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+import crash_refusal
 import pytest
 
 #: The owner's real home, read before any test can move it. Only the checkout the suite runs in and
@@ -289,11 +290,16 @@ def _crash_rises(*args, **kwargs):
 def hook_crashes_fail_the_test(request, monkeypatch):
     """A safety hook refuses a command when it fails while checking it. In a test of a refusal
     rule, that refusal would pass for the rule's own, so here a failure goes on up instead. A test
-    of the crash path itself is marked `crash_path` and sees the real refusal."""
+    of the crash path itself is marked `crash_path` and sees the real refusal; it must then check
+    that refusal's reason through `crash_refused`, or it fails here."""
     if request.node.get_closest_marker("crash_path"):
+        crash_refusal.CHECKED.clear()
+        yield
+        crash_refusal.checked_a_crash(request.node.name)  # pinned in tests/test_crash_refusal.py
         return
     from claude_voice import guard, hook_entry, session_hook
 
     monkeypatch.setattr(session_hook, "_crashed", _crash_rises)
     monkeypatch.setattr(guard, "_crashed", _crash_rises)
     monkeypatch.setattr(hook_entry, "_refused", _crash_rises)
+    yield
