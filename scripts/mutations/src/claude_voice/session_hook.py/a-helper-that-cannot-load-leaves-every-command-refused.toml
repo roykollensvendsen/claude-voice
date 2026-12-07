@@ -1,0 +1,5 @@
+[[rule]]
+name = "a helper that cannot load leaves every command refused"
+file = "src/claude_voice/session_hook.py"
+find = '^        _LOAD_FAILED = type\(failed\)\.__name__$'
+replace = '        raise'

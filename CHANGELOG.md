@@ -189,6 +189,9 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- An internal error in the session hook or the push guard is answered with a refusal.
+  The refusal names the kind of error and says what to do: run the command in a simpler
+  form, or tell the manager. This holds for every command, removals and issues included.
 - The phone page and the sign-in consent form take a secret of their own, made by the owner
   typing `claude-voice page-secret new`. No session can read, write or make it. The bridge's
   token, which sessions may see, no longer signs anyone in there. A new secret ends every

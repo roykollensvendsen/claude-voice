@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 import functools
+import io
 import json
 import shlex
 import subprocess
@@ -482,18 +483,48 @@ def test_the_hook_answers_claude_code_in_its_own_words(tmp_root, terms):
     assert said["hookEventName"] == "PreToolUse" and said["permissionDecision"] == "ask"
 
 
-def test_a_hook_that_cannot_decide_asks(tmp_root, monkeypatch):
-    def broken(*args, **kwargs):
-        raise RuntimeError("boom")
+def _boom(*args, **kwargs):
+    raise RuntimeError("boom")
 
-    monkeypatch.setattr(session_hook, "_removal", broken)
-    hook_input = {"tool_name": "Bash", "session_id": SID, "cwd": "/", "tool_input": {"command": "rm -r /x"}}
-    assert (
-        session_hook.answer(hook_input, tmp_root=tmp_root, repos=OWN, terms=None)["hookSpecificOutput"][
-            "permissionDecision"
-        ]
-        == "ask"
+
+@pytest.mark.parametrize("judge", ["_removal", "_push", "decision"])
+@pytest.mark.parametrize("command", ["rm -r /x", "ls", "git push origin main"])
+def test_a_hook_that_cannot_decide_refuses_and_says_what_to_do(tmp_root, monkeypatch, judge, command):
+    monkeypatch.setattr(session_hook, judge, _boom)
+    hook_input = {"tool_name": "Bash", "session_id": SID, "cwd": "/", "tool_input": {"command": command}}
+    said = session_hook.answer(hook_input, tmp_root=tmp_root, repos=OWN, terms=None)["hookSpecificOutput"]
+    assert said["permissionDecision"] == "deny"
+    assert "(RuntimeError)" in said["permissionDecisionReason"]
+    assert "tell the manager" in said["permissionDecisionReason"]
+
+
+def test_a_hook_that_fails_outside_its_judges_still_refuses(monkeypatch, capsys):
+    monkeypatch.setattr(session_hook, "_tmp_root", _boom)
+    hook_input = {"tool_name": "Bash", "session_id": SID, "cwd": "/", "tool_input": {"command": "ls"}}
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(hook_input)))
+    assert session_hook.main(["--repos", ",".join(OWN)]) == 0
+    said = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
+    assert said["permissionDecision"] == "deny"
+
+
+@pytest.mark.parametrize("beside", [None, "raise ImportError('broken')\n"])
+def test_a_helper_that_cannot_load_leaves_every_command_refused(tmp_path, beside):
+    """The hook without the files it loads from beside it, or with one that fails to import,
+    still answers: it refuses."""
+    lone = tmp_path / "session_hook.py"
+    lone.write_bytes(Path(session_hook.__file__).read_bytes())
+    if beside is not None:
+        (tmp_path / "safe_git.py").write_text(beside, encoding="utf-8")
+    hook_input = {"tool_name": "Bash", "session_id": SID, "cwd": "/", "tool_input": {"command": "ls"}}
+    out = subprocess.run(
+        [sys.executable, "-I", "-S", str(lone)],
+        input=json.dumps(hook_input),
+        capture_output=True,
+        text=True,
+        check=False,
     )
+    assert out.returncode == 0, out.stderr
+    assert json.loads(out.stdout)["hookSpecificOutput"]["permissionDecision"] == "deny"
 
 
 @posix_only
