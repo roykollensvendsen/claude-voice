@@ -192,7 +192,7 @@ def start_file_place(repo: Path, target: str) -> tuple[str, str] | None:
         written = permissions.written_hook(permissions._read(repo / permissions.SETTINGS))
     except permissions.PermissionsError:
         return None  # settings that cannot be read name no start file; the doctor says so
-    start = hook_entry.start_path(written or "")
+    start = hook_entry.start_path(written or "", "session")
     if not start:
         return None
     why = hook_entry.unsafe_place(start)
