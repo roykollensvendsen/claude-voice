@@ -12,7 +12,7 @@ import json
 
 import pytest
 
-from claude_voice import guard, roles
+from claude_voice import guard, hook_entry, roles
 
 UPSTREAM = "roykollensvendsen/claude-voice"
 OWNERS = f"https://github.com/{UPSTREAM}"
@@ -170,7 +170,7 @@ def test_a_role_with_its_own_settings_and_no_guard_gets_the_delete_check(tmp_pat
     _file(home, "b.json", {"permissions": {"allow": ["Bash(git push:*)"]}})
     merged = json.loads(roles.settings_for(_role(home, "b.json", guard=False)))
     commands = [h["command"] for e in merged["hooks"]["PreToolUse"] for h in e["hooks"]]
-    assert any("hook_entry.py guard" in c and "--push-mode no-deletes" in c for c in commands)
+    assert any(hook_entry.start_kind(c) == "guard" and "--push-mode no-deletes" in c for c in commands)
 
 
 # -- where the file may come from (c1) ---------------------------------------------------------
@@ -309,7 +309,7 @@ def test_the_guard_hook_is_kept_beside_the_files_own_hooks(tmp_path, monkeypatch
     merged = json.loads(roles.settings_for(_role(home, "b.json")))
     commands = [h["command"] for e in merged["hooks"]["PreToolUse"] for h in e["hooks"]]
     assert "/usr/bin/true" in commands
-    assert any("hook_entry.py guard" in c and "own-clone" in c for c in commands)
+    assert any(hook_entry.start_kind(c) == "guard" and "own-clone" in c for c in commands)
 
 
 def test_an_allow_in_the_file_never_removes_a_deny(tmp_path, monkeypatch):
