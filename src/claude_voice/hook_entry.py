@@ -185,18 +185,24 @@ def is_session_hook(command: str) -> bool:
     return session_hook_form(command) is not None
 
 
-def start_path(command: str) -> str | None:
-    """The start file a written hook command names, as written; None unless it starts through it.
-    The session hook's command must have the whole shape the bridge writes. A role's push guard
-    starts the very same file with the word guard, so this one read covers both."""
-    words = _words(command)
+def start_kind(command: str) -> str | None:
+    """Which hook a written command starts through this file: "session", "guard", or None when
+    it does not start through it. The session hook's command must have the whole shape the
+    bridge writes; a role's push guard starts the very same file with the word guard."""
     if session_hook_form(command) == "new":
-        return words[2]
-    starts_guard = words[1:2] == ["-I"] and [Path(word).name for word in words[2:3]] + words[3:4] == [
-        "hook_entry.py",
-        "guard",
-    ]
-    return words[2] if starts_guard else None
+        return "session"
+    words = _words(command)
+    shape = [Path(word).name for word in words[2:3]] + words[3:4] if words[1:2] == ["-I"] else []
+    return "guard" if shape == ["hook_entry.py", "guard"] else None
+
+
+def start_path(command: str, kind: str) -> str | None:
+    """The start file a written command names, as written, when it starts the hook its slot
+    holds, "session" or "guard"; None for any other command, the other hook's included."""
+    # RULE: a start path is read only from a command of the kind its slot holds
+    if start_kind(command) != kind:
+        return None
+    return _words(command)[2]
 
 
 def main(argv: Sequence[str] | None = None) -> int:
