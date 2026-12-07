@@ -263,7 +263,7 @@ def _plan_branches(
     return branches, said
 
 
-def main(argv: list[str] | None = None, cwds: Callable[[], Iterable[pathlib.Path]] = session_cwds) -> int:
+def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--repo", type=pathlib.Path, default=pathlib.Path(__file__).resolve().parent.parent)
     parser.add_argument("--base", default="origin/main")
@@ -275,7 +275,11 @@ def main(argv: list[str] | None = None, cwds: Callable[[], Iterable[pathlib.Path
         help="the folder outside the repository where sessions also make worktrees",
     )
     parser.add_argument("--apply", action="store_true", help="remove; without it, only say what would go")
-    args = parser.parse_args(argv)
+    return parser
+
+
+def main(argv: list[str] | None = None, cwds: Callable[[], Iterable[pathlib.Path]] = session_cwds) -> int:
+    args = _parser().parse_args(argv)
     # RULE: a missing never-touch list stops everything
     if not args.never_touch.is_file():
         print(f"stop: {args.never_touch} is missing. Write the owner's own branches there, one per line.")
@@ -290,6 +294,16 @@ def main(argv: list[str] | None = None, cwds: Callable[[], Iterable[pathlib.Path
     )
     for line in said:
         print(line)
+    entered = _remove_worktrees(args, gone, cwds)
+    held = {tree.branch for tree in worktrees(args.repo) if tree.path in entered}
+    _delete_branches(args, branches, held)
+    return 0
+
+
+def _remove_worktrees(
+    args: argparse.Namespace, gone: list[pathlib.Path], cwds: Callable[[], Iterable[pathlib.Path]]
+) -> set[pathlib.Path]:
+    """Say, and with --apply do, each worktree removal; give back those a program entered since."""
     verb = "" if args.apply else "would "
     merged = f"merged: every change on it is on {args.base}, nothing uncommitted, no program in it"
     entered: set[pathlib.Path] = set()
@@ -303,7 +317,12 @@ def main(argv: list[str] | None = None, cwds: Callable[[], Iterable[pathlib.Path
         print(f"{verb}remove worktree {path}: {merged}" + (f"; takes ignored {', '.join(caches)}" if caches else ""))
         if args.apply:
             _git(args.repo, "worktree", "remove", str(path))
-    held = {tree.branch for tree in worktrees(args.repo) if tree.path in entered}
+    return entered
+
+
+def _delete_branches(args: argparse.Namespace, branches: list[tuple[str, str]], held: set[str | None]) -> None:
+    """Say, and with --apply do, each branch deletion, keeping any a remaining worktree holds."""
+    verb = "" if args.apply else "would "
     for branch, judged in branches:
         if branch in held:
             print(f"keep branch {branch}: checked out in a worktree that stays")
@@ -311,7 +330,6 @@ def main(argv: list[str] | None = None, cwds: Callable[[], Iterable[pathlib.Path
         print(f"{verb}delete branch {branch} at {judged[:12]}: every change on it is on {args.base}")
         if args.apply:
             delete_branch(args.repo, branch, judged)
-    return 0
 
 
 def ignored(path: pathlib.Path) -> list[str]:
