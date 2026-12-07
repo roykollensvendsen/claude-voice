@@ -81,6 +81,10 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- When the session hook asks about an issue command, its reason names the fix. With
+  `$` or `~` in the command, it says to write the title without them or move that text
+  to the body file. With no repository given, it says to add `--repo owner/name`.
+  Both still ask.
 - The shipped rules no longer carry Write asks on the files that steer the next
   session. Claude Code judges the Write tool by Edit rules, so the Edit asks beside
   them already ask for both. An update drops the old Write asks once (#620).

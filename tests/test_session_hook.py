@@ -685,10 +685,47 @@ def test_a_body_file_under_the_config_folder_is_asked_about(tmp_root, terms, tmp
 
 
 def test_an_asked_comment_or_close_says_what_passes(tmp_root):
-    hook_input = {"tool_name": "Bash", "session_id": SID, "cwd": "/", "tool_input": {"command": "gh issue close x"}}
+    assert asked_reason("gh issue close x --repo acme/garage", tmp_root) == session_hook.NOTE_ASKED
+
+
+def asked_reason(command: str, tmp_root: Path) -> str:
+    hook_input = {"tool_name": "Bash", "session_id": SID, "cwd": "/", "tool_input": {"command": command}}
     said = session_hook.answer(hook_input, tmp_root=tmp_root, repos=OWN, terms=None)["hookSpecificOutput"]
     assert said["permissionDecision"] == "ask"
-    assert said["permissionDecisionReason"] == session_hook.NOTE_ASKED
+    return said["permissionDecisionReason"]
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        'gh issue create --repo acme/garage --title "A ~ folder" --body "Seen."',
+        'gh issue create --repo acme/garage --title "Costs $5" --body "Seen."',
+        "gh issue comment 5 --body-file ~/x.md --repo acme/garage",
+    ],
+)
+def test_an_issue_asked_for_dollar_or_tilde_says_how_to_write_it(tmp_root, command):
+    reason = asked_reason(command, tmp_root)
+    assert reason == session_hook.ISSUE_EXPANDS
+    assert "write the title without $ or ~, or put that text in the --body-file" in reason
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        'gh issue create --title "Door" --body "Seen."',
+        "gh issue comment 5 --body-file x.md",
+        "gh issue close 5",
+    ],
+)
+def test_an_issue_asked_for_no_repository_says_to_name_it(tmp_root, command):
+    reason = asked_reason(command, tmp_root)
+    assert reason == session_hook.ISSUE_NO_REPO
+    assert "name the repository with --repo owner/name" in reason
+
+
+def test_an_issue_in_another_repository_keeps_the_general_reason(tmp_root):
+    command = 'gh issue create --repo other/place --title "Door" --body "Seen."'
+    assert asked_reason(command, tmp_root) == session_hook.REASONS[session_hook.ASK]
 
 
 def test_the_hooks_secret_files_are_the_rules_secret_files():

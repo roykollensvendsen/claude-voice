@@ -1,0 +1,5 @@
+[[rule]]
+name = "an issue asked for dollar or tilde says how to write it"
+file = "src/claude_voice/session_hook.py"
+find = 'if set\("\$~"\) & set\(command\):'
+replace = 'if False:'

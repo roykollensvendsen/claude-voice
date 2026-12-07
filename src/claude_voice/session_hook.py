@@ -707,6 +707,24 @@ PUSH_REFUSED = (
     "a push that deletes or forces a branch on the remote; a branch is deleted only on the owner's yes, "
     "asked through the manager"
 )
+ISSUE_EXPANDS = (
+    "an issue command with $ or ~ in it is asked about, since the shell may change that text;"
+    " write the title without $ or ~, or put that text in the --body-file"
+)
+ISSUE_NO_REPO = "an issue runs unasked only in its own repository; name the repository with --repo owner/name"
+#: The repository flag, given as a word of its own or with its value after "=".
+REPO_GIVEN = re.compile(r"(?:^|\s)(?:--repo[\s=]|-R\s)")
+
+
+def _asked_reason(command: str) -> str:
+    """Why an issue command was asked about, naming the fix where one change would let it through."""
+    # RULE: an issue asked for dollar or tilde says how to write it
+    if set("$~") & set(command):
+        return ISSUE_EXPANDS
+    # RULE: an issue asked for no repository says to name it
+    if not REPO_GIVEN.search(command):
+        return ISSUE_NO_REPO
+    return NOTE_ASKED if NOTE.search(command) else REASONS[ASK]
 
 
 def answer(hook_input: dict[str, Any], *, tmp_root: Path, repos: Sequence[str], terms: Path | None) -> dict[str, Any]:
@@ -722,8 +740,8 @@ def answer(hook_input: dict[str, Any], *, tmp_root: Path, repos: Sequence[str], 
     reason = REASONS[said]
     if said == DENY and _push(command):
         reason = PUSH_REFUSED
-    elif said == ASK and NOTE.search(command):
-        reason = NOTE_ASKED
+    elif said == ASK and ISSUE.search(command) and not removes_a_tree(command):
+        reason = _asked_reason(command)
     return {
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",
