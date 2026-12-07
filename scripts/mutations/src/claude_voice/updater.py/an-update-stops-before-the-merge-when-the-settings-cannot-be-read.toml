@@ -1,0 +1,5 @@
+[[rule]]
+name = "an update stops before the merge when the settings cannot be read"
+file = "src/claude_voice/updater.py"
+find = '^        return "settings", f".*$'
+replace = '        written = None'
