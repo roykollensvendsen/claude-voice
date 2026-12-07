@@ -333,19 +333,27 @@ def _session_hook(host: Host) -> dict[str, Any]:
     return session_hook.self_check([python, "-I", session_hook.__file__])
 
 
-def start_file_place(start_file: str | None = None) -> dict[str, Any]:
-    """Whether the hooks' start file lies where the push guard may be loaded from, judged by the
-    very function the guard runs. `start_file` is the bridge's own start file unless named."""
-    from . import hook_entry
+def start_file_place(folder: Path) -> dict[str, Any]:
+    """Whether the start file the clone's written session hook names lies where the push guard
+    may be loaded from, judged by the very function the guard runs. It reads the path the settings
+    start, never the file this bridge imported, since the two can differ."""
+    from . import hook_entry, permissions
 
-    why = hook_entry.unsafe_place(start_file or hook_entry.__file__)
+    try:
+        start = hook_entry.start_path(permissions.written_hook(permissions._read(folder / permissions.SETTINGS)) or "")
+    except permissions.PermissionsError as exc:
+        start, why = None, str(exc)
+    else:
+        why = hook_entry.unsafe_place(start) if start else None
     # RULE: the doctor names a start file under a link or a linked worktree
     ok = why is None
     return check(
         "start_file_place",
         "The hooks' start file lies in a real folder",
         ok,
-        "the start file lies in a real folder" if ok else f"the push guard would refuse every push ({why})",
+        f"{start or 'no start file'} is written in {folder}'s session hook"
+        if ok
+        else f"the push guard would refuse every push ({why})",
         affects="every push a session makes: the push guard refuses each one",
         fix=hook_entry.PLACE_FIX[:1].upper() + hook_entry.PLACE_FIX[1:],
     )
@@ -479,7 +487,6 @@ def examine(
         _tailnet_port(host, port),
         _statusline(state_dir),
         _session_hook(host),
-        start_file_place(),
         hook_crashes(state_dir),
         _approver_left(state_dir, roles),
         model_drift(model),
@@ -489,6 +496,7 @@ def examine(
         checks.append({**clone, "required": False})
         if folder is not None:
             checks.append({**_role_trust(host, folder), "required": False})
+            checks.append(start_file_place(folder))
     return {
         "ready": all(c["ok"] for c in checks if c["required"]),
         "checked_at": datetime.now(UTC).isoformat(timespec="seconds"),

@@ -1,11 +1,14 @@
 """The doctor: which dependencies are missing for full use of the bridge, and how to fix each."""
 
 import json
+import os
+import shlex
 import sys
+from pathlib import Path
 
 import pytest
 
-from claude_voice import doctor
+from claude_voice import doctor, permissions
 
 
 class Host:
@@ -44,8 +47,15 @@ SERVE = json.dumps(
 
 
 def healthy(tmp_path):
-    clone = tmp_path / "claude-voice"
+    clone = Path(os.path.realpath(tmp_path)) / "claude-voice"  # a real folder, wherever tmp lies
     (clone / ".git").mkdir(parents=True)
+    # the clone's session hook starts the bridge's own start file, here in a plain checkout
+    start = shlex.quote(str(clone / "src" / "claude_voice" / "hook_entry.py"))
+    hook = {"type": "command", "command": f"python3 -I {start} session --repos o/r"}
+    (clone / ".claude").mkdir()
+    (clone / permissions.SETTINGS).write_text(
+        json.dumps({"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [hook]}]}}), encoding="utf-8"
+    )
     state = tmp_path / "state"
     state.mkdir()
     (state / "statusline").mkdir()
@@ -65,17 +75,24 @@ def by_id(report):
     return {c["id"]: c for c in report["checks"]}
 
 
-def test_a_complete_computer_passes_every_check(tmp_path, monkeypatch):
-    from claude_voice import hook_entry
-
+def test_a_complete_computer_passes_every_check(tmp_path):
     host, clone, state = healthy(tmp_path)
-    # the bridge's start file in a plain checkout, wherever this test itself runs from
-    monkeypatch.setattr(hook_entry, "__file__", str(clone / "src" / "claude_voice" / "hook_entry.py"))
     report = doctor.examine(host, {"folder": str(clone)}, state_dir=state, port=8811)
     assert report["ready"] is True
     assert [c["id"] for c in report["checks"] if not c["ok"]] == []
     for c in report["checks"]:
         assert set(c) >= {"id", "title", "ok", "required", "affects", "detail", "fix", "fix_url"}
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a folder link needs extra rights on Windows")
+def test_a_start_file_the_settings_name_under_a_link_fails_its_check(tmp_path):
+    host, clone, state = healthy(tmp_path)
+    (clone.parent / "link").symlink_to(clone, target_is_directory=True)
+    settings = clone / permissions.SETTINGS
+    real = str(clone / "src")
+    settings.write_text(settings.read_text(encoding="utf-8").replace(real, str(clone.parent / "link" / "src")), "utf-8")
+    found = by_id(doctor.examine(host, {"folder": str(clone)}, state_dir=state, port=8811))["start_file_place"]
+    assert found["ok"] is False and f"symlink or linked worktree at {clone.parent / 'link'}" in found["detail"]
 
 
 def test_what_is_left_of_the_retired_approver_is_named_for_the_owner(tmp_path):
