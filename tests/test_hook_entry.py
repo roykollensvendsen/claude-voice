@@ -15,16 +15,19 @@ from types import SimpleNamespace
 import pytest
 
 import claude_voice
-from claude_voice import boxes, guard, hook_entry, permissions, roles, session_hook
+from claude_voice import boxes, crash_line, guard, hook_entry, permissions, roles, session_hook
 
 SOURCE = Path(claude_voice.__file__).parent
 #: What each hook needs beside the start file in a copy of the package.
+HELPERS = ["safe_git.py", "shell_text.py", "crash_line.py"]
 FILES = {
-    "session": ["hook_entry.py", "session_hook.py", "safe_git.py", "shell_text.py", "steering.py"],
-    "guard": ["__init__.py", "hook_entry.py", "guard.py", "home_repo.py", "safe_git.py", "shell_text.py"],
+    "session": ["hook_entry.py", "session_hook.py", "steering.py", *HELPERS],
+    "guard": ["__init__.py", "hook_entry.py", "guard.py", "home_repo.py", *HELPERS],
 }
 ARGS = {"session": ["--repos", "acme/garage"], "guard": ["--upstream", "acme/garage"]}
 SAMPLE = {"tool_name": "Bash", "session_id": "s1", "cwd": "/", "tool_input": {"command": "rm -r /nowhere"}}
+#: A call whose input is not a table, so each hook's judge fails while reading the command.
+JUDGE_FAILS = {"tool_name": "Bash", "session_id": "s1", "cwd": "/", "tool_input": "rm -r /nowhere TOKEN=s3cret"}
 
 
 def _copy(tmp_path: Path, hook: str, broken: str | None = None, missing: str | None = None) -> Path:
@@ -39,11 +42,13 @@ def _copy(tmp_path: Path, hook: str, broken: str | None = None, missing: str | N
     return folder / "hook_entry.py"
 
 
-def _run(entry: Path | str, hook: str, home: Path) -> tuple[subprocess.CompletedProcess[str], list[dict]]:
+def _run(
+    entry: Path | str, hook: str, home: Path, call: dict = SAMPLE
+) -> tuple[subprocess.CompletedProcess[str], list[dict]]:
     """The start file run as Claude Code runs it, by its path and isolated, with its home here."""
     out = subprocess.run(
         [sys.executable, "-I", str(entry), hook, *ARGS[hook]],
-        input=json.dumps(SAMPLE),
+        input=json.dumps(call),
         capture_output=True,
         text=True,
         check=False,
@@ -368,8 +373,73 @@ def test_a_start_file_line_that_cannot_be_written_never_undoes_the_refusal(tmp_p
 
 
 def test_the_start_file_writes_where_the_doctor_reads_and_counts():
-    assert Path(hook_entry.BOX_LOG) == boxes.LOG == session_hook.BOX_LOG
-    assert hook_entry.CRASH_CAUSE == session_hook.CRASH_CAUSE == guard.CRASH_CAUSE
+    """The start file keeps a writer of its own, which loads nothing; it writes the very line the
+    hooks' one writer does, to the same log."""
+    assert Path(hook_entry.BOX_LOG) == Path(crash_line.BOX_LOG) == boxes.LOG
+    assert hook_entry.CRASH_CAUSE == crash_line.CRASH_CAUSE
+    assert not hasattr(session_hook, "BOX_LOG") and not hasattr(guard, "BOX_LOG")
+
+
+def _one_line_from(hook: str, tmp_path: Path) -> dict:
+    """The line a hook leaves when its judge fails, run through the start file as Claude Code runs it."""
+    out, lines = _run(_copy(tmp_path, hook), hook, tmp_path, JUDGE_FAILS)
+    _denied(out, "failed (AttributeError)")
+    [line] = lines
+    assert "rm -r" not in json.dumps(line) and "s3cret" not in json.dumps(line)  # never the command
+    return line
+
+
+def test_the_session_hook_hands_its_crash_to_the_one_crash_writer(tmp_path):
+    line = _one_line_from("session", tmp_path)
+    found = (line["cause"], line["hook"], line["kind"], line["session"])
+    assert found == ("hook-crash", "session hook", "AttributeError", "s1")
+    assert line["where"].startswith("session_hook.py:")
+
+
+def test_the_push_guard_hands_its_crash_to_the_one_crash_writer(tmp_path):
+    line = _one_line_from("guard", tmp_path)
+    found = (line["cause"], line["hook"], line["kind"], line["session"])
+    assert found == ("hook-crash", "push guard", "AttributeError", "s1")
+    assert line["where"].startswith("guard.py:")
+
+
+@pytest.mark.parametrize("writer", ["missing", "raising"])
+@pytest.mark.parametrize("hook", ["session", "guard"])
+def test_a_missing_or_broken_crash_writer_costs_the_line_never_the_refusal(tmp_path, hook, writer):
+    """The hook's own refusal still comes, naming its own failure, and exits 0; only the line is lost."""
+    entry = _copy(tmp_path, hook, missing="crash_line.py" if writer == "missing" else None)
+    if writer == "raising":
+        entry.with_name("crash_line.py").write_text("raise RuntimeError('a broken writer')\n", encoding="utf-8")
+    out, lines = _run(entry, hook, tmp_path, JUDGE_FAILS)
+    _denied(out, "failed (AttributeError)")
+    assert lines == []
+
+
+def test_a_hook_crash_line_is_written_to_the_box_log(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    try:
+        raise KeyError("a secret the line never shows")
+    except KeyError as failed:
+        crash_line.write(failed, "session hook", "s1")
+        raised_at = failed.__traceback__.tb_lineno  # type: ignore[union-attr]
+    log = tmp_path / ".local/state/claude-voice/boxes.jsonl"
+    [line] = [json.loads(raw) for raw in log.read_text(encoding="utf-8").splitlines()]
+    assert {k: v for k, v in line.items() if k != "at"} == {
+        "session": "s1",
+        "tool": "Bash",
+        "cause": "hook-crash",
+        "kind": "KeyError",
+        "hook": "session hook",
+        "where": f"test_hook_entry.py:{raised_at}",
+    }
+
+
+def test_the_crash_writer_never_raises_when_the_log_folder_cannot_be_written(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    home.write_text("a file where the home folder should be", encoding="utf-8")
+    monkeypatch.setenv("HOME", str(home))
+    crash_line.write(RuntimeError("no trace"), "push guard", "s1")  # returns, and writes nothing
+    assert crash_line.where(RuntimeError("no trace")) == ""
 
 
 def test_the_session_hook_is_started_through_the_start_file():

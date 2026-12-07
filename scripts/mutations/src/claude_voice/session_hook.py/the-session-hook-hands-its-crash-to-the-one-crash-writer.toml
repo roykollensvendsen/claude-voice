@@ -1,0 +1,5 @@
+[[rule]]
+name = "the session hook hands its crash to the one crash writer"
+file = "src/claude_voice/session_hook.py"
+find = '^        writer\.write\(failed, "session hook", session\)$'
+replace = '        pass'

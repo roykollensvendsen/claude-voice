@@ -5,8 +5,9 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
-from claude_voice import boxes, doctor, session_hook
+from claude_voice import boxes, crash_line, doctor, session_hook
 
 COMMAND = "rm -r build TOKEN=s3cret"
 CALL = {"tool_name": "Bash", "session_id": "s1", "cwd": "/", "tool_input": {"command": COMMAND}}
@@ -41,15 +42,27 @@ def test_a_hook_crash_refusal_leaves_a_line_in_the_box_log(monkeypatch, tmp_path
 
 
 def test_a_crash_line_that_cannot_be_written_never_undoes_the_refusal(monkeypatch, tmp_path):
+    """Neither a log folder that cannot be written nor a writer that cannot be loaded, missing or
+    broken, undoes the refusal; each costs only the line."""
     blocked = tmp_path / "home"
     blocked.write_text("a file where the home folder should be", encoding="utf-8")
     monkeypatch.setenv("HOME", str(blocked))
     _failing(monkeypatch)
     assert _answer()["hookSpecificOutput"]["permissionDecision"] == "deny"
 
+    def broken(name):
+        raise FileNotFoundError(f"{name}.py")
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(session_hook, "_beside", broken)
+    said = _answer()["hookSpecificOutput"]
+    assert said["permissionDecision"] == "deny" and "(RuntimeError)" in said["permissionDecisionReason"]
+    assert not (tmp_path / ".local").exists()
+
 
 def test_the_hook_writes_the_box_log_the_bridge_reads():
-    assert session_hook.BOX_LOG == boxes.LOG
+    assert Path(crash_line.BOX_LOG) == boxes.LOG
+    assert not hasattr(session_hook, "BOX_LOG")  # the one writer holds the name
 
 
 def _log(path, *ages_and_causes):
