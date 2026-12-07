@@ -78,13 +78,22 @@ Each step must show six things before it merges:
   once in the new file, the same tests still fail, and the ratchet records no
   new survivor.
 - **The complexity count only goes down.** No new function scores above the
-  old ones.
+  old ones. The pull request body also gives ruff's count for `build_server`
+  before and after the step, since that count includes the inner functions.
+  The figure is never committed. Without it, the quality check's number stays
+  flat while the real work happens.
 - **No new module is loaded by a safety hook.** The test of what the hooks load
   stays in each step's checks.
 
 One step goes in each member, and one or two steps in each batch. Two steps
 that both touch the session index never share a batch. A real change in
 behaviour goes in its own member, before or after a move, never inside one.
+
+After the split, and not before it, the quality check changes how it counts.
+Each function defined inside another one is counted as an entry of its own.
+Then no other module can grow tangled code hidden inside one outer function.
+It waits until after the split so that no step's number jumps for a reason
+the step did not cause.
 
 ## Consequences
 
