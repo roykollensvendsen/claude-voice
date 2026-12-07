@@ -1,0 +1,5 @@
+[[rule]]
+name = "a path added at run time that the walk cannot resolve fails the walk"
+file = "scripts/load_closure.py"
+find = '^\s*if not resolved:$'
+replace = 'if False:'

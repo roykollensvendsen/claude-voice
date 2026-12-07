@@ -217,14 +217,54 @@ def test_what_runs_from_the_owners_own_checkout_is_refused_there_but_not_in_a_wo
 PACKAGE = Path(claude_voice.__file__).parent
 #: Each file Claude Code or a role's start runs as the owner, as a hook.
 HOOK_STARTS = ["hook_entry", "phone_hook", "literal_gh", "org_rules"]
-#: Each child process a hook file starts with a command built at run time, and why it runs no
-#: bridge code. Any other child process the walk cannot read fails the walk.
+#: Who notices when an allowed call changes: this test, since each allowance names its line.
+NOTICED = "this test fails when the call moves or changes form, and the architect reviews the new line"
+#: Each load in a hook file that the walk cannot read but has been checked by hand. A target is a
+#: system program (program:) or a file already refused in the owner's checkout; never other code.
 ALLOWED = {
-    ("phone_hook", "_main_pid"): "asks systemd for the bridge's main process",
-    ("session_hook", "self_check"): "runs the written session hook, whose start file starts this walk",
-    ("session_hook", "_names_a_term"): "runs grep on the terms file",
-    ("safe_git", "run"): "runs git, skipped where a repository's own settings name a program",
-    ("safe_git", "program_named"): "asks git for the names of a repository's own settings",
+    ("phone_hook", "_main_pid"): {
+        "at": "phone_hook.py:374",
+        "form": "a child process, its command built from a list",
+        "target": "program:systemctl",
+        "why": "asks systemd for the bridge's main process id, with an environment built in the hook",
+        "noticed_by": NOTICED,
+    },
+    ("hook_entry", "_guard"): {
+        "at": "hook_entry.py:97",
+        "form": "a folder added to sys.path",
+        "target": "src/claude_voice/guard.py",
+        "why": "adds the start file's own source folder, refused under a link or a linked worktree; "
+        "the guard is used only when it loaded from that same folder",
+        "noticed_by": NOTICED,
+    },
+    ("session_hook", "self_check"): {
+        "at": "session_hook.py:1031",
+        "form": "a child process, its command passed in",
+        "target": "src/claude_voice/hook_entry.py",
+        "why": "the doctor runs the written session hook once, whose start file is a start of this walk",
+        "noticed_by": NOTICED,
+    },
+    ("session_hook", "_names_a_term"): {
+        "at": "session_hook.py:338",
+        "form": "a child process, its command built from a list",
+        "target": "program:grep",
+        "why": "runs grep -c -F on the terms file and reads only the count",
+        "noticed_by": NOTICED,
+    },
+    ("safe_git", "run"): {
+        "at": "safe_git.py:168",
+        "form": "a child process, its command built from a list",
+        "target": "program:git",
+        "why": "runs git, skipped where a repository's own settings name a program",
+        "noticed_by": NOTICED,
+    },
+    ("safe_git", "program_named"): {
+        "at": "safe_git.py:130",
+        "form": "a child process, its command built from a list",
+        "target": "program:git",
+        "why": "asks git only for the names of a repository's own settings, with no input and a time limit",
+        "noticed_by": NOTICED,
+    },
 }
 
 
@@ -246,6 +286,17 @@ def test_the_walk_over_the_hooks_reads_every_load_and_uses_every_allowance():
     """A load the walk cannot read is never passed over, and an allowance that no longer matches
     a child process is dropped rather than kept as a hole for the next one."""
     assert load_closure.closure(PACKAGE, HOOK_STARTS, ALLOWED).problems == []
+
+
+def test_each_allowance_names_its_line_and_covers_only_a_program_or_an_owner_run_file():
+    """An allowance that hid other bridge code would leave that code open to sessions; such a
+    file belongs in the owner-run list instead."""
+    used = load_closure.closure(PACKAGE, HOOK_STARTS, ALLOWED).used
+    for (module, function), allowance in ALLOWED.items():
+        assert allowance["at"] == f"{module}.py:{used[(module, function)]}", (module, function)
+        assert all(allowance[key] for key in ("form", "why", "noticed_by")), (module, function)
+        target = allowance["target"]
+        assert target.startswith("program:") or target in OWNER_RUN, (module, function)
 
 
 def test_the_start_file_reaches_both_hooks_and_what_they_load():
@@ -390,6 +441,46 @@ def test_a_load_naming_no_bridge_file_fails_the_walk(tmp_path, text):
 )
 def test_a_process_call_imported_under_another_name_fails_the_walk(tmp_path, text):
     assert [p for p in _problems(tmp_path, text) if "imported under another name" in p]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "getattr(subprocess, 'run')(x)\n",
+        "getattr(os, 'execv')(a, b)\n",
+        "getattr(importlib, 'import_module')(x)\n",
+        "getattr(builtins, '__import__')(x)\n",
+        "vars(runpy)['run_path'](x)\n",
+        "subprocess.__dict__['Popen'](x)\n",
+    ],
+)
+def test_a_loader_looked_up_by_name_fails_the_walk(tmp_path, text):
+    assert [p for p in _problems(tmp_path, text) if "looked up by name" in p]
+
+
+def test_a_plain_lookup_by_name_is_not_taken_for_a_loader(tmp_path):
+    assert _problems(tmp_path, "getattr(os, 'sep')\nvars(x)['run']\ngetattr(thing, 'run')\n") == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "sys.path.insert(0, where)\n",
+        "sys.path.append(str(Path(__file__).parent))\n",
+        "sys.path.extend([where])\n",
+        "site.addsitedir(where)\n",
+        "subprocess.run(['git'], env={'PYTHONPATH': where})\n",
+        "os.environ['PYTHONPATH'] = where\n",
+    ],
+)
+def test_a_path_added_at_run_time_that_the_walk_cannot_resolve_fails_the_walk(tmp_path, text):
+    assert [p for p in _problems(tmp_path, text) if "a folder added to the import path" in p]
+
+
+def test_the_packages_own_source_folder_added_to_the_path_is_resolved(tmp_path):
+    text = "sys.path.insert(0, str(Path(__file__).resolve().parent.parent))\nfrom claude_voice import helper\n"
+    walk = load_closure.closure(_package(tmp_path, {"hook.py": text, "helper.py": ""}), ["hook"])
+    assert (walk.seen, walk.problems) == ({"hook", "helper", "__init__"}, [])
 
 
 def test_an_allowance_that_matches_no_child_process_fails_the_walk(tmp_path):
