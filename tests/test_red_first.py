@@ -126,6 +126,70 @@ def test_a_skipped_test_is_not_proved_until_the_marker_excuses_it():
     assert ok
 
 
+def outcomes_by_id(table):
+    """A fake run with its own outcome per test: name -> (before, after); a None leaves it out."""
+
+    def run(ids):
+        before = {i: table[i][0] for i in ids if table[i][0] is not None}
+        return before, {i: table[i][1] for i in ids if table[i][1] is not None}
+
+    return run
+
+
+WEAK_TAIL = (
+    " Make each fail without the change, or, if it pins behaviour that already exists,"
+    " add this line to the pull request body: `Red-first: existing behaviour - "
+)
+
+
+def test_every_kind_of_result_is_said_in_order_with_plural_words():
+    table = {
+        "tests/t.py::test_a": ("failed", "passed"),
+        "tests/t.py::test_b": ("passed", "passed"),
+        "tests/t.py::test_c": ("passed", "passed"),
+        "tests/t.py::test_d": (None, "passed"),
+        "tests/t.py::test_e": ("failed", "failed"),
+        "tests/t.py::test_f": ("passed", "failed"),
+    }
+    body = "Red-first: existing behaviour - test_b\n"
+    ok, said = red_first.prove(list(table), outcomes_by_id(table), body=body)
+    assert not ok
+    assert said == [
+        "1 test failed before this change and pass on it: tests/t.py::test_a",
+        "excused by the pull request body, for the reviewer to weigh: tests/t.py::test_b",
+        "2 tests passed before this change, or skipped, so they don't show it was needed:"
+        " tests/t.py::test_c, tests/t.py::test_d (skipped)." + WEAK_TAIL + "test_c`",
+        "tests/t.py::test_e, tests/t.py::test_f fail on this branch. Fix the test or the code; no marker excuses that.",
+    ]
+
+
+def test_every_kind_of_result_is_said_with_singular_words():
+    table = {
+        "tests/t.py::test_g": ("failed", "passed"),
+        "tests/t.py::test_h": ("failed", "passed"),
+        "tests/t.py::TestK::test_i": ("passed", "passed"),
+        "tests/t.py::test_j": (None, "failed"),
+    }
+    ok, said = red_first.prove(list(table), outcomes_by_id(table), body="")
+    assert not ok
+    assert said == [
+        "2 tests failed before this change and pass on it: tests/t.py::test_g, tests/t.py::test_h",
+        "1 test passed before this change, or skipped, so it doesn't show it was needed:"
+        " tests/t.py::TestK::test_i." + WEAK_TAIL + "test_i`",
+        "tests/t.py::test_j fails on this branch. Fix the test or the code; no marker excuses that.",
+    ]
+
+
+def test_only_proved_and_excused_tests_pass():
+    table = {"tests/t.py::test_a": ("failed", "passed"), "tests/t.py::test_b": ("passed", "skipped")}
+    ok, said = red_first.prove(list(table), outcomes_by_id(table), body="Red-first: existing behaviour - all, a pin")
+    assert ok
+    assert said == [
+        "1 test failed before this change and pass on it: tests/t.py::test_a",
+        "excused by the pull request body, for the reviewer to weigh: tests/t.py::test_b",
+    ]
+
+
 def test_a_new_test_counts_and_an_unchanged_one_does_not():
     new = OLD + "\n\ndef test_new():\n    assert add(2, 2) == 4\n"
     counted, removed = red_first.count({"tests/test_x.py": (OLD, new)}, red_first.shapes_of([OLD]))
