@@ -125,7 +125,7 @@ def _ask_phone(
 ) -> dict[str, Any] | None:
     """The phone's answer, or None when nobody is looking, none came in time, or the bridge failed."""
     try:
-        opened = bridge.open(body)  # no encoding: the bridge's own call, not a file
+        opened = bridge.open(body)  # no encoding: the bridge's own call, not a file  # newline: same
     except Exception as failed:
         # RULE: a box that cannot reach the bridge leaves a line in the log
         missed(body, type(failed).__name__)
@@ -420,7 +420,7 @@ def unreached(body: dict[str, Any], why: str) -> None:
         if path.is_file() and path.stat().st_size > UNREACHED_BYTES:
             os.replace(path, path.with_name(path.name + ".1"))
         fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
-        with os.fdopen(fd, "a", encoding="utf-8") as log:
+        with os.fdopen(fd, "a", encoding="utf-8", newline="") as log:
             log.write(json.dumps(line) + "\n")
 
 
@@ -478,12 +478,12 @@ def install(settings: Path, python: str, hook: Path | None = None) -> None:
     except ValueError as exc:
         raise SystemExit(f"{settings} is not valid JSON; fix it first: {exc}") from None
     if settings.exists():
-        settings.with_name(settings.name + ".bak").write_text(settings.read_text(encoding="utf-8"), encoding="utf-8")
+        settings.with_name(settings.name + ".bak").write_bytes(settings.read_bytes())
     hooks = current.setdefault("hooks", {})
     for event, entries in settings_entries(python, hook).items():
         hooks[event] = _without_ours(hooks.get(event, [])) + entries
     settings.parent.mkdir(parents=True, exist_ok=True)
-    settings.write_text(json.dumps(current, indent=2) + "\n", encoding="utf-8")
+    settings.write_text(json.dumps(current, indent=2) + "\n", encoding="utf-8", newline="")
 
 
 #: The one way to install the hook: it checks the clone the owner's settings name first.
