@@ -845,20 +845,52 @@ def build(
 ) -> list[str]:
     """Build the batch in `work`, a new clone of `url`, and return the two commands that publish it.
     With `rebuild`, it is that batch built again, under its number and the next free letter."""
-    vouched = attested(owner_yes)
     built = datetime.now().astimezone().isoformat()
+    candidates = _candidates(gh, repo, where, attested(owner_yes))
+    subprocess.run(["git", "clone", "--quiet", url, str(work)], check=True)
+    base = git(work, "rev-parse", "origin/main")
+    trusted(ROOT, base)
+    git(work, "checkout", "--quiet", "--detach", base)
+    entries, chosen, left_out, tip = _stack(work, base, candidates, built)
+    if not entries:
+        raise Stop("nothing is cleared: " + "; ".join(f"#{n}: {', '.join(w)}" for n, w in sorted(left_out.items())))
+    if found := harder_to_follow(work, base, tip, exceptions(chosen)):
+        raise Stop(
+            "the batch would fail the quality job: " + "; ".join(found) + "; split it in the member that adds it"
+        )
+    heads = git(work, "ls-remote", "--heads", "origin", f"{BATCH}*")
+    branch = branch_name({line.split("refs/heads/")[-1] for line in heads.splitlines()}, rebuild)
+    git(work, "branch", branch, tip)
+    _keep_tiers(where.state, branch, entries)
+    record = Recorded(branch, base, entries)
+    body = render_body(record, exceptions(chosen), left_out, pinned(chosen), rows_removed(chosen))
+    body_file.write_text(body, encoding="utf-8")
+    return [
+        f"git -C {work} push origin {branch}",
+        f"gh pr create --repo {repo} --draft --base main --head {branch}"
+        f" --title 'batch: {branch}' --body-file {body_file}",
+    ]
+
+
+def _candidates(gh: Gh, repo: str, where: Where, vouched: dict[int, Any]) -> list[Member]:
+    """The open pull requests, batches aside, with at least one approving stamp at their head."""
     rows = read_jsonl(where.state / CHECKS_LOG)
     prs = json.loads(gh(["pr", "list", "--repo", repo, "--state", "open", "--limit", "100", "--json", FIELDS]))
     candidates = [
         _member(pr, repo, where.reviews, rows, vouched) for pr in prs if not str(pr["headRefName"]).startswith(BATCH)
     ]
     # A pull request whose stamps are all at an older head is not a candidate, so it is not listed.
-    candidates = [m for m in candidates if _approving(m)]
-    subprocess.run(["git", "clone", "--quiet", url, str(work)], check=True)
-    base = tip = git(work, "rev-parse", "origin/main")
-    trusted(ROOT, base)
-    git(work, "checkout", "--quiet", "--detach", base)
-    entries, chosen, left_out = [], [], {}
+    return [m for m in candidates if _approving(m)]
+
+
+def _stack(
+    work: Path, base: str, candidates: list[Member], built: str
+) -> tuple[list[Entry], list[Member], dict[int, list[str]], str]:
+    """Apply each cleared candidate in turn on `base`; give the entries, members, reasons and tip."""
+    tip = base
+    entries: list[Entry] = []
+    chosen: list[Member] = []
+    left_out: dict[int, list[str]] = {}
     for m in cleared_order(candidates):
         if m.draft or not m.ci_green:
             left_out[m.number] = why_not(m, built)
@@ -877,26 +909,14 @@ def build(
         entries.append(Entry(m.number, m.head, m.patch_id, "risky" if _risky(m) else "low", after))
         chosen.append(m)
         tip = after
-    if not entries:
-        raise Stop("nothing is cleared: " + "; ".join(f"#{n}: {', '.join(w)}" for n, w in sorted(left_out.items())))
-    if found := harder_to_follow(work, base, tip, exceptions(chosen)):
-        raise Stop(
-            "the batch would fail the quality job: " + "; ".join(found) + "; split it in the member that adds it"
-        )
-    heads = git(work, "ls-remote", "--heads", "origin", f"{BATCH}*")
-    branch = branch_name({line.split("refs/heads/")[-1] for line in heads.splitlines()}, rebuild)
-    git(work, "branch", branch, tip)
-    record = Recorded(branch, base, entries)
-    kept = local_record(where.state, branch)
+    return entries, chosen, left_out, tip
+
+
+def _keep_tiers(state: Path, branch: str, entries: list[Entry]) -> None:
+    """Keep each member's tier on this machine, where the merge list reads it back."""
+    kept = local_record(state, branch)
     kept.parent.mkdir(parents=True, exist_ok=True)
     kept.write_text(json.dumps({"tiers": {str(e.number): e.tier for e in entries}}), encoding="utf-8")
-    body = render_body(record, exceptions(chosen), left_out, pinned(chosen), rows_removed(chosen))
-    body_file.write_text(body, encoding="utf-8")
-    return [
-        f"git -C {work} push origin {branch}",
-        f"gh pr create --repo {repo} --draft --base main --head {branch}"
-        f" --title 'batch: {branch}' --body-file {body_file}",
-    ]
 
 
 def trusted(root: Path, main: str) -> None:
