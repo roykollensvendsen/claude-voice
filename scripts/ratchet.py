@@ -643,7 +643,7 @@ def exceptions(text: str) -> set[str]:
 
 def write_levels(path: Path, now: dict[str, Any]) -> None:
     """Write the measured levels, for main to keep with its run."""
-    path.write_text(json.dumps(now, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    path.write_text(json.dumps(now, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="")
 
 
 def base_levels(kept: Path | None, measure_base: Callable[[], dict[str, Any]]) -> dict[str, Any]:

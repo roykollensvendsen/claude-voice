@@ -49,7 +49,7 @@ class DeveloperMode:
     def _write(self, until: float | None) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         spare = self.path.with_name(self.path.name + ".tmp")
-        spare.write_text(json.dumps({"until": until}) + "\n", encoding="utf-8")
+        spare.write_text(json.dumps({"until": until}) + "\n", encoding="utf-8", newline="")
         os.replace(spare, self.path)
 
     def state(self) -> dict[str, Any]:

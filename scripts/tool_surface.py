@@ -73,9 +73,9 @@ def approve_all(repos: Any, home: Path, stand_ins: Any) -> tuple[Path, Path]:
     for spec in repos.machines:
         key = folder / "machines" / spec.name / "key"
         key.parent.mkdir(parents=True)
-        key.write_text("made-up-key\n", encoding="utf-8")
+        key.write_text("made-up-key\n", encoding="utf-8", newline="")
         approved[spec.name] = {"address": spec.address, "listing": stand_ins.MACHINE_LISTING}
-    (folder / "machines-approved.json").write_text(json.dumps(approved), encoding="utf-8")
+    (folder / "machines-approved.json").write_text(json.dumps(approved), encoding="utf-8", newline="")
     return approvals, folder
 
 
