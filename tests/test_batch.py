@@ -462,6 +462,36 @@ def test_an_excuse_in_the_body_that_a_stamp_did_not_record_leaves_the_pull_reque
     ]
 
 
+def test_every_reason_a_pull_request_is_left_out_is_given_at_once_in_a_fixed_order():
+    approving = {**stamp(tier="risky", patch="e" * 8)}
+    del approving["ratchet_exceptions"]
+    stamps = [approving, stamp(by="voice-architect", verdict="changes")]
+    assert batch.why_not(member(stamps=stamps, body=PINS), BUILT) == [
+        "voice-architect says changes at its head",
+        "quality-claude-voice stamped patch eeeeeeee, and as applied it is cccccccc",
+        "quality-claude-voice's stamp does not record its ratchet exceptions",
+        "quality-claude-voice's stamp did not record the red-first excuse for"
+        " test_a_number_is_never_passed_on, test_the_sessions_are_in_one_list",
+        "risky, and voice-architect has not stamped its head",
+        "risky, and the owner's yes for its head is not recorded",
+    ]
+
+
+def test_each_approving_stamp_is_judged_on_its_own_in_stamp_order():
+    stamps = [stamp(patch="e" * 8), stamp(by="voice-architect", patch="")]
+    assert batch.why_not(member(stamps=stamps), BUILT) == [
+        "quality-claude-voice stamped patch eeeeeeee, and as applied it is cccccccc",
+        "voice-architect stamped patch , and as applied it is cccccccc",
+    ]
+
+
+def test_a_draft_or_red_pull_request_is_given_that_one_reason_whatever_else_is_wrong():
+    nothing = member(draft=True, green=False, stamps=[])
+    assert batch.why_not(nothing, BUILT) == ["it is a draft"]
+    red = member(green=False, stamps=[stamp(verdict="changes")], body=PINS)
+    assert batch.why_not(red, BUILT) == ["its own checks are not green at its head"]
+
+
 def test_an_excuse_every_stamp_recorded_is_cleared():
     assert batch.why_not(member(body=PINS, stamps=[seen()]), BUILT) == []
     assert batch.why_not(member(body="", stamps=[seen()]), BUILT) == []
