@@ -1,0 +1,6 @@
+[[rule]]
+name = "an update stops before the merge when the new version has no start file there"
+file = "src/claude_voice/updater.py"
+find = '^    if not ok:$'
+occurrence = 1
+replace = '    if False:'
