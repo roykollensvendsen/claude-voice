@@ -317,3 +317,57 @@ async def test_a_programme_not_in_the_org_chart_is_not_found():
         missing = await c.get("/api/v1/org/nope", headers=SIGNED)
     assert whole.json() == {"programmes": []}
     assert (missing.status_code, missing.json()) == (404, {"error": "no programme 'nope'"})
+
+
+class Seen:
+    """Each part behind the six change doors, noting what it was handed."""
+
+    def __init__(self) -> None:
+        self.handed: list = []
+
+    def set_active(self, name, by):
+        self.handed.append(name)
+        return {"name": name}
+
+    async def summary(self, session, language):
+        self.handed.append(language)
+        return {"asked": session}
+
+    def get(self):
+        return {}
+
+    def change(self, body):
+        self.handed.append(body)
+        raise ValueError("no such setting")
+
+    async def start_role(self, role, task):
+        self.handed.append(task)
+        return {"started": role}
+
+    def switch(self, body):
+        self.handed.append(body)
+        raise ValueError("send on or off")
+
+    def state(self, here):
+        return {"on": False}
+
+
+NULL_BODIES = [
+    ("POST", "/api/v1/signin", 401, {"error": "wrong secret"}, []),
+    ("PUT", "/api/v1/active", 200, {"name": ""}, [""]),
+    ("POST", "/api/v1/sessions/billing/summary", 202, {"asked": "billing"}, [None]),
+    ("PUT", "/api/v1/settings", 400, {"error": "no such setting"}, [None]),
+    ("POST", "/api/v1/roles/builder/start", 200, {"started": "builder"}, [None]),
+    ("POST", "/api/v1/activity", 400, {"error": "send on or off"}, [None]),
+]
+
+
+@pytest.mark.parametrize(("method", "path", "status", "answer", "handed"), NULL_BODIES)
+async def test_a_change_whose_body_is_a_json_null_answers_as_it_always_has(method, path, status, answer, handed):
+    seen = Seen()
+    parts = {"summary": seen.summary, "settings": seen, "start_role": seen.start_role, "activity": seen}
+    event_api = build(**parts)
+    event_api.set_active = seen.set_active
+    async with client(event_api) as c:
+        got = await c.request(method, path, headers={**SIGNED, "Content-Type": "application/json"}, content=b"null")
+    assert (got.status_code, got.json(), seen.handed) == (status, answer, handed)
