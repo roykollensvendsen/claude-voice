@@ -88,6 +88,53 @@ def test_baseline_survives_a_restart(store, live, root, tmp_path):
     assert kinds(again.check()) == [("app-1", "finished")]
 
 
+# -- the watcher's look, pinned before it is split ---------------------------------
+
+
+def test_a_session_without_a_name_is_not_watched(store, live, root):
+    w = LiveWatcher(store, live, root)
+    w.check()
+    put(live, "", "busy", str(root / "app"))
+    assert w.check() == []
+
+
+def test_a_change_of_status_with_no_spoken_kind_records_nothing(store, live, root):
+    put(live, "app-1", "idle", str(root / "app"))
+    w = LiveWatcher(store, live, root)
+    w.check()
+    put(live, "app-1", "shell", str(root / "app"))
+    assert w.check() == []
+    put(live, "app-1", "busy", str(root / "app"))
+    assert kinds(w.check()) == []  # shell -> busy has no kind either
+    put(live, "app-1", "idle", str(root / "app"))
+    put(live, "app-1", "busy", str(root / "app"), sid="id-new")
+    assert w.check() == []  # a new session id under the same status says nothing
+
+
+def test_an_idle_session_that_starts_again_is_working(store, live, root):
+    put(live, "app-1", "idle", str(root / "app"))
+    w = LiveWatcher(store, live, root)
+    w.check()
+    put(live, "app-1", "busy", str(root / "app"))
+    [item] = w.check()
+    assert (item["kind"], item["text"], item["project"]) == ("working", "app-1 is working.", "app")
+
+
+def test_the_watcher_returns_only_the_changes_of_this_look_with_their_sentences(store, live, root):
+    put(live, "app-1", "busy", str(root / "app"))
+    w = LiveWatcher(store, live, root)
+    w.check()
+    w.record("tree", "reshaped", "the tree changed")
+    put(live, "new-1", "busy", str(root / "lib"))
+    session_file(live, "app-1").unlink()
+    got = {i["session"]: (i["kind"], i["text"], i["project"]) for i in w.check()}
+    assert got == {
+        "new-1": ("started", "new-1 started in lib.", "lib"),
+        "app-1": ("ended", "app-1 has ended.", None),
+    }
+    assert w.check() == []
+
+
 # -- the MCP tool ------------------------------------------------------------------
 
 
