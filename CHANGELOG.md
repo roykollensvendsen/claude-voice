@@ -147,6 +147,8 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 - The session hook's opencode refusal judges only the program a launcher runs.
   `timeout 60 uv run pytest -k opencode` and `xargs grep opencode` pass again, while
   `timeout 5 opencode` and `xargs opencode` are still refused.
+- The opencode refusal also reads a command line written straight onto a launcher's
+  short option, as in `env -S"opencode run x"`.
 - The phone page's yes for a refused call follows the page secret while the bridge runs.
   `claude-voice page-secret new` turns it on without a restart, and a removed secret turns
   it off at once. Before, the bridge decided once, when it started (#623).
