@@ -1,0 +1,5 @@
+[[rule]]
+name = "an update stops before the merge when a hook file in the new version is not a plain file"
+file = "src/claude_voice/updater.py"
+find = '^    if bad:$'
+replace = '    if False:'
