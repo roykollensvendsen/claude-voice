@@ -37,7 +37,7 @@ def _bridge(answers):
 def test_a_prompt_the_bridge_does_not_open_is_an_error(answer):
     bridge, _ = _bridge([answer])
     with pytest.raises(OSError, match="refused the prompt"):
-        bridge.open({"kind": "question"})
+        bridge.open({"kind": "question"})  # no encoding: opens a prompt on the bridge, not a file
 
 
 def test_a_wait_with_no_answer_yet_asks_again_until_the_time_is_up():

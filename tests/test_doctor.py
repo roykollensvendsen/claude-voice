@@ -90,7 +90,8 @@ def test_a_start_file_the_settings_name_under_a_link_fails_its_check(tmp_path):
     (clone.parent / "link").symlink_to(clone, target_is_directory=True)
     settings = clone / permissions.SETTINGS
     real = str(clone / "src")
-    settings.write_text(settings.read_text(encoding="utf-8").replace(real, str(clone.parent / "link" / "src")), "utf-8")
+    linked = settings.read_text(encoding="utf-8").replace(real, str(clone.parent / "link" / "src"))
+    settings.write_text(linked, encoding="utf-8")
     found = by_id(doctor.examine(host, {"folder": str(clone)}, state_dir=state, port=8811))["start_file_place"]
     assert found["ok"] is False and f"symlink or linked worktree at {clone.parent / 'link'}" in found["detail"]
 
