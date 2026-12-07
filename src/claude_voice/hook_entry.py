@@ -185,6 +185,12 @@ def is_session_hook(command: str) -> bool:
     return session_hook_form(command) is not None
 
 
+def start_path(command: str) -> str | None:
+    """The start file a written session hook names, as written; None unless it starts through it.
+    A role's guard command names the very same file, so this one read covers both."""
+    return _words(command)[2] if session_hook_form(command) == "new" else None
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     word = args[0] if args else ""

@@ -6,6 +6,7 @@ from __future__ import annotations
 import ast
 import io
 import json
+import shlex
 import shutil
 import subprocess
 import sys
@@ -146,16 +147,31 @@ def test_a_start_file_under_a_link_or_a_linked_worktree_is_named_with_the_fix(tm
     assert "move the checkout to a real directory" in out and "claude-voice permissions" in out
 
 
-def test_the_doctor_names_a_start_file_under_a_link_or_a_linked_worktree(tmp_path):
+def test_the_doctor_names_a_start_file_under_a_link_or_a_linked_worktree(tmp_path, monkeypatch):
+    """The doctor judges the start file the clone's settings name. The file this bridge imported
+    lies in a real place here, so only the written path can make the check fail."""
     from claude_voice import doctor
 
     entry = _copy(tmp_path, "guard")
-    assert doctor.start_file_place(str(entry))["ok"] is True
+    monkeypatch.setattr(hook_entry, "__file__", str(entry))
     (tmp_path / "linked").symlink_to(tmp_path / "copy", target_is_directory=True)
-    found = doctor.start_file_place(str(tmp_path / "linked" / "claude_voice" / "hook_entry.py"))
+    real, linked = tmp_path / "real-clone", tmp_path / "linked-clone"
+    _written(real, f"python3 -I {entry} session --repos a/b")
+    _written(linked, f"python3 -I {tmp_path / 'linked' / 'claude_voice' / 'hook_entry.py'} session --repos a/b")
+    assert doctor.start_file_place(real)["ok"] is True
+    found = doctor.start_file_place(linked)
     assert found["ok"] is False and found["required"] is False
     assert f"symlink or linked worktree at {tmp_path / 'linked'}" in found["detail"]
     assert found["fix"].startswith("Move the checkout to a real directory")
+
+
+def test_the_session_hook_and_a_roles_guard_start_the_very_same_file():
+    """hook-check and the doctor read the start file from the session hook alone; that covers
+    each role's guard only while both commands name one file."""
+    role = {"folder": "/somewhere"}
+    guard_words = shlex.split(roles._guard_command(role, "acme/garage", only_deletes=False, denied=False))
+    session = hook_entry.start_path(permissions.hook_command(["acme/garage"], None))
+    assert session == guard_words[guard_words.index("-I") + 1]
 
 
 def test_the_guard_is_used_only_when_it_loaded_from_the_same_package_as_the_start_file(tmp_path, monkeypatch, capsys):
