@@ -47,6 +47,16 @@ def _now() -> str:
     return datetime.now().strftime("%H:%M")
 
 
+def without_line_end(text: str) -> str:
+    """The secret in a file's text: one line end taken off, "\\r\\n" or "\\n", and nothing more."""
+    # A file written by hand on Windows ends in "\r\n"; that is the one newline too.
+    # RULE: a page secret written with a windows line end matches without it
+    if text.endswith("\r\n"):
+        return text[:-2]
+    # RULE: only one trailing newline is taken off the page secret
+    return text[:-1] if text.endswith("\n") else text
+
+
 class PageSecret:
     """The page secret as the file holds it now, checked each time it is asked for."""
 
@@ -107,13 +117,7 @@ class PageSecret:
                 self._forget(wrong)
                 return
             raw = file.read()
-        text = raw.decode("utf-8", errors="replace")
-        # A file written by hand on Windows ends in "\r\n"; that is the one newline too.
-        # RULE: a page secret written with a windows line end matches without it
-        if text.endswith("\r\n"):
-            text = text[:-2] + "\n"
-        # RULE: only one trailing newline is taken off the page secret
-        secret = text[:-1] if text.endswith("\n") else text
+        secret = without_line_end(raw.decode("utf-8", errors="replace"))
         if not secret:
             self._forget(f"the page secret is empty; run `{NEW}`")
             return
