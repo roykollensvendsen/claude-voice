@@ -27,7 +27,7 @@ def settings_file(folder):
 def with_settings(folder, content):
     file = settings_file(folder)
     file.parent.mkdir(parents=True, exist_ok=True)
-    file.write_text(json.dumps(content), encoding="utf-8")
+    file.write_text(json.dumps(content), encoding="utf-8", newline="")
     return file
 
 
@@ -146,7 +146,7 @@ def test_removing_a_retired_rule_keeps_the_backup_already_written(tmp_path):
     first = apply(tmp_path, RULES, backups(tmp_path))
     settings = read(tmp_path)
     settings["permissions"]["allow"].append("Bash(cp * /tmp/*)")
-    file.write_text(json.dumps(settings), encoding="utf-8")
+    file.write_text(json.dumps(settings), encoding="utf-8", newline="")
     outcome = apply(tmp_path, RETIRING, backups(tmp_path))
     assert outcome.removed_allow == 1 and outcome.backup is not None
     assert first.backup is not None and json.loads(first.backup.read_text(encoding="utf-8")) == original
@@ -217,7 +217,7 @@ def test_a_missing_settings_file_is_created_with_the_rules(tmp_path):
 def test_a_settings_file_that_is_not_json_is_left_alone(tmp_path):
     file = settings_file(tmp_path)
     file.parent.mkdir()
-    file.write_text("{ not json", encoding="utf-8")
+    file.write_text("{ not json", encoding="utf-8", newline="")
     with pytest.raises(permissions.PermissionsError, match="not JSON"):
         apply(tmp_path, RULES)
     assert file.read_text(encoding="utf-8") == "{ not json"
@@ -344,7 +344,7 @@ def test_a_read_tool_only_entry_is_refused_to_the_read_tool(tmp_path):
     raw = json.loads(permissions.TABLE.read_text(encoding="utf-8"))
     raw["secrets"]["read tool only"] = ["*.config/word-list*", "*notes-for-a-check.txt*"]
     table = tmp_path / "permissions.json"
-    table.write_text(json.dumps(raw), encoding="utf-8")
+    table.write_text(json.dumps(raw), encoding="utf-8", newline="")
     deny = permissions.load(table).deny
     assert {"Read(~/.config/word-list*)", "Read(~/.config/word-list*/**)"} <= set(deny)
     assert "Read(//**/*notes-for-a-check.txt*)" in deny
@@ -516,7 +516,7 @@ def test_a_rule_ending_in_a_colon_and_a_star_is_refused(tmp_path):
     table = json.loads(permissions.TABLE.read_text(encoding="utf-8"))
     table["ask"]["pushes that delete a branch or could land on main without naming it"].append("Bash(git push* :*)")
     broken = tmp_path / "permissions.json"
-    broken.write_text(json.dumps(table), encoding="utf-8")
+    broken.write_text(json.dumps(table), encoding="utf-8", newline="")
     with pytest.raises(permissions.PermissionsError, match=r"git push\* :\*"):
         permissions.load(broken)
     permissions.load()  # the shipped table has none
@@ -825,7 +825,7 @@ def test_every_machine_in_the_settings_has_its_voice_only_confirms_refused(tmp_p
     repo = tmp_path / "repo"
     repo.mkdir()
     file = tmp_path / "config.toml"
-    file.write_text("[machines.phone-b]\naddress = '100.64.0.9'\n", encoding="utf-8")
+    file.write_text("[machines.phone-b]\naddress = '100.64.0.9'\n", encoding="utf-8", newline="")
     assert main(["permissions", str(repo)], env={"HOME": str(tmp_path), "CLAUDE_VOICE_CONFIG": str(file)}) == 0
     assert "mcp__claude-voice__phone-b_sms_send_confirm" in read(repo)["permissions"]["deny"]
 
@@ -842,7 +842,7 @@ def test_settings_that_cannot_be_read_are_named_with_the_fix(tmp_path, capsys):
     repo = tmp_path / "repo"
     repo.mkdir()
     file = tmp_path / "config.toml"
-    file.write_text("[machines.phone-b\n", encoding="utf-8")  # not TOML
+    file.write_text("[machines.phone-b\n", encoding="utf-8", newline="")  # not TOML
     main(["permissions", str(repo)], env={"HOME": str(tmp_path), "CLAUDE_VOICE_CONFIG": str(file)})
     err = capsys.readouterr().err
     assert "settings can't be read" in err and str(file) in err and "claude-voice permissions" in err
@@ -851,7 +851,7 @@ def test_settings_that_cannot_be_read_are_named_with_the_fix(tmp_path, capsys):
 
 def test_a_machine_the_table_does_not_name_is_told_to_re_apply_the_permissions(tmp_path, capsys):
     file = tmp_path / "config.toml"
-    file.write_text("", encoding="utf-8")
+    file.write_text("", encoding="utf-8", newline="")
     env = {"HOME": str(tmp_path), "CLAUDE_VOICE_CONFIG": str(file)}
     assert main(["machines", "add", "phone-b", "100.64.0.9"], env=env) == 0
     out = capsys.readouterr().out
@@ -870,7 +870,7 @@ def config_naming(tmp_path, *folders, plugin=None):
     if plugin:
         lines += ["[plugins.garage]", 'command = "uv"', f"cwd = '{plugin}'", 'tools = ["garage_status"]']
     file = tmp_path / "config.toml"
-    file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    file.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="")
     return {"HOME": str(tmp_path), "CLAUDE_VOICE_CONFIG": str(file)}
 
 
@@ -892,7 +892,7 @@ def test_with_no_folders_named_the_phone_app_clone_next_to_the_bridge_is_used(tm
     for folder in (voice, mobile):
         folder.mkdir()
     file = tmp_path / "config.toml"
-    file.write_text(f"[paths]\nclaude_voice = '{voice}'\n", encoding="utf-8")
+    file.write_text(f"[paths]\nclaude_voice = '{voice}'\n", encoding="utf-8", newline="")
     assert main(["permissions"], env={"HOME": str(tmp_path), "CLAUDE_VOICE_CONFIG": str(file)}) == 0
     assert "Bash(git status*)" in read(mobile)["permissions"]["allow"]
     assert str(mobile.resolve()) in capsys.readouterr().out

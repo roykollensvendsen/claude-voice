@@ -32,7 +32,7 @@ def git(repo, *args):
 def write(repo, path, text):
     target = repo / path
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(text, encoding="utf-8")
+    target.write_text(text, encoding="utf-8", newline="")
 
 
 def commit(repo, message):
@@ -89,7 +89,7 @@ def fake_gh(repo, body="Red-first: existing behaviour - test_x\nother line"):
 @pytest.fixture
 def terms(tmp_path):
     path = tmp_path / "terms"
-    path.write_text("plommeby\n", encoding="utf-8")
+    path.write_text("plommeby\n", encoding="utf-8", newline="")
     return path
 
 
@@ -114,7 +114,7 @@ def test_the_file_is_named_by_the_head_and_the_patch_sits_beside_it(repo, tmp_pa
 
 def test_a_prepared_head_is_never_written_again(repo, tmp_path, terms):
     _, written = prep(repo, tmp_path, terms)
-    written.write_text("kept", encoding="utf-8")
+    written.write_text("kept", encoding="utf-8", newline="")
     review_prep.prepare(
         "someone/shop", 7, repo["path"], terms=terms, out=written.parent, reviews=tmp_path, gh=fake_gh(repo)
     )
@@ -166,7 +166,7 @@ def test_the_patch_id_and_a_restamp_against_the_last_verdict(repo, tmp_path, ter
     reviews = tmp_path / "verdicts"
     reviews.mkdir()
     (reviews / "shop-7.quality.json").write_text(
-        json.dumps({"patch_id": first["patch_id_stable"], "head": "a" * 40}), encoding="utf-8"
+        json.dumps({"patch_id": first["patch_id_stable"], "head": "a" * 40}), encoding="utf-8", newline=""
     )
     facts, _ = prep(repo, tmp_path / "again", terms, reviews=reviews)
     assert facts["prev_patch_id"] == first["patch_id_stable"] and facts["prev_head"] == "a" * 40
@@ -243,7 +243,7 @@ def test_with_no_last_verdict_or_another_patch_id_there_is_no_restamp(repo, tmp_
     assert (first["prev_patch_id"], first["prev_head"], first["restamp_candidate"]) == (None, None, False)
     reviews = tmp_path / "verdicts"
     reviews.mkdir()
-    (reviews / "shop-7.quality.json").write_text(json.dumps({"patch_id": "b" * 40}), encoding="utf-8")
+    (reviews / "shop-7.quality.json").write_text(json.dumps({"patch_id": "b" * 40}), encoding="utf-8", newline="")
     facts, _ = prep(repo, tmp_path / "again", terms, reviews=reviews)
     assert facts["prev_patch_id"] == "b" * 40 and facts["restamp_candidate"] is False
 
