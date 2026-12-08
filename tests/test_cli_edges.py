@@ -63,7 +63,9 @@ def _reviews(home):
 
 def test_a_claim_marks_the_review_as_started_and_keeps_its_notes(tmp_path, capsys):
     reviews = _reviews(tmp_path)
-    (reviews / "bridge-7.quality.json").write_text(json.dumps({"by": "quality-2", "notes": "n"}), encoding="utf-8")
+    (reviews / "bridge-7.quality.json").write_text(
+        json.dumps({"by": "quality-2", "notes": "n"}), encoding="utf-8", newline=""
+    )
     assert cli.claim_command("bridge-7.quality.json", "quality-2", HEAD, {"HOME": str(tmp_path)}) == 0
     body = json.loads((reviews / "bridge-7.quality.json").read_text(encoding="utf-8"))
     assert (body["verdict"], body["head"], body["notes"]) == ("reviewing", HEAD, "n")
@@ -73,7 +75,7 @@ def test_a_claim_marks_the_review_as_started_and_keeps_its_notes(tmp_path, capsy
 def test_a_claim_of_a_head_already_approved_changes_nothing(tmp_path, capsys):
     reviews = _reviews(tmp_path)
     approved = json.dumps({"by": "quality-2", "verdict": "approve", "head": HEAD})
-    (reviews / "bridge-7.quality.json").write_text(approved, encoding="utf-8")
+    (reviews / "bridge-7.quality.json").write_text(approved, encoding="utf-8", newline="")
     assert cli.claim_command("bridge-7.quality.json", "quality-2", HEAD, {"HOME": str(tmp_path)}) == 0
     assert (reviews / "bridge-7.quality.json").read_text(encoding="utf-8") == approved
     assert "nothing changed" in capsys.readouterr().out
@@ -81,7 +83,9 @@ def test_a_claim_of_a_head_already_approved_changes_nothing(tmp_path, capsys):
 
 def test_a_claim_on_another_reviewers_file_is_refused(tmp_path, capsys):
     reviews = _reviews(tmp_path)
-    (reviews / "bridge-7.quality.json").write_text(json.dumps({"by": "quality-claude-voice"}), encoding="utf-8")
+    (reviews / "bridge-7.quality.json").write_text(
+        json.dumps({"by": "quality-claude-voice"}), encoding="utf-8", newline=""
+    )
     assert cli.claim_command("bridge-7.quality.json", "quality-2", HEAD, {"HOME": str(tmp_path)}) == 1
     assert "nothing was written" in capsys.readouterr().err
 
@@ -135,7 +139,7 @@ def test_the_owner_sees_each_approved_tool_its_inputs_and_what_the_voice_reads(c
 
 def _settings(tmp_path, text):
     path = tmp_path / "config.toml"
-    path.write_text(text, encoding="utf-8")
+    path.write_text(text, encoding="utf-8", newline="")
     return {"HOME": str(tmp_path), "CLAUDE_VOICE_CONFIG": str(path)}
 
 
