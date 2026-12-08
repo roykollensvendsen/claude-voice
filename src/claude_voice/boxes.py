@@ -384,11 +384,13 @@ def crashed_hooks(file: Path, since: datetime) -> Counter[str]:
     for raw in _tail(file.expanduser(), RECENT_BYTES).splitlines():
         try:
             line = json.loads(raw)
-            when = datetime.fromisoformat(str(line["at"]))
+            # A time with no zone can't be compared with `since`, so the comparison is made here.
+            in_window = datetime.fromisoformat(str(line["at"])) >= since
+        # RULE: a line whose time cannot be compared is skipped
         except (ValueError, KeyError, TypeError):
             continue
         # RULE: only hook crashes in the window are counted
-        if line.get("cause") == crash_line.CRASH_CAUSE and when >= since:
+        if line.get("cause") == crash_line.CRASH_CAUSE and in_window:
             # RULE: each crash is counted for the hook its line names
             count[str(line.get("hook") or "session hook")] += 1
     return count

@@ -1,0 +1,6 @@
+[[rule]]
+name = "a line whose time cannot be compared is skipped"
+file = "src/claude_voice/boxes.py"
+find = '^        except \(ValueError, KeyError, TypeError\):$'
+occurrence = 2
+replace = 'except (ValueError, KeyError):'
