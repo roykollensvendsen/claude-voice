@@ -41,6 +41,9 @@ def write(failed: BaseException, hook: str, session: str) -> None:
             "where": where(failed),
         }
         path = os.path.expanduser(BOX_LOG)
+        # RULE: a hook crash line with no home folder is skipped
+        if not os.path.isabs(path):
+            return
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600), "a", encoding="utf-8") as out:
             # RULE: a hook crash line is written to the box log

@@ -410,6 +410,17 @@ def test_a_start_file_line_that_cannot_be_written_never_undoes_the_refusal(tmp_p
     crash_refused(json.loads(capsys.readouterr().out)["hookSpecificOutput"], "SyntaxError")
 
 
+@pytest.mark.crash_path
+def test_a_start_file_line_with_no_home_folder_is_skipped(no_home_folder, tmp_path, monkeypatch, capsys):
+    monkeypatch.setitem(hook_entry.LOADERS, "session", lambda: (_ for _ in ()).throw(SyntaxError("bad")))
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(SAMPLE)))
+    assert hook_entry.main(["session"]) == 0
+    said = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
+    crash_refused(said, "SyntaxError")
+    assert said["permissionDecisionReason"] == hook_entry.START_REFUSED.format(name="session hook", kind="SyntaxError")
+    assert not (tmp_path / "~").exists()
+
+
 def test_the_start_file_writes_where_the_doctor_reads_and_counts():
     """The start file keeps a writer of its own, which loads nothing; it writes the very line the
     hooks' one writer does, to the same log."""
