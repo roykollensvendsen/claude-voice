@@ -39,6 +39,8 @@ MAX_FAILURES = 5
 FAILURE_WINDOW = 600.0
 KEEP_ALIVE_SECONDS = 15.0
 NEWS_SECONDS = 2.0
+#: What a choice of session with no session named is told: how to ask, and how to clear instead.
+NO_SESSION_NAMED = 'send {"session": "<id or name>"}; DELETE clears the choice'
 RECHECK = 5.0  # seconds a waiting prompt waits before it asks again whether the owner is away
 
 # Tools that talk to a session, by its `session`, `session_id` or `name` argument: they
@@ -498,8 +500,12 @@ class EventApi:
             body = await request.json()
         except ValueError:
             body = {}
+        name = body.get("session") if isinstance(body, dict) else None
+        # RULE: a choice that names no session is a bad request, not a missing session
+        if not isinstance(name, str) or not name:
+            return JSONResponse({"error": NO_SESSION_NAMED}, 400)
         try:
-            return JSONResponse(self.set_active(str((body or {}).get("session", "")), "page"))
+            return JSONResponse(self.set_active(name, "page"))
         except LookupError as exc:
             return JSONResponse({"error": str(exc)}, 404)
 
