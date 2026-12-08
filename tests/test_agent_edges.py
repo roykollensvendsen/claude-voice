@@ -92,12 +92,12 @@ def test_the_agent_serves_on_its_tailnet_address_with_its_own_bridge_only_when_a
 
 def test_sessions_already_set_otherwise_are_left_for_the_owner(tmp_path):
     settings = tmp_path / "config.toml"
-    settings.write_text("[agent]\nsessions = false\n", encoding="utf-8")
+    settings.write_text("[agent]\nsessions = false\n", encoding="utf-8", newline="")
     said = []
     agent._turn_sessions_on(settings, said.append)
     assert settings.read_text(encoding="utf-8") == "[agent]\nsessions = false\n"
     assert said and "set sessions = true under [agent] yourself" in said[0]
-    settings.write_text("[agent]\nsessions = true\n", encoding="utf-8")
+    settings.write_text("[agent]\nsessions = true\n", encoding="utf-8", newline="")
     agent._turn_sessions_on(settings, said.append)
     assert len(said) == 1
 

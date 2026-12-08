@@ -60,7 +60,7 @@ def test_a_guard_crash_line_that_cannot_be_written_never_undoes_the_refusal(tmp_
     """Neither a log folder that cannot be written nor a writer that cannot be loaded, missing or
     broken, undoes the refusal; each costs only the line."""
     home = tmp_path / "home-is-a-file"
-    home.write_text("", encoding="utf-8")
+    home.write_text("", encoding="utf-8", newline="")
     point_home(monkeypatch, home)
     monkeypatch.setattr(guard, "decide", _boom)
     crash_refused(guard.answer(_hook_input(tmp_path), UPSTREAM)["hookSpecificOutput"], "RuntimeError")

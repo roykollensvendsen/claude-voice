@@ -12,7 +12,7 @@ def git(folder, *args):
 
 
 def commit(folder, name):
-    (folder / name).write_text("x", encoding="utf-8")
+    (folder / name).write_text("x", encoding="utf-8", newline="")
     git(folder, "add", name)
     git(folder, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", f"Add {name}")
 

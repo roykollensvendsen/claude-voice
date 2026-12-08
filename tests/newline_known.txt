@@ -1,15 +1,3 @@
-tests/test_activity_edges.py 6
-tests/test_agent_edges.py 2
-tests/test_api.py 1
-tests/test_batch_merge.py 3
-tests/test_ci_scope.py 2
-tests/test_cli_edges.py 4
-tests/test_conversation_wear.py 3
-tests/test_crash_refusal.py 3
-tests/test_doctor.py 4
-tests/test_doctor_edges.py 2
-tests/test_gitstatus_edges.py 1
-tests/test_guard_crash_log.py 1
 tests/test_handover.py 3
 tests/test_hook_crash_log.py 4
 tests/test_hook_entry.py 10
