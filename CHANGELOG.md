@@ -148,6 +148,9 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The box log lines the hooks write when they fail are never written through a link. The
+  start file, the session hook and the push guard open the log with `O_NOFOLLOW` where the
+  system has it, and the refusal holds either way (#671).
 - A settings file that is not valid TOML now stops the bridge and every command that reads it
   with one line. The line names the file, the line and column, and says to fix the TOML or
   restore the file, instead of a Python traceback.

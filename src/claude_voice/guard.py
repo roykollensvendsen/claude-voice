@@ -936,6 +936,9 @@ CRASH_REFUSED = (
 #: on its own, so it names both here rather than importing them.
 BOX_LOG = "~/.local/state/claude-voice/boxes.jsonl"
 CRASH_CAUSE = "hook-crash"
+#: How a crash line opens the box log: appended, and never through a link where the system can tell.
+# RULE: a guard crash line never follows a link
+LOG_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
 
 
 def _note_crash(kind: str, hook_input: dict[str, Any]) -> None:
@@ -952,7 +955,7 @@ def _note_crash(kind: str, hook_input: dict[str, Any]) -> None:
     with contextlib.suppress(Exception):
         path = os.path.expanduser(BOX_LOG)
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600), "a", encoding="utf-8") as out:
+        with os.fdopen(os.open(path, LOG_FLAGS, 0o600), "a", encoding="utf-8") as out:
             out.write(json.dumps(line) + "\n")
 
 

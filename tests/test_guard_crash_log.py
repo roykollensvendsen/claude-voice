@@ -8,6 +8,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 from claude_voice import boxes, doctor, guard, session_hook
 
 UPSTREAM = "acme/bridge"
@@ -60,6 +62,28 @@ def test_a_guard_crash_line_that_cannot_be_written_never_undoes_the_refusal(tmp_
     monkeypatch.setattr(guard, "decide", _boom)
     said = guard.answer(_hook_input(tmp_path), UPSTREAM)["hookSpecificOutput"]
     assert said["permissionDecision"] == "deny"
+
+
+no_links_on_windows = pytest.mark.skipif(sys.platform == "win32", reason="links need privileges on Windows")
+
+
+@no_links_on_windows
+def test_a_guard_crash_line_never_follows_a_link(linked_box_log, tmp_path, monkeypatch):
+    monkeypatch.setattr(guard, "decide", _boom)
+    said = guard.answer(_hook_input(tmp_path), UPSTREAM)["hookSpecificOutput"]
+    assert said["permissionDecision"] == "deny"
+    assert said["permissionDecisionReason"] == guard.CRASH_REFUSED.format(kind="RuntimeError")
+    assert linked_box_log.read_text(encoding="utf-8") == ""
+
+
+@no_links_on_windows
+def test_a_session_hook_crash_line_never_follows_a_link(linked_box_log, tmp_path, monkeypatch):
+    monkeypatch.setattr(session_hook, "decision", _boom)
+    call = {"tool_name": "Bash", "session_id": "s1", "cwd": str(tmp_path), "tool_input": {"command": "ls"}}
+    said = session_hook.answer(call, tmp_root=tmp_path, repos=[], terms=None)["hookSpecificOutput"]
+    assert said["permissionDecision"] == "deny"
+    assert said["permissionDecisionReason"] == session_hook.CRASH_REFUSED.format(kind="RuntimeError")
+    assert linked_box_log.read_text(encoding="utf-8") == ""
 
 
 def test_the_guard_writes_the_line_the_session_hook_writes_to_the_log_the_bridge_reads():

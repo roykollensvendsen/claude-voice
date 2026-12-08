@@ -1,0 +1,5 @@
+[[rule]]
+name = "a start file line never follows a link"
+file = "src/claude_voice/hook_entry.py"
+find = '^LOG_FLAGS = os\.O_WRONLY \| os\.O_CREAT \| os\.O_APPEND \| getattr\(os, "O_NOFOLLOW", 0\)$'
+replace = 'LOG_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_APPEND'

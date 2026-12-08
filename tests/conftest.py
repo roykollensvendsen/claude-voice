@@ -275,3 +275,16 @@ def no_real_claude_sign_in(monkeypatch):
     from claude_voice import work
 
     monkeypatch.setattr(work, "read_login_expiry", lambda: None)
+
+
+@pytest.fixture
+def linked_box_log(tmp_path, monkeypatch):
+    """A home in tmp_path whose box log is a link to another file, which is returned empty."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))  # where Windows looks for `~`
+    elsewhere = tmp_path / "elsewhere.txt"
+    elsewhere.write_text("", encoding="utf-8")
+    log = tmp_path / ".local" / "state" / "claude-voice" / "boxes.jsonl"
+    log.parent.mkdir(parents=True)
+    log.symlink_to(elsewhere)
+    return elsewhere
