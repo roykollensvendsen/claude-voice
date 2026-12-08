@@ -550,12 +550,40 @@ def runs_code(command: str) -> bool:
     """Whether any git command in `command` sets, for good or for one run, a setting git runs,
     or the command hands git its settings through the environment."""
     # RULE: git settings handed through the environment are refused
-    if GIT_CONFIG_VARIABLES.search(command):
+    if GIT_CONFIG_VARIABLES.search(command) and not _only_takes_config_away(command):
         return True
     # RULE: a program git would run from the environment is refused
     if GIT_PROGRAM_VARIABLES.search(command):
         return True
     return any(_git_sets_code(["git", *words]) for words in _git_commands(command))
+
+
+def _only_takes_config_away(command: str) -> bool:
+    """Whether every git setting `command` hands through the environment only takes git's config
+    away, written literally before one git command that only reads."""
+    parts = [part for part in SEPARATORS.split(command) if GIT_CONFIG_VARIABLES.search(part)]
+    return all(_takes_config_away(part.split()) for part in parts)
+
+
+def _takes_config_away(words: list[str]) -> bool:
+    """Whether one part of a command is `VAR=value ... git <read>`, with each VAR=value one that only
+    takes config away. The words are read as written, so a quoted or built value never matches."""
+    at = words.index("git") if "git" in words else len(words)
+    prefix, rest = words[:at], words[at + 1 :]
+    # RULE: only the exact values that take git's config away pass
+    if not prefix or not CONFIG_REMOVERS.issuperset(prefix):
+        return False
+    if any(GIT_CONFIG_VARIABLES.search(word) for word in rest):
+        return False
+    # RULE: git's config goes only for a read-only git command
+    return _only_reads(rest)
+
+
+def _only_reads(rest: list[str]) -> bool:
+    """Whether the words after `git` start with a subcommand on the read-only list."""
+    if rest[:1] == ["config"]:
+        return len(rest) > 1 and rest[1] in CONFIG_READ_ONLY
+    return bool(rest) and rest[0] in GIT_READS
 
 
 def _code_setting(command: str) -> str | None:
@@ -577,6 +605,12 @@ PUSH_SETTINGS = re.compile(r"remote\..+\.(push|mirror)", re.IGNORECASE)
 SHELLS = frozenset({"sh", "bash", "dash", "zsh", "ksh"})
 #: Environment variables that hand git settings or a settings file, like -c does.
 GIT_CONFIG_VARIABLES = re.compile(r"\bGIT_CONFIG(?:_[A-Z0-9_]+)?\s*=")
+#: The only settings of those variables that pass, each with the one value that takes config away.
+CONFIG_REMOVERS = frozenset({"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null"})
+#: git subcommands that only read, which may run with git's config taken away.
+GIT_READS = frozenset({"status", "diff", "log", "show", "ls-files", "ls-tree", "rev-parse", "cat-file", "check-attr"})
+#: The only modes of `git config` that may run with its config taken away.
+CONFIG_READ_ONLY = frozenset({"--get", "--get-all", "--list"})
 #: Environment variables that name a program, or a folder of programs, git runs. git also falls
 #: back on the general pager and editor ones, and less on LESSOPEN, git help on MANPAGER.
 #: `git --no-pager` stays open for paging.

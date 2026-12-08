@@ -1108,6 +1108,101 @@ def test_git_settings_handed_through_the_environment_are_refused(tmp_root, comma
     assert decide(command, tmp_root) == "deny"
 
 
+CONFIG_REMOVERS = ["GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null"]
+GIT_READS = [
+    "status",
+    "diff HEAD",
+    "log -1",
+    "show HEAD",
+    "ls-files",
+    "ls-tree HEAD",
+    "rev-parse HEAD",
+    "cat-file -t HEAD",
+    "check-attr -a x",
+    "config --get core.autocrlf",
+    "config --get-all core.autocrlf",
+    "config --list",
+]
+
+
+@pytest.mark.parametrize("read", GIT_READS)
+@pytest.mark.parametrize("setting", [*CONFIG_REMOVERS, " ".join(CONFIG_REMOVERS)])
+def test_a_read_only_git_command_may_run_with_git_s_config_taken_away(tmp_root, setting, read):
+    assert decide(f"{setting} git {read}", tmp_root) is None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "GIT_CONFIG_NOSYSTEM=0 git status",
+        "GIT_CONFIG_NOSYSTEM=true git status",
+        "GIT_CONFIG_GLOBAL=/tmp/x git status",
+        "GIT_CONFIG_SYSTEM=/tmp/x git status",
+        "GIT_CONFIG_GLOBAL=/tmp/null git status",
+        "GIT_CONFIG_GLOBAL=/dev/./null git status",
+        "GIT_CONFIG_GLOBAL=/dev/null/ git status",
+        "GIT_CONFIG_GLOBAL='/dev/null' git status",
+        'GIT_CONFIG_GLOBAL="/dev/null" git status',
+        "GIT_CONFIG_GLOBAL=/dev/'null' git status",
+        "GIT_CONFIG_GLOBAL=NULL git status",
+        "GIT_CONFIG_GLOBAL=~/x git status",
+        "GIT_CONFIG_GLOBAL=/dev/nul* git status",
+        "GIT_CONFIG_GLOBAL=/dev/nul? git status",
+        "GIT_CONFIG_GLOBAL= git status",
+        "GIT_CONFIG=/dev/null git status",
+        "GIT_CONFIG_COUNT=0 git status",
+        "GIT_CONFIG_PARAMETERS= git status",
+        "GIT_CONFIG_KEY_0=x GIT_CONFIG_VALUE_0=y git status",
+        "GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_COUNT=1 git status",
+        "GIT_CONFIG_NOSYSTEM=1 GIT_PAGER=/tmp/x git log",
+        "GIT_CONFIG_NOSYSTEM=1 X=1 git status",
+    ],
+)
+def test_only_the_exact_values_that_take_git_s_config_away_pass(tmp_root, command):
+    assert decide(command, tmp_root) == "deny"
+    assert _reason(command, tmp_root) == session_hook.REASONS[session_hook.DENY]
+
+
+@pytest.mark.parametrize("dollar_built", ["$N", "${N}", "$(echo /dev/null)", "`echo /dev/null`", "/dev/$N"])
+def test_a_value_built_by_the_shell_never_takes_git_s_config_away(tmp_root, dollar_built):
+    command = f"GIT_CONFIG_GLOBAL={dollar_built} git status"
+    assert decide(command, tmp_root) == "deny"
+    assert _reason(command, tmp_root) == session_hook.REASONS[session_hook.DENY]
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        *(f"{setting} git push origin b" for setting in CONFIG_REMOVERS),
+        *(f"{setting} git commit -m x" for setting in CONFIG_REMOVERS),
+        "GIT_CONFIG_NOSYSTEM=1 git fetch origin",
+        "GIT_CONFIG_NOSYSTEM=1 git pull",
+        "GIT_CONFIG_NOSYSTEM=1 git merge x",
+        "GIT_CONFIG_NOSYSTEM=1 git rebase main",
+        "GIT_CONFIG_NOSYSTEM=1 git checkout x",
+        "GIT_CONFIG_NOSYSTEM=1 git clone https://example.com/a.git",
+        "GIT_CONFIG_NOSYSTEM=1 git submodule update",
+        "GIT_CONFIG_NOSYSTEM=1 git st",
+        "GIT_CONFIG_NOSYSTEM=1 git",
+        "GIT_CONFIG_NOSYSTEM=1 git config core.autocrlf true",
+        "GIT_CONFIG_NOSYSTEM=1 git config -l",
+        "GIT_CONFIG_NOSYSTEM=1 git config --unset core.autocrlf",
+        "GIT_CONFIG_NOSYSTEM=1 git -c core.pager=/tmp/x log",
+        "GIT_CONFIG_NOSYSTEM=1 git -C /tmp/x status",
+        "GIT_CONFIG_NOSYSTEM=1 git log --grep GIT_CONFIG_COUNT=1",
+        "GIT_CONFIG_NOSYSTEM=1 git status; GIT_CONFIG_COUNT=1 git status",
+        "GIT_CONFIG_NOSYSTEM=1 /tmp/git status",
+        "export GIT_CONFIG_NOSYSTEM=1",
+        "GIT_CONFIG_NOSYSTEM=1",
+        "env GIT_CONFIG_NOSYSTEM=1 git status",
+        "bash -c 'GIT_CONFIG_NOSYSTEM=1 git status'",
+    ],
+)
+def test_git_s_config_goes_only_for_a_read_only_git_command(tmp_root, command):
+    assert decide(command, tmp_root) == "deny"
+    assert _reason(command, tmp_root) == session_hook.REASONS[session_hook.DENY]
+
+
 @pytest.mark.parametrize(
     "command",
     [
