@@ -333,7 +333,9 @@ def old_format(approvals):
     the plugin's start and its tools' inputs, nothing else."""
     body = json.loads(approvals.read_text(encoding="utf-8"))
     approvals.write_text(
-        json.dumps({n: {"runs": a["runs"], "inputs": a["inputs"]} for n, a in body.items()}), encoding="utf-8"
+        json.dumps({n: {"runs": a["runs"], "inputs": a["inputs"]} for n, a in body.items()}),
+        encoding="utf-8",
+        newline="",
     )
 
 
