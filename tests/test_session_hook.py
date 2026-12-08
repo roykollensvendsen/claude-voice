@@ -42,7 +42,7 @@ def tmp_root(tmp_path: Path) -> Path:
 @pytest.fixture
 def terms(tmp_path: Path) -> Path:
     file = tmp_path / "terms"
-    file.write_text("zorblax\nquimbly\n", encoding="utf-8")
+    file.write_text("zorblax\nquimbly\n", encoding="utf-8", newline="")
     return file
 
 
@@ -419,7 +419,7 @@ def body(root: Path, text: str) -> Path:
     """An issue body in the session's own scratchpad, the one place a body file may come from
     besides the files git tracks."""
     file = pad(root) / "issue.md"
-    file.write_text(text, encoding="utf-8")
+    file.write_text(text, encoding="utf-8", newline="")
     return file
 
 
@@ -540,7 +540,7 @@ def test_a_helper_that_cannot_load_leaves_every_command_refused(tmp_path, beside
     lone = tmp_path / "session_hook.py"
     lone.write_bytes(Path(session_hook.__file__).read_bytes())
     if beside is not None:
-        (tmp_path / "safe_git.py").write_text(beside, encoding="utf-8")
+        (tmp_path / "safe_git.py").write_text(beside, encoding="utf-8", newline="")
     hook_input = {"tool_name": "Bash", "session_id": SID, "cwd": "/", "tool_input": {"command": "ls"}}
     out = subprocess.run(
         [sys.executable, "-I", "-S", str(lone)],
@@ -571,8 +571,8 @@ def test_the_session_hook_and_the_files_beside_it_import_only_the_standard_libra
 
 
 def test_a_file_imported_beside_the_hook_by_its_own_name_is_read_too(tmp_path):
-    (tmp_path / "hook.py").write_text("from .helper import go\n", encoding="utf-8")
-    (tmp_path / "helper.py").write_text("import requests\n\ndef go(): ...\n", encoding="utf-8")
+    (tmp_path / "hook.py").write_text("from .helper import go\n", encoding="utf-8", newline="")
+    (tmp_path / "helper.py").write_text("import requests\n\ndef go(): ...\n", encoding="utf-8", newline="")
     seen, outside = imports_beyond_the_standard_library(tmp_path, "hook")
     assert seen == {"hook", "helper"}
     assert outside == ["helper: requests"]
@@ -580,8 +580,8 @@ def test_a_file_imported_beside_the_hook_by_its_own_name_is_read_too(tmp_path):
 
 def test_a_file_imported_from_a_subfolder_beside_the_hook_is_read_too(tmp_path):
     (tmp_path / "pkg").mkdir()
-    (tmp_path / "hook.py").write_text("from .pkg.helper import go\n", encoding="utf-8")
-    (tmp_path / "pkg" / "helper.py").write_text("import requests\n\ndef go(): ...\n", encoding="utf-8")
+    (tmp_path / "hook.py").write_text("from .pkg.helper import go\n", encoding="utf-8", newline="")
+    (tmp_path / "pkg" / "helper.py").write_text("import requests\n\ndef go(): ...\n", encoding="utf-8", newline="")
     seen, outside = imports_beyond_the_standard_library(tmp_path, "hook")
     assert seen == {"hook", "pkg.helper"}
     assert outside == ["pkg.helper: requests"]
@@ -631,7 +631,7 @@ def test_the_session_hook_is_written_once_beside_the_rules_and_every_other_hook_
     repo = tmp_path / "repo"
     (repo / ".claude").mkdir(parents=True)
     own = {"matcher": "Bash", "hooks": [{"type": "command", "command": "my-own-hook"}]}
-    (repo / permissions.SETTINGS).write_text(json.dumps({"hooks": {"PreToolUse": [own]}}), encoding="utf-8")
+    (repo / permissions.SETTINGS).write_text(json.dumps({"hooks": {"PreToolUse": [own]}}), encoding="utf-8", newline="")
     rules = permissions.Rules(allow=[], deny=[])
     first = permissions.hook_command(["acme/garage"], None)
     out = permissions.apply(repo, rules, backup_root=tmp_path / "b", hook=first)
@@ -672,7 +672,7 @@ def test_the_terms_file_comes_from_the_bridges_own_settings(tmp_path):
     from claude_voice import config
 
     file = tmp_path / "config.toml"
-    file.write_text('personal_terms_file = "~/private/terms"\n', encoding="utf-8")
+    file.write_text('personal_terms_file = "~/private/terms"\n', encoding="utf-8", newline="")
     cfg = config.load(file, env={"HOME": str(tmp_path)})
     assert cfg.personal_terms_file == tmp_path / "private" / "terms"
 
@@ -773,14 +773,14 @@ def test_an_issue_whose_body_file_is_neither_tracked_nor_in_the_scratchpad_is_as
     repo = tmp_path / "repo"
     repo.mkdir()
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
-    (repo / ".gitignore").write_text("wifi.txt\n", encoding="utf-8")
-    (repo / "notes.md").write_text("The door stops.\n", encoding="utf-8")
-    (repo / "wifi.txt").write_text("the door's network\n", encoding="utf-8")
-    (repo / "loose.md").write_text("Not added.\n", encoding="utf-8")
+    (repo / ".gitignore").write_text("wifi.txt\n", encoding="utf-8", newline="")
+    (repo / "notes.md").write_text("The door stops.\n", encoding="utf-8", newline="")
+    (repo / "wifi.txt").write_text("the door's network\n", encoding="utf-8", newline="")
+    (repo / "loose.md").write_text("Not added.\n", encoding="utf-8", newline="")
     subprocess.run(["git", "-C", str(repo), "add", "notes.md", ".gitignore"], check=True)
     env = tmp_path / ".config" / "claude-voice" / "env"
     env.parent.mkdir(parents=True)
-    env.write_text("CLAUDE_VOICE_TOKEN=abc\n", encoding="utf-8")
+    env.write_text("CLAUDE_VOICE_TOKEN=abc\n", encoding="utf-8", newline="")
     base = 'gh issue create -R acme/garage -t "Door" -F '
     assert decide(base + "notes.md", tmp_root, terms, cwd=repo) == "allow"
     assert decide(base + "wifi.txt", tmp_root, terms, cwd=repo) == "ask"  # ignored
@@ -928,10 +928,10 @@ def test_a_comment_body_file_that_git_does_not_track_is_asked_about(tmp_root, te
     repo = tmp_path / "repo"
     repo.mkdir()
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
-    (repo / "loose.md").write_text("Not added.\n", encoding="utf-8")
+    (repo / "loose.md").write_text("Not added.\n", encoding="utf-8", newline="")
     hosts = tmp_path / ".config" / "gh" / "hosts.yml"
     hosts.parent.mkdir(parents=True)
-    hosts.write_text("github.com:\n  user: someone\n", encoding="utf-8")
+    hosts.write_text("github.com:\n  user: someone\n", encoding="utf-8", newline="")
     base = "gh issue comment 5 --body-file {} --repo acme/garage"
     assert decide(base.format("loose.md"), tmp_root, terms, cwd=repo) == "ask"
     assert decide(base.format(hosts), tmp_root, terms, cwd=repo) == "ask"
@@ -949,7 +949,7 @@ def test_a_body_file_under_the_config_folder_is_asked_about(tmp_root, terms, tmp
     config = home / ".config"
     config.mkdir(parents=True)
     subprocess.run(["git", "init", "-q", str(config)], check=True)
-    (config / "notes.md").write_text("A tracked note.\n", encoding="utf-8")
+    (config / "notes.md").write_text("A tracked note.\n", encoding="utf-8", newline="")
     subprocess.run(["git", "-C", str(config), "add", "notes.md"], check=True)
     point_home(monkeypatch, home)
     assert decide(f"gh issue comment 5 -F {config / 'notes.md'} -R acme/garage", tmp_root, terms) == "ask"
@@ -1314,7 +1314,7 @@ def test_a_term_check_that_cannot_run_counts_as_naming_a_term(terms, monkeypatch
 
 def test_a_file_git_cannot_be_asked_about_counts_as_untracked(tmp_path, monkeypatch):
     file = tmp_path / "notes.md"
-    file.write_text("plain\n", encoding="utf-8")
+    file.write_text("plain\n", encoding="utf-8", newline="")
     monkeypatch.setattr(session_hook.safe_git, "run", _fails)
     assert not session_hook._tracked(file)
 
