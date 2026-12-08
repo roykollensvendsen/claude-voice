@@ -1,0 +1,5 @@
+[[rule]]
+name = "git's config goes only for a read-only git command"
+file = "src/claude_voice/session_hook.py"
+find = 'return _only_reads\(rest\)'
+replace = 'return True'

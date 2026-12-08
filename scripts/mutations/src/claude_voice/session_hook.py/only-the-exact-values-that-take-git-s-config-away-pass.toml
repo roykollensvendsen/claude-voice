@@ -1,0 +1,5 @@
+[[rule]]
+name = "only the exact values that take git's config away pass"
+file = "src/claude_voice/session_hook.py"
+find = 'if not prefix or not CONFIG_REMOVERS\.issuperset\(prefix\):'
+replace = 'if not prefix:'
