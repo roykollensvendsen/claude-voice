@@ -15,6 +15,7 @@ from types import SimpleNamespace
 
 import pytest
 from crash_guard import crash_refused
+from homes import point_home
 
 import claude_voice
 from claude_voice import boxes, crash_line, guard, hook_entry, permissions, roles, session_hook
@@ -377,7 +378,7 @@ def test_a_start_path_is_read_only_from_a_command_of_the_kind_its_slot_holds():
 
 @pytest.mark.crash_path
 def test_the_guard_is_used_only_when_it_loaded_from_the_same_package_as_the_start_file(tmp_path, monkeypatch, capsys):
-    monkeypatch.setenv("HOME", str(tmp_path))
+    point_home(monkeypatch, tmp_path)
     monkeypatch.setattr(sys, "path", list(sys.path))
     monkeypatch.setattr(sys, "argv", [str(tmp_path / "copy" / "claude_voice" / "hook_entry.py")])
     elsewhere = SimpleNamespace(__file__="/elsewhere/claude_voice/guard.py", main=lambda: 0)
@@ -409,7 +410,7 @@ def test_a_sound_guard_answers_through_the_start_file(tmp_path):
 
 @pytest.mark.crash_path
 def test_an_unknown_hook_word_refuses(tmp_path, monkeypatch, capsys):
-    monkeypatch.setenv("HOME", str(tmp_path))
+    point_home(monkeypatch, tmp_path)
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(SAMPLE)))
     assert hook_entry.main(["sessoin"]) == 0
     crash_refused(json.loads(capsys.readouterr().out)["hookSpecificOutput"], "UnknownHook")
@@ -420,7 +421,7 @@ def test_a_hook_that_fails_after_loading_still_refuses(tmp_path, monkeypatch, ca
     def boom(argv):
         raise RuntimeError("boom")
 
-    monkeypatch.setenv("HOME", str(tmp_path))
+    point_home(monkeypatch, tmp_path)
     monkeypatch.setitem(hook_entry.LOADERS, "session", lambda: boom)
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(SAMPLE)))
     assert hook_entry.main(["session"]) == 0
@@ -431,7 +432,7 @@ def test_a_hook_that_fails_after_loading_still_refuses(tmp_path, monkeypatch, ca
 def test_a_start_file_line_that_cannot_be_written_never_undoes_the_refusal(tmp_path, monkeypatch, capsys):
     home = tmp_path / "home"
     home.write_text("a file where the home folder should be", encoding="utf-8")
-    monkeypatch.setenv("HOME", str(home))
+    point_home(monkeypatch, home)
     monkeypatch.setitem(hook_entry.LOADERS, "session", lambda: (_ for _ in ()).throw(SyntaxError("bad")))
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(SAMPLE)))
     assert hook_entry.main(["session"]) == 0
@@ -505,8 +506,7 @@ def test_a_missing_or_broken_crash_writer_costs_the_line_never_the_refusal(tmp_p
 
 
 def test_a_hook_crash_line_is_written_to_the_box_log(tmp_path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("USERPROFILE", str(tmp_path))  # where Windows finds ~
+    point_home(monkeypatch, tmp_path)
     try:
         raise KeyError("a secret the line never shows")
     except KeyError as failed:
@@ -527,7 +527,7 @@ def test_a_hook_crash_line_is_written_to_the_box_log(tmp_path, monkeypatch):
 def test_the_crash_writer_never_raises_when_the_log_folder_cannot_be_written(tmp_path, monkeypatch):
     home = tmp_path / "home"
     home.write_text("a file where the home folder should be", encoding="utf-8")
-    monkeypatch.setenv("HOME", str(home))
+    point_home(monkeypatch, home)
     crash_line.write(RuntimeError("no trace"), "push guard", "s1")  # returns, and writes nothing
     assert crash_line.where(RuntimeError("no trace")) == ""
 

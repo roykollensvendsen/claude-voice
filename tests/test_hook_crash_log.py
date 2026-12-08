@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 from crash_guard import crash_refused
+from homes import point_home
 
 from claude_voice import boxes, crash_line, doctor, session_hook
 
@@ -35,8 +36,7 @@ def _lines(home):
 
 @pytest.mark.crash_path
 def test_a_hook_crash_refusal_leaves_a_line_in_the_box_log(monkeypatch, tmp_path):
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("USERPROFILE", str(tmp_path))  # where Windows looks for `~`
+    point_home(monkeypatch, tmp_path)
     _failing(monkeypatch)
     crash_refused(_answer()["hookSpecificOutput"], "RuntimeError")
     [line] = _lines(tmp_path)
@@ -51,15 +51,14 @@ def test_a_crash_line_that_cannot_be_written_never_undoes_the_refusal(monkeypatc
     broken, undoes the refusal; each costs only the line."""
     blocked = tmp_path / "home"
     blocked.write_text("a file where the home folder should be", encoding="utf-8")
-    monkeypatch.setenv("HOME", str(blocked))
-    monkeypatch.setenv("USERPROFILE", str(blocked))
+    point_home(monkeypatch, blocked)
     _failing(monkeypatch)
     crash_refused(_answer()["hookSpecificOutput"], "RuntimeError")
 
     def broken(name):
         raise FileNotFoundError(f"{name}.py")
 
-    monkeypatch.setenv("HOME", str(tmp_path))
+    point_home(monkeypatch, tmp_path)
     monkeypatch.setattr(session_hook, "_beside", broken)
     crash_refused(_answer()["hookSpecificOutput"], "RuntimeError")
     assert not (tmp_path / ".local").exists()

@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from homes import point_home
 from test_permissions import decision
 
 from claude_voice import cli, hook_install, permissions, phone_hook
@@ -85,7 +86,7 @@ def test_the_hook_line_names_the_configured_clones_hook_never_the_running_file(h
 def test_a_tilde_in_the_settings_is_the_home_given_never_one_from_the_environment(home, tmp_path, monkeypatch):
     configure(home, "~/claude-voice")
     clone(home / "claude-voice")
-    monkeypatch.setenv("HOME", str(tmp_path / "elsewhere"))
+    point_home(monkeypatch, tmp_path / "elsewhere")
     hook_install.install(None, home)
     assert str(home / "claude-voice" / HOOK) in written_command(home / ".claude" / "settings.json")
 
