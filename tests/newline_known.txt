@@ -1,9 +1,3 @@
 tests/test_mutation_shards.py 2
 tests/test_phone_hook_edges.py 1
 tests/test_ratchet.py 1
-tests/test_role_settings.py 4
-tests/test_routing_edges.py 2
-tests/test_rules_have_evidence.py 10
-tests/test_runs_as_owner.py 1
-tests/test_safefile_edges.py 4
-tests/test_session_hook.py 18
