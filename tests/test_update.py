@@ -3,6 +3,7 @@
 import json
 import os
 import pathlib
+import shlex
 import subprocess
 import sys
 import time
@@ -109,7 +110,8 @@ def _with_start_file(tmp_path):
 
 
 def _hook_starts(clone, start):
-    _hook_written(clone, f"python3 -I {start} session --repos a/b")
+    # Quoted as the bridge writes it, so a Windows path keeps its backslashes when read back.
+    _hook_written(clone, f"python3 -I {shlex.quote(str(start))} session --repos a/b")
 
 
 def _hook_written(clone, command):
@@ -235,6 +237,7 @@ def test_an_update_stops_before_the_merge_when_the_session_slot_reaches_the_brid
     origin, clone = _with_start_file(tmp_path)
     (tmp_path / "link").symlink_to(clone)
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))  # where Windows finds ~
     _hook_written(clone, written.format(link=tmp_path / "link"))
     before = git(clone, "rev-parse", "HEAD")
     commit(origin, "b")
