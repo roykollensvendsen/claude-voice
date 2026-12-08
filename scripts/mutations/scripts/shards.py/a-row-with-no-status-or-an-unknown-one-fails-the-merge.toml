@@ -1,0 +1,5 @@
+[[rule]]
+name = "a row with no status, or an unknown one, fails the merge"
+file = "scripts/shards.py"
+find = '^\s*if row\.get\("status"\) not in STATUSES:$'
+replace = 'if False:'

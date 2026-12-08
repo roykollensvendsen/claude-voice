@@ -384,6 +384,20 @@ def test_a_quick_measure_with_no_recorded_figures_runs_no_mutation(monkeypatch):
     assert ran == []
 
 
+def test_a_check_given_merged_figures_runs_no_mutation_and_fails_when_they_are_missing(monkeypatch, tmp_path, capsys):
+    """CI's shards ran the rows and their merge wrote the figures; the ratchet only reads them."""
+    ran = []
+    monkeypatch.setattr(ratchet, "_run", lambda *args, **kwargs: ran.append(args))
+    merged = tmp_path / "mutations.json"
+    merged.write_text(json.dumps({"killed": 4, "total": 4, "rules": []}), encoding="utf-8")
+    assert ratchet.mutation_figures(False, None, merged, "base", merged=True) == {"killed": 4, "total": 4}
+    gone = tmp_path / "none.json"
+    assert ratchet.mutation_figures(False, None, gone, "base", merged=True) == {"killed": 0, "total": 1}
+    assert "mutation: no merged figures from the mutation shards" in capsys.readouterr().err
+    assert ran == []
+    assert ratchet.not_killed({"killed": 0, "total": 1}) == ["mutation: 1 of 1 selected rules not killed"]
+
+
 RUN_WITH_A_SURVIVOR = """KILLED   a guarded rule: 2
 SURVIVED a weak rule: 0
 BY LUCK  a lucky rule: 1
@@ -722,7 +736,7 @@ def test_a_green_check_passes_each_setting_on_writes_levels_and_prints_notes(mon
     argv = ("check", "--base", "main", "--mutation", "selected", "--out", str(out), "--mutations", str(report))
     assert drive(monkeypatch, *argv) == 0
     assert seen["levels"] is None and seen["base"] == ("main", True)
-    assert seen["now"] == (False, {"b": 1}, report, "sha of main", [])
+    assert seen["now"] == (False, {"b": 1}, report, "sha of main", [], False)
     assert seen["compare"] == ({"b": 1}, {"n": 1}, ratchet.exceptions(""), False, True)
     assert json.loads(out.read_text(encoding="utf-8")) == {"n": 1}
     assert capsys.readouterr().out == "note on ['n']\nThe ratchet holds: nothing got worse than the base.\n"

@@ -1,0 +1,5 @@
+[[rule]]
+name = "a row run twice or not at all fails the merge"
+file = "scripts/shards.py"
+find = '^\s*if \[row\.get\("key"\) for row in rows\] != planned\["lists"\]\[index\]:$'
+replace = 'if False:'

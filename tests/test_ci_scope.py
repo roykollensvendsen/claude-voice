@@ -165,11 +165,30 @@ def test_the_suite_runs_in_ci_with_the_path_a_live_update_has():
     assert "uv run pytest" in run
 
 
+#: The jobs the gate leaves out: dependabot-batch and the weekly jobs are no check of a pull
+#: request, and quality judges the mutation plan and shards, which a full run may skip.
+NOT_GATED = ("gate", "dependabot-batch", "mutation-weekly", "mutation-issues", "mutation-plan", "mutation-shard")
+
+
 def test_the_gate_names_every_other_job_in_checks():
-    # dependabot-batch and the weekly jobs are no check of a pull request
-    others = sorted(n for n in jobs() if n not in ("gate", "dependabot-batch", "mutation-weekly", "mutation-issues"))
+    others = sorted(n for n in jobs() if n not in NOT_GATED)
     assert needs_of("gate") == others
     assert "always()" in job("gate")
+
+
+def test_quality_with_a_failed_shard_is_not_skipped():
+    """Quality needs the plan and every shard, and still runs when one failed, to judge it."""
+    quality = job("quality")
+    assert needs_of("quality") == ["mutation-plan", "mutation-shard", "scope"]
+    assert "!cancelled()" in quality
+    assert "success()" not in quality.split("steps:", 1)[0]
+    assert "--mutation merged" in quality
+    assert "NEEDS: ${{ toJSON(needs) }}" in quality
+    shard = job("mutation-shard")
+    assert "fail-fast: false" in shard
+    assert "ref: ${{ needs.mutation-plan.outputs.head }}" in shard
+    assert "if: always()" in shard
+    assert "timeout-minutes" not in shard + job("mutation-plan") + quality
 
 
 def test_the_scope_reads_who_wrote_the_pull_request_and_from_where():
@@ -238,12 +257,15 @@ def test_a_push_to_main_stops_main_runs_still_going_and_nothing_else_does():
 
 
 def test_the_quality_job_mutates_the_selection_against_its_own_base():
-    """batch-only-checks v1.3: one mutation mode in CI, each run against its own base."""
-    quality = job("quality")
-    assert 'ratchet.py check --mutation selected --base "$BASE"' in quality
-    assert "BASE: ${{ github.event.pull_request.base.sha || github.event.before }}" in quality
-    assert "ROWS_REMOVED: ${{ github.event.pull_request.body }}" in quality
-    assert "fetch-depth: 0" in quality  # the selection needs the base's history
+    """batch-only-checks v1.3: one mutation mode in CI, each run against its own base. The plan
+    selects against the base and judges removed rows; quality's ratchet reads the merged figures."""
+    quality, plan = job("quality"), job("mutation-plan")
+    assert 'ratchet.py check --mutation merged --base "$BASE"' in quality
+    assert 'mutate.py --plan "$RUNNER_TEMP/plan.json" --files-changed-since "$BASE"' in plan
+    for selects in (quality, plan):
+        assert "BASE: ${{ github.event.pull_request.base.sha || github.event.before }}" in selects
+        assert "fetch-depth: 0" in selects  # the selection needs the base's history
+    assert "ROWS_REMOVED: ${{ github.event.pull_request.body }}" in plan
     # a selection's report is a part of the table, so main's push keeps none for the health page
     assert "quality-mutations" not in quality
 

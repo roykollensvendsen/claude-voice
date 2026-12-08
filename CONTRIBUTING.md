@@ -64,6 +64,9 @@ survived.
 
 The ratchet takes about ten minutes, because it switches every rule off in
 turn; `--skip-mutation` gives a quick look that keeps main's mutation figures.
+In continuous integration the rules a change reaches run in parallel shards
+first, and the ratchet reads their merged result. So a batch's try is no longer
+one long mutation run.
 A red suite doesn't stop it: it lists the failing tests with every other measure
 that got worse, so one flaky test can't hide a second problem.
 

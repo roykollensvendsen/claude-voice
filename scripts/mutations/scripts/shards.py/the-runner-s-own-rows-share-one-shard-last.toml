@@ -1,0 +1,5 @@
+[[rule]]
+name = "the runner's own rows share one shard, last"
+file = "scripts/shards.py"
+find = '^\s*dealt\[-1\] \+= \[row\["key"\] for row in rows if row\["rule"\]\["file"\] == own\]$'
+replace = 'dealt[0] += [row["key"] for row in rows if row["rule"]["file"] == own]'
