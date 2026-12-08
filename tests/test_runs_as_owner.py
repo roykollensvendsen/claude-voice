@@ -466,6 +466,38 @@ def test_a_process_call_imported_under_another_name_fails_the_walk(tmp_path, tex
     assert [p for p in _problems(tmp_path, text) if "imported under another name" in p]
 
 
+@pytest.mark.parametrize("loader", sorted(load_closure.CALLED_LOADERS))
+def test_a_loader_imported_under_another_name_fails_the_walk(tmp_path, loader):
+    problems = _problems(tmp_path, f"from somewhere import {loader} as other\n")
+    assert f"hook.py:1: {loader} imported under another name" in problems
+
+
+@pytest.mark.parametrize("loader", sorted(load_closure.CALLED_LOADERS))
+@pytest.mark.parametrize("form", ["other = {}\n", "other = somewhere.{}\n", "partial({}, 'x')\n", "[{}][0]('x')\n"])
+def test_a_loader_taken_as_a_value_fails_the_walk(tmp_path, loader, form):
+    problems = _problems(tmp_path, form.format(loader))
+    assert f"hook.py:1: {loader} taken as a value, not called" in problems
+
+
+def test_a_loader_called_by_its_own_name_or_imported_as_itself_is_not_taken_as_a_value(tmp_path):
+    text = "from importlib import import_module as import_module\nimport_module('claude_voice.helper')\n"
+    assert _problems(tmp_path, text + "pattern = re.compile\n") == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        *(f"import {module}\n" for module in sorted(load_closure.UNREAD_MODULES)),
+        *(f"from {module} import x\n" for module in sorted(load_closure.UNREAD_MODULES)),
+        *(f"importlib.import_module('{module}')\n" for module in sorted(load_closure.UNREAD_MODULES)),
+        *(f"from somewhere import {loader}\n" for loader in sorted(load_closure.UNREAD_LOADERS)),
+        *(f"somewhere.{loader}('x')\n" for loader in sorted(load_closure.UNREAD_LOADERS)),
+    ],
+)
+def test_a_loader_the_walk_never_reads_fails_the_walk(tmp_path, text):
+    assert [p for p in _problems(tmp_path, text) if p.startswith("hook.py:1: ") and "cannot read" in p]
+
+
 @pytest.mark.parametrize(
     "text",
     [
