@@ -93,6 +93,24 @@ def test_a_hook_crash_line_with_no_home_folder_is_skipped(no_home_folder, tmp_pa
     assert not (tmp_path / "~").exists()
 
 
+@pytest.mark.crash_path
+@pytest.mark.skipif(sys.platform == "win32", reason="links need rights Windows test runners lack")
+def test_a_hook_crash_line_never_follows_a_link(linked_box_log, tmp_path, monkeypatch):
+    """Both hooks that write through crash_line: the refusal stands, and the linked file stays empty."""
+    from claude_voice import session_hook
+
+    monkeypatch.setattr(guard, "decide", _boom)
+    said = guard.answer(_hook_input(tmp_path), UPSTREAM)["hookSpecificOutput"]
+    crash_refused(said, "RuntimeError")
+    assert said["permissionDecisionReason"] == guard.CRASH_REFUSED.format(kind="RuntimeError")
+    monkeypatch.setattr(session_hook, "decision", _boom)
+    call = {"tool_name": "Bash", "session_id": "s1", "cwd": str(tmp_path), "tool_input": {"command": "ls"}}
+    said = session_hook.answer(call, tmp_root=tmp_path, repos=[], terms=None)["hookSpecificOutput"]
+    crash_refused(said, "RuntimeError")
+    assert said["permissionDecisionReason"] == session_hook.CRASH_REFUSED.format(kind="RuntimeError")
+    assert linked_box_log.read_text(encoding="utf-8") == ""
+
+
 def test_the_guard_writes_the_line_the_session_hook_writes_to_the_log_the_bridge_reads():
     assert Path(crash_line.BOX_LOG) == boxes.LOG
     assert not hasattr(guard, "BOX_LOG") and not hasattr(guard, "CRASH_CAUSE")  # the one writer holds both

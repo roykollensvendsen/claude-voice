@@ -296,3 +296,16 @@ def no_home_folder(tmp_path, monkeypatch):
         monkeypatch.setattr(pwd, "getpwuid", _no_entry)
     monkeypatch.chdir(tmp_path)
     return tmp_path
+
+
+@pytest.fixture
+def linked_box_log(tmp_path, monkeypatch):
+    """A home in tmp_path whose box log is a link to another file, which is returned, still empty."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    folder = tmp_path / ".local" / "state" / "claude-voice"
+    folder.mkdir(parents=True)
+    elsewhere = tmp_path / "elsewhere.txt"
+    elsewhere.write_text("", encoding="utf-8")
+    (folder / "boxes.jsonl").symlink_to(elsewhere)
+    return elsewhere

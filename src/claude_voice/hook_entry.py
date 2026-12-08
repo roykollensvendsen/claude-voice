@@ -35,6 +35,8 @@ from typing import Any
 #: Named again here, since this file may import nothing of the bridge's.
 BOX_LOG = "~/.local/state/claude-voice/boxes.jsonl"
 CRASH_CAUSE = "hook-crash"
+# RULE: a start file line never follows a link
+LOG_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
 #: Each hook this file starts, by the word that names it, and how the refusal names it.
 HOOKS = {"session": "session hook", "guard": "push guard"}
 START_REFUSED = "the {name} could not start ({kind}), so this command is refused; tell the manager the exact command"
@@ -137,7 +139,7 @@ def _note_crash(kind: str, hook: str, session: str) -> None:
         if not os.path.isabs(path):
             return
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600), "a", encoding="utf-8") as out:
+        with os.fdopen(os.open(path, LOG_FLAGS, 0o600), "a", encoding="utf-8") as out:
             out.write(json.dumps(line) + "\n")
 
 
