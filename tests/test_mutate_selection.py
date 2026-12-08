@@ -97,9 +97,9 @@ def test_a_change_to_a_script_or_a_row_selects_only_its_own_rules():
 def test_a_test_files_imports_are_read_without_running_it(tmp_path):
     tests = tmp_path / "tests"
     tests.mkdir()
-    (tests / "helpers_for_tests.py").write_text("raise SystemExit('never run')\n", encoding="utf-8")
+    (tests / "helpers_for_tests.py").write_text("raise SystemExit('never run')\n", encoding="utf-8", newline="")
     (tests / "test_x.py").write_text(
-        "import os\nfrom helpers_for_tests import thing\nimport not_here\n", encoding="utf-8"
+        "import os\nfrom helpers_for_tests import thing\nimport not_here\n", encoding="utf-8", newline=""
     )
     assert mutate.imported_files(tests / "test_x.py", tmp_path) == {"tests/helpers_for_tests.py"}
 
@@ -108,9 +108,11 @@ def test_with_the_option_a_rule_whose_source_imports_a_changed_module_is_selecte
     """v1.2 f3: behind a flag that is off, until two batches have measured it."""
     pkg = tmp_path / "src" / "pkg"
     pkg.mkdir(parents=True)
-    (pkg / "helper.py").write_text("x = 1\n", encoding="utf-8")
-    (pkg / "source.py").write_text("from . import helper\nfrom pkg.other import y\nimport os\n", encoding="utf-8")
-    (pkg / "other.py").write_text("y = 2\n", encoding="utf-8")
+    (pkg / "helper.py").write_text("x = 1\n", encoding="utf-8", newline="")
+    (pkg / "source.py").write_text(
+        "from . import helper\nfrom pkg.other import y\nimport os\n", encoding="utf-8", newline=""
+    )
+    (pkg / "other.py").write_text("y = 2\n", encoding="utf-8", newline="")
     assert mutate.source_imports(pkg / "source.py", tmp_path) == {"src/pkg/helper.py", "src/pkg/other.py"}
 
     def picked(changed, follow):
@@ -186,7 +188,7 @@ def git(repo, *args):
 
 
 def commit(repo, name):
-    (repo / name).write_text(f"{name}\n", encoding="utf-8")
+    (repo / name).write_text(f"{name}\n", encoding="utf-8", newline="")
     git(repo, "add", name)
     git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", name)
     return git(repo, "rev-parse", "HEAD")
@@ -211,7 +213,7 @@ def rows_repo(repo):
     for rule in (KEPT, SOURCE):
         path = repo / "scripts/mutations" / mutate.row_path(rule)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(toml(rule), encoding="utf-8")
+        path.write_text(toml(rule), encoding="utf-8", newline="")
     git(repo, "add", "-A")
     git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "rows")
     return git(repo, "rev-parse", "HEAD"), repo / "scripts/mutations" / mutate.row_path(KEPT)
