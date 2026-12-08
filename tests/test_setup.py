@@ -24,7 +24,7 @@ def home_for(tmp_path, monkeypatch, config=""):
     (home / "src").mkdir(parents=True)
     (home / ".config/claude-voice").mkdir(parents=True)
     settings = home / ".config/claude-voice/config.toml"
-    settings.write_text(paths_config(home) + config, encoding="utf-8")
+    settings.write_text(paths_config(home) + config, encoding="utf-8", newline="")
     point_home(monkeypatch, home)
     monkeypatch.setenv("CLAUDE_VOICE_CONFIG", str(settings))
     return home, {
@@ -139,9 +139,10 @@ def test_a_profile_plugin_that_is_not_configured_is_missing_and_one_not_approved
         'block = """\n[plugins.weather]\ncommand = "weather-mcp"\ncwd = "{plugins_dir}"\n'
         'tools = ["weather_now"]\n"""\n',
         encoding="utf-8",
+        newline="",
     )
     settings = home / ".config/claude-voice/config.toml"
-    settings.write_text(f"profile = '{mine}'\n" + paths_config(home), encoding="utf-8")
+    settings.write_text(f"profile = '{mine}'\n" + paths_config(home), encoding="utf-8", newline="")
     _, out, _ = run(["setup", "--check", "--json"], env, capsys)
     assert by_name(out)["plugin:weather"]["status"] == "missing"
     assert "[plugins.weather]" in by_name(out)["plugin:weather"]["fix"]
@@ -150,6 +151,7 @@ def test_a_profile_plugin_that_is_not_configured_is_missing_and_one_not_approved
         + paths_config(home)
         + f"[plugins.weather]\ncommand = 'weather-mcp'\ncwd = '{home}'\ntools = ['weather_now']\n",
         encoding="utf-8",
+        newline="",
     )
     _, out, _ = run(["setup", "--check", "--json"], env, capsys)
     step = by_name(out)["plugin:weather"]
@@ -174,9 +176,9 @@ def test_setup_without_check_says_only_the_check_is_built(tmp_path, monkeypatch,
 def test_a_broken_profile_says_which_file_and_what_to_do(tmp_path, monkeypatch, capsys):
     home, env = home_for(tmp_path, monkeypatch)
     mine = home / "mine.toml"
-    mine.write_text("[[repo]\n", encoding="utf-8")
+    mine.write_text("[[repo]\n", encoding="utf-8", newline="")
     (home / ".config/claude-voice/config.toml").write_text(
-        f"profile = '{mine}'\n" + paths_config(home), encoding="utf-8"
+        f"profile = '{mine}'\n" + paths_config(home), encoding="utf-8", newline=""
     )
     code, _, err = run(["setup", "--check"], env, capsys)
     assert code == 1 and "mine.toml" in err and "Fix it" in err
@@ -199,6 +201,7 @@ def test_setup_never_opens_the_service_s_env_file(tmp_path, monkeypatch, capsys)
     planted.write_text(
         f'CLAUDE_VOICE_TOKEN={SECRET}\nCLAUDE_VOICE_PUBLIC_HOSTS="a=b {SECRET}"\nnot a line with a key\n',
         encoding="utf-8",
+        newline="",
     )
     env["CLAUDE_VOICE_ENV_FILE"] = str(planted)
     monkeypatch.setenv("CLAUDE_VOICE_ENV_FILE", str(planted))

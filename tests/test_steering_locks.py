@@ -256,7 +256,7 @@ def test_a_command_handed_to_a_shell_as_one_word_is_judged_too(repo, home, shell
     ],
 )
 def test_a_word_the_shell_would_change_is_judged_by_every_name_it_can_reach(repo, home, word, said):
-    (repo / "CLAUDE.md").write_text("x", encoding="utf-8")
+    (repo / "CLAUDE.md").write_text("x", encoding="utf-8", newline="")
     assert judge(f"cp y {word}", repo, home) == said
 
 
@@ -264,7 +264,7 @@ def test_an_option_s_value_with_a_glob_is_judged_by_the_names_it_holds(repo, hom
     """Bash globs `--include=*.md` as one word, never `*.md` in the folder, so the value is
     judged by its names. An assignment's value and a value that names a file are as before."""
     for name in ("CLAUDE.md", "CLAUDE.local.md"):
-        (repo / name).write_text("x", encoding="utf-8")
+        (repo / name).write_text("x", encoding="utf-8", newline="")
     grep = 'grep -rn -i -E "a|b" x sub --include=*.py --include=*.md -l'
     assert judge(grep, repo, home) is None
     # a pipe makes it no plain read, so only the value's own names let it through
