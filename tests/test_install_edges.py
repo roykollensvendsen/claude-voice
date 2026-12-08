@@ -40,7 +40,7 @@ def test_a_missing_checkout_of_an_unknown_plugin_says_to_clone_it_there(home):  
 def test_a_checkout_that_is_not_a_git_repository_is_refused(home):  # noqa: F811
     folder = home / "fuel-mcp"
     folder.mkdir()
-    (folder / "claude-voice-plugin.toml").write_text(PLAIN, encoding="utf-8")
+    (folder / "claude-voice-plugin.toml").write_text(PLAIN, encoding="utf-8", newline="")
     with pytest.raises(install.InstallError, match="is not a git checkout"):
         install.plan("fuel", str(folder), env(home))
 
@@ -70,7 +70,7 @@ def test_a_plugin_config_folder_open_to_others_is_narrowed(home):  # noqa: F811
 def test_an_existing_entry_the_bridge_cannot_read_counts_as_different(home):  # noqa: F811
     plan = install.plan("fuel", str(checkout(home, manifest=PLAIN)), env(home))
     plan.bridge.parent.mkdir(parents=True, exist_ok=True)
-    plan.bridge.write_text('[plugins.fuel]\ncommand = "uv"\n', encoding="utf-8")
+    plan.bridge.write_text('[plugins.fuel]\ncommand = "uv"\n', encoding="utf-8", newline="")
     outcome = install.run(plan, Asked().asker())
     assert outcome.stopped and "already has a different [plugins.fuel]" in outcome.error
 
@@ -87,7 +87,7 @@ def test_a_dry_run_says_it_would_ask_before_writing_to_a_folder_no_known_plugin_
 def test_a_kept_config_is_not_checked_for_home_file_when_the_plugin_has_no_home(home):  # noqa: F811
     plan = install.plan("fuel", str(checkout(home, manifest=PLAIN)), env(home))
     plugin_config(home).parent.mkdir(parents=True)
-    plugin_config(home).write_text("not toml [\n", encoding="utf-8")
+    plugin_config(home).write_text("not toml [\n", encoding="utf-8", newline="")
     asked = Asked()
     install.run(plan, asked.asker(), dry=True)
     assert any("kept your config" in line for line in asked.said)
@@ -97,7 +97,7 @@ def test_a_kept_config_is_not_checked_for_home_file_when_the_plugin_has_no_home(
 def test_a_kept_config_that_is_not_toml_is_said_so_when_the_plugin_uses_home(home):  # noqa: F811
     plan = install.plan("fuel", str(checkout(home)), env(home))
     plugin_config(home).parent.mkdir(parents=True)
-    plugin_config(home).write_text("not toml [\n", encoding="utf-8")
+    plugin_config(home).write_text("not toml [\n", encoding="utf-8", newline="")
     asked = Asked()
     install.run(plan, asked.asker(), dry=True)
     assert any("could not be read as TOML, so whether it names home_file is not known" in line for line in asked.said)

@@ -35,8 +35,8 @@ def known_checkout(home, manifest=PLAIN, origin=ORIGIN):
     level with the branch it follows."""
     path = home / "fuel-mcp"
     path.mkdir(parents=True)
-    (path / "claude-voice-plugin.toml").write_text(manifest, encoding="utf-8")
-    (path / "config.default.toml").write_text("[sources]\nmin_age_minutes = 60\n", encoding="utf-8")
+    (path / "claude-voice-plugin.toml").write_text(manifest, encoding="utf-8", newline="")
+    (path / "config.default.toml").write_text("[sources]\nmin_age_minutes = 60\n", encoding="utf-8", newline="")
     git(path, "init", "-q", "-b", "main")
     git(path, "add", ".")
     git(path, "commit", "-q", "-m", "first")
@@ -84,7 +84,7 @@ def test_an_install_with_no_one_asked_never_approves(home):
 @pytest.mark.parametrize(
     "spoil",
     [
-        lambda path: (path / "stray.txt").write_text("x", encoding="utf-8"),  # not clean
+        lambda path: (path / "stray.txt").write_text("x", encoding="utf-8", newline=""),  # not clean
         lambda path: git(path, "commit", "-q", "--allow-empty", "-m", "ahead"),  # not level
         lambda path: git(path, "remote", "set-url", "origin", "git@github.com:someone/fuel-mcp.git"),
         lambda path: git(path, "remote", "set-url", "--add", "--push", "origin", "git@github.com:x/y.git"),
@@ -109,7 +109,7 @@ def test_a_plugin_that_would_ask_the_owner_anything_is_refused_before_anything_i
 def test_a_plugin_whose_answers_are_all_in_place_needs_no_one(home):
     known_checkout(home, WITH_HOME)
     home_file(home).parent.mkdir(parents=True)
-    home_file(home).write_text("lat = 59.91\nlon = 10.75\n", encoding="utf-8")
+    home_file(home).write_text("lat = 59.91\nlon = 10.75\n", encoding="utf-8", newline="")
     assert no_ask(home) == 0
 
 

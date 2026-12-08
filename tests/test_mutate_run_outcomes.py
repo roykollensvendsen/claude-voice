@@ -23,9 +23,9 @@ def run(tmp_path, monkeypatch, rows, answers, *argv, during=None):
     """One run over `rows`, with each test run giving the next of `answers`."""
     mutate = fresh_runner()
     (tmp_path / "src").mkdir()
-    (tmp_path / "src" / "a.py").write_text(SOURCE, encoding="utf-8")
+    (tmp_path / "src" / "a.py").write_text(SOURCE, encoding="utf-8", newline="")
     (tmp_path / "tests").mkdir()
-    (tmp_path / "tests" / "test_a.py").write_text("def test_one_rule():\n    pass\n", encoding="utf-8")
+    (tmp_path / "tests" / "test_a.py").write_text("def test_one_rule():\n    pass\n", encoding="utf-8", newline="")
     (tmp_path / "scripts").mkdir()
     monkeypatch.setattr(mutate, "ROOT", tmp_path)
     monkeypatch.setattr(mutate, "ROWS", tmp_path / "scripts/mutations")
@@ -96,7 +96,7 @@ def test_a_broken_row_is_named_runs_no_tests_and_fails_the_run(tmp_path, monkeyp
 
 def test_a_file_edited_while_its_rule_runs_is_left_as_edited_and_fails_the_run(tmp_path, monkeypatch, capsys):
     def edit(path):
-        path.write_text("edited\n", encoding="utf-8")
+        path.write_text("edited\n", encoding="utf-8", newline="")
 
     _, code, _ = run(tmp_path, monkeypatch, [row("one rule", "^x = 1$")], [(1, ["test_one_rule"])], during=edit)
     out = capsys.readouterr().out
