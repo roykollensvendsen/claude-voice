@@ -172,7 +172,9 @@ nothing on it ([ADR-CV-021](decisions/ADR-CV-021-the-test-suite-has-no-time-cap.
    `@pytest.mark.crash_path`. It checks the refusal through `crash_refused` from
    that plugin, naming the failure's kind; a marked test that never calls it
    fails. Every test that runs a hook stays under `tests/`, where the plugin
-   is loaded.
+   is loaded. The fixture reaches only hooks run inside the test's own process.
+   A test that starts a hook as a separate program still sees a failure as a
+   refusal, so it checks the reason the hook gave, not only that it refused.
 
    A row has a file of its own, named after the rule, in a folder that is the
    whole path of the file it switches off: `# RULE: a write is kept` in
