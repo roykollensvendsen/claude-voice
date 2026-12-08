@@ -209,11 +209,11 @@ def test_a_shard_s_rows_carry_each_row_s_status():
 def _merge(tmp_path, plan, files, needs):
     """The runner's merge step on these files, as CI calls it."""
     plan_file = tmp_path / "plan.json"
-    plan_file.write_text(json.dumps(plan), encoding="utf-8")
+    plan_file.write_text(json.dumps(plan), encoding="utf-8", newline="")
     paths = []
     for index, doc in files.items():
         paths.append(tmp_path / f"shard-{index}.json")
-        paths[-1].write_text(json.dumps(doc), encoding="utf-8")
+        paths[-1].write_text(json.dumps(doc), encoding="utf-8", newline="")
     out = tmp_path / "mutations.json"
     args = argparse.Namespace(plan=plan_file, merge=paths or [tmp_path / "shard-*.json"], json=out)
     return fresh_runner()._merge(split(), args), out
