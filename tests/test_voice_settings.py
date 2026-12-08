@@ -7,7 +7,7 @@ from claude_voice import config
 
 def load(tmp_path, text):
     f = tmp_path / "config.toml"
-    f.write_text(text, encoding="utf-8")
+    f.write_text(text, encoding="utf-8", newline="")
     return config.load(f, env={"HOME": str(tmp_path)})
 
 

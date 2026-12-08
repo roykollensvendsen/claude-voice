@@ -93,5 +93,6 @@ def test_the_guard_sees_a_fixture_path_and_lets_bytes_and_named_encodings_pass(t
         "    os.fdopen(3, 'w')\n"
         "    client.open()  # no encoding: a client, not a file\n",
         encoding="utf-8",
+        newline="",
     )
     assert unnamed_encodings(tmp_path) == ["src/m.py:2", "src/m.py:3", "src/m.py:4", "src/m.py:5", "src/m.py:11"]

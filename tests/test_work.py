@@ -19,7 +19,7 @@ HOST = "http://127.0.0.1:8811"
 
 
 def write_waiting(path, items):
-    path.write_text(json.dumps(items), encoding="utf-8")
+    path.write_text(json.dumps(items), encoding="utf-8", newline="")
     return path
 
 
@@ -56,7 +56,7 @@ def test_an_item_keeps_the_prompt_it_answers_as_the_manager_wrote_it(tmp_path):
 
 def test_a_missing_or_unreadable_list_is_an_empty_one(tmp_path):
     assert work.waiting(tmp_path / "nothing.json") == []
-    (tmp_path / "broken.json").write_text("{not json", encoding="utf-8")
+    (tmp_path / "broken.json").write_text("{not json", encoding="utf-8", newline="")
     assert work.waiting(tmp_path / "broken.json") == []
 
 

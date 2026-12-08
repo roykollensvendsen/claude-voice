@@ -153,13 +153,15 @@ def test_a_session_is_found_among_the_running_ones_by_its_id():
     def pane_of(pid):
         panes.append(pid)
 
-    assert t.open("s-1", [{**LIVE, "sessionId": "other"}, LIVE], pane_of) == RAISED  # no encoding: a terminal
+    sessions = [{**LIVE, "sessionId": "other"}, LIVE]
+    assert t.open("s-1", sessions, pane_of) == RAISED  # no encoding: a terminal  # newline: not a file
     assert panes == [41] and windows.raised == [2]
 
 
 def test_a_session_that_is_not_running_is_not_started():
     t, windows, spawned = desk(Windows([term(2, "✳ garage-door")]))
-    assert t.open("gone", [LIVE], lambda pid: None) == (409, {"reason": "not_running"})  # no encoding: a terminal
+    gone = (409, {"reason": "not_running"})
+    assert t.open("gone", [LIVE], lambda pid: None) == gone  # no encoding: a terminal  # newline: not a file
     assert windows.raised == [] and spawned == []
 
 

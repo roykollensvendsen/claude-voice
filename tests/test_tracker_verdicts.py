@@ -18,7 +18,7 @@ OLD = "b" * 40
 def write(reviews, name, **body):
     reviews.mkdir(exist_ok=True)
     path = reviews / name
-    path.write_text(json.dumps(body), encoding="utf-8")
+    path.write_text(json.dumps(body), encoding="utf-8", newline="")
     return path
 
 
@@ -118,7 +118,7 @@ def test_a_file_that_is_a_link_too_big_not_json_or_with_a_bad_head_is_ignored(tm
     reviews.mkdir()
     (reviews / "demo-1.quality.json").symlink_to(real)
     write(reviews, "demo-2.quality.json", **stamp(notes="x" * verdicts.MAX_BYTES))
-    (reviews / "demo-3.quality.json").write_text("not json", encoding="utf-8")
+    (reviews / "demo-3.quality.json").write_text("not json", encoding="utf-8", newline="")
     write(reviews, "demo-4.quality.json", **stamp(head="abc"))
     write(reviews, "demo-5.quality.json", **stamp(head=HEAD.upper()))
     found = verdicts.read(reviews, OWNER, {"demo"})
@@ -254,7 +254,7 @@ def test_a_claim_never_overwrites_a_file_it_cannot_read_or_another_reviewers(con
     reviews = tmp_path / "reviews"
     reviews.mkdir()
     path = reviews / "demo-12.quality.json"
-    path.write_text(content, encoding="utf-8")
+    path.write_text(content, encoding="utf-8", newline="")
     with pytest.raises(verdicts.NotPlain):
         verdicts.claim(path, "quality-claude-voice", HEAD, at="2026-11-22T11:00:00+01:00")
     assert path.read_text(encoding="utf-8") == content

@@ -63,7 +63,7 @@ class World:
         key = project_key_for_directory(cwd)
         path = self.projects / key / f"{sid}.jsonl"
         path.parent.mkdir(exist_ok=True)
-        with path.open("a" if append else "w", encoding="utf-8") as f:
+        with path.open("a" if append else "w", encoding="utf-8", newline="") as f:
             for e in entries:
                 f.write(json.dumps(e) + "\n")
 
@@ -186,7 +186,7 @@ def test_new_lines_in_a_transcript_are_picked_up(world):
 def subagent_file(world, sid, cwd, agent, minutes_ago):
     path = world.projects / project_key_for_directory(cwd) / sid / "subagents" / f"agent-{agent}.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("{}\n", encoding="utf-8")
+    path.write_text("{}\n", encoding="utf-8", newline="")
     when = NOW.timestamp() - minutes_ago * 60
     os.utime(path, (when, when))
 
@@ -394,7 +394,7 @@ class RecordedReads:
         self.sizes = []
 
     def open(self, mode):
-        real = self.path.open(mode)  # no encoding: the reader opens it in binary mode
+        real = self.path.open(mode)  # no encoding: the reader opens it in binary mode  # newline: so it takes none
         sizes = self.sizes
 
         class File:
@@ -417,7 +417,7 @@ class RecordedReads:
 def test_a_large_transcript_is_read_a_bounded_chunk_at_a_time(tmp_path, monkeypatch):
     monkeypatch.setattr(tree_module, "CHUNK", 256)
     path = tmp_path / "t.jsonl"
-    path.write_text("".join(json.dumps(send(f"peer-{i}")) + "\n" for i in range(20)), encoding="utf-8")
+    path.write_text("".join(json.dumps(send(f"peer-{i}")) + "\n" for i in range(20)), encoding="utf-8", newline="")
     recorded = RecordedReads(path)
     transcript = _Transcript(recorded)
     transcript.update()

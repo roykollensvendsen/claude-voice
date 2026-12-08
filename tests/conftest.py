@@ -306,6 +306,6 @@ def linked_box_log(tmp_path, monkeypatch):
     folder = tmp_path / ".local" / "state" / "claude-voice"
     folder.mkdir(parents=True)
     elsewhere = tmp_path / "elsewhere.txt"
-    elsewhere.write_text("", encoding="utf-8")
+    elsewhere.write_text("", encoding="utf-8", newline="")
     (folder / "boxes.jsonl").symlink_to(elsewhere)
     return elsewhere

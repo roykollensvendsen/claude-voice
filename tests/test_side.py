@@ -37,6 +37,7 @@ def setup(tmp_path):
             }
         ),
         encoding="utf-8",
+        newline="",
     )
     return tmp_path
 

@@ -46,7 +46,7 @@ def repo_with_history(path, *versions):
     git(path, "config", "user.email", "t@example.com")
     git(path, "config", "user.name", "T")
     for version in versions:
-        (path / "quality.json").write_text(json.dumps(version), encoding="utf-8")
+        (path / "quality.json").write_text(json.dumps(version), encoding="utf-8", newline="")
         git(path, "add", "quality.json")
         git(path, "commit", "-q", "-m", "chore: Record the levels")
     return path
@@ -236,7 +236,7 @@ def fake_gh(levels_by_run, calls):
                 return None
             folder = pathlib.Path(args[args.index("--dir") + 1])
             folder.mkdir(parents=True, exist_ok=True)
-            (folder / "levels.json").write_text(json.dumps(levels), encoding="utf-8")
+            (folder / "levels.json").write_text(json.dumps(levels), encoding="utf-8", newline="")
             return ""
         raise AssertionError(args)
 
@@ -274,7 +274,7 @@ def test_levels_are_read_from_the_branch_the_plugin_follows(tmp_path):
 
 
 def exemptions(repo, text):
-    (repo / "quality.toml").write_text(text, encoding="utf-8")
+    (repo / "quality.toml").write_text(text, encoding="utf-8", newline="")
     return repo
 
 
@@ -548,7 +548,7 @@ def fake_reports(reports_by_run, calls):
                 return None
             folder = pathlib.Path(args[args.index("--dir") + 1])
             folder.mkdir(parents=True, exist_ok=True)
-            (folder / "mutations.json").write_text(json.dumps(report), encoding="utf-8")
+            (folder / "mutations.json").write_text(json.dumps(report), encoding="utf-8", newline="")
             return ""
         raise AssertionError(args)
 

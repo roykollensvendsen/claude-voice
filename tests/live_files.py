@@ -62,5 +62,5 @@ def session_file(live: Path, name: str) -> Path:
 def live_session(live: Path, record: dict[str, Any]) -> Path:
     """Write `record` to `live` as Claude Code would: in `<pid>.json`, where pid is the record's."""
     path = Path(live) / f"{record['pid']}.json"
-    path.write_text(json.dumps(record), encoding="utf-8")
+    path.write_text(json.dumps(record), encoding="utf-8", newline="")
     return path
