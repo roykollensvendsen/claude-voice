@@ -62,8 +62,9 @@ Prove the template's rules there, on the rendered copy. Run its `scripts/mutate.
 `templates/plugin/` here and it reads this repository's git tree, so every rule shows as
 survived.
 
-The ratchet takes about ten minutes, because it switches every rule off in
-turn; `--skip-mutation` gives a quick look that keeps main's mutation figures.
+Run in full, the ratchet is the slowest gate by far, because it switches every
+rule off in turn. `--skip-mutation` gives a quick look that keeps main's
+mutation figures.
 In continuous integration the rules a change reaches run in parallel shards
 first, and the ratchet reads their merged result. So a batch's try is no longer
 one long mutation run.
