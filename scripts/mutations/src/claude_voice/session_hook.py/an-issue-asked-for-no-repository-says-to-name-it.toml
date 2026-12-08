@@ -1,0 +1,5 @@
+[[rule]]
+name = "an issue asked for no repository says to name it"
+file = "src/claude_voice/session_hook.py"
+find = '^\s*if not REPO_GIVEN\.search\(command\):$'
+replace = 'if False:'
