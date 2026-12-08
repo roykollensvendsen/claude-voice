@@ -1,0 +1,5 @@
+[[rule]]
+name = "each crash is counted for the hook its line names"
+file = "src/claude_voice/boxes.py"
+find = '^            count\[str\(line\.get\("hook"\) or "session hook"\)\] \+= 1$'
+replace = 'count["session hook"] += 1'

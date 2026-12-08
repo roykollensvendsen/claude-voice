@@ -157,6 +157,8 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The doctor's crash check names each safety hook that failed, with its count, instead of
+  blaming the session hook for every crash. The day's report says a safety hook failed (#666).
 - A settings file that is not valid TOML now stops the bridge and every command that reads it
   with one line. The line names the file, the line and column, and says to fix the TOML or
   restore the file, instead of a Python traceback.

@@ -376,26 +376,29 @@ def start_file_place(folder: Path) -> dict[str, Any]:
     )
 
 
-#: How many crash refusals of the session hook within the window make the doctor flag it.
+#: How many crash refusals of the safety hooks within the window make the doctor flag them.
 HOOK_CRASHES_FLAGGED = 3
 HOOK_CRASH_WINDOW = timedelta(hours=1)
 
 
 def hook_crashes(state_dir: Path) -> dict[str, Any]:
-    """Whether the session hook keeps failing: each failure refused a command and left a line
+    """Whether the safety hooks keep failing: each failure refused a command and left a line
     in the box log, so a run of them means sessions are being refused for no rule at all."""
     from . import boxes
 
-    found = boxes.crashes_since(state_dir.expanduser() / boxes.LOG.name, datetime.now(UTC) - HOOK_CRASH_WINDOW)
+    hooks = boxes.crashed_hooks(state_dir.expanduser() / boxes.LOG.name, datetime.now(UTC) - HOOK_CRASH_WINDOW)
+    found = sum(hooks.values())
     # RULE: three hook crashes in an hour are flagged with the next step
     ok = found < HOOK_CRASHES_FLAGGED
+    # RULE: the doctor names each safety hook that failed
+    named = ", ".join(f"{hook} {count}" for hook, count in sorted(hooks.items()))
     return check(
         "hook_crashes",
-        "The session hook is not failing",
+        "No safety hook is failing",
         ok,
-        f"the session hook failed and refused {found} commands in the last hour",
+        f"the safety hooks failed and refused {found} commands in the last hour" + (f" ({named})" if named else ""),
         affects="every session's shell commands: each one the failing hook checks is refused",
-        fix="The session hook is failing; check the bridge log and tell the manager",
+        fix="A safety hook is failing; check the bridge log and tell the manager",
     )
 
 
