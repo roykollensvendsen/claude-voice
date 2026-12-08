@@ -14,7 +14,7 @@ DAY = datetime(2026, 11, 17, 12, 0, tzinfo=UTC)
 def place(tmp_path):
     repo = tmp_path / "repo"
     (repo / "src").mkdir(parents=True)
-    (repo / "src" / "a.py").write_text("x = 1\n", encoding="utf-8")
+    (repo / "src" / "a.py").write_text("x = 1\n", encoding="utf-8", newline="")
     return routing.Place(repo=repo, scratchpad=None, home=tmp_path / "home", owner="owner-user")
 
 
@@ -27,7 +27,7 @@ def git_fails(*args, **how):
 
 
 def test_a_home_with_no_config_folder_still_has_its_secret_files_searched(tmp_path):
-    (tmp_path / ".netrc").write_text("machine x\n", encoding="utf-8")
+    (tmp_path / ".netrc").write_text("machine x\n", encoding="utf-8", newline="")
     assert len(routing._search_inodes(tmp_path)) == 1
 
 
