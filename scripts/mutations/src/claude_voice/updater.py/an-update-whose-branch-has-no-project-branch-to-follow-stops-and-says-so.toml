@@ -1,0 +1,5 @@
+[[rule]]
+name = "an update whose branch has no project branch to follow stops and says so"
+file = "src/claude_voice/updater.py"
+find = '^\s*if not found:$'
+replace = 'if False:'
