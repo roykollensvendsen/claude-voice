@@ -263,7 +263,7 @@ def start_file_place(repo: Path, target: str) -> tuple[str, str] | None:
     """Which check the start file this clone's session hook names fails, and why; None when all
     pass. It runs before the merge, so an update that would leave both hooks refusing every
     command stops while nothing has changed. The place is judged by the code still in place."""
-    from . import hook_entry, permissions
+    from . import cli, hook_entry, permissions
 
     try:
         settings = permissions._read(repo / permissions.SETTINGS)
@@ -274,9 +274,13 @@ def start_file_place(repo: Path, target: str) -> tuple[str, str] | None:
     written = permissions.written_hook(settings)
     if trouble := _slot_trouble(settings, written, repo):
         return trouble
-    start = hook_entry.start_path(written or "", "session")
-    if not start:
+    if not written:
         return None  # these settings name no session hook, so the merge cannot break one
+    start = hook_entry.start_path(written, "session")
+    # The bridge's own hook is there; going ahead without its start file would be a guess.
+    # RULE: an update stops before the merge when it finds no start file its session hook names
+    if not start:
+        return "unknown", f"no start file can be read from the session hook {written!r}. {cli.REWRITE}"
     why = hook_entry.unsafe_place(start)
     # RULE: an update stops before the merge when the start file lies in a bad place
     if why:
