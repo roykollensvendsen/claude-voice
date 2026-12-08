@@ -43,7 +43,7 @@ def _mutate(tmp_path, monkeypatch):
 
 def test_a_suite_run_leaves_no_temporary_files_behind(tmp_path, monkeypatch):
     mutate = _mutate(tmp_path, monkeypatch)
-    failed, _ = mutate.run_suite()
+    failed, *_ = mutate.run_suite()
     assert failed == 0
     assert list(mutate.MUTATE_TMP.iterdir()) == []
 
@@ -76,7 +76,7 @@ def test_a_mutant_s_leaked_temporary_folder_stays_inside_the_run_s_own_folder(tm
         LEAKS_A_FOLDER.format(ran=str(ran)), encoding="utf-8", newline=""
     )
     monkeypatch.setattr(mutate, "MUTATE_TMP", outer / "mutate-tmp")
-    failed, _ = mutate.run_suite()
+    failed, *_ = mutate.run_suite()
     assert failed == 0
     # No failures is also what a run that collected nothing gives; this says the leak happened.
     assert mutate.MUTATE_TMP in pathlib.Path(ran.read_text(encoding="utf-8")).parents
@@ -96,7 +96,7 @@ def test_removing_a_run_s_files_never_changes_a_folder_it_links_to(tmp_path, mon
         encoding="utf-8",
         newline="",
     )
-    failed, _ = mutate.run_suite()
+    failed, *_ = mutate.run_suite()
     assert failed == 0
     assert (outside.stat().st_mode & 0o777, (outside / "kept.txt").exists()) == (0o755, True)
 

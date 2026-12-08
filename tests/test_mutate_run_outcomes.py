@@ -50,7 +50,7 @@ def run(tmp_path, monkeypatch, rows, answers, *argv, during=None):
 
 def test_each_rule_is_told_killed_by_luck_or_survived_and_the_run_fails_on_a_weak_one(tmp_path, monkeypatch, capsys):
     rows = [row("one rule", "^x = 1$"), row("two rule", "^y = 2$"), row("three rule", "^z = 3$")]
-    answers = [(1, ["test_one_rule"]), (2, ["test_else"]), (0, [])]
+    answers = [(1, ["test_one_rule"], []), (2, ["test_else"], []), (0, [], [])]
     _, code, seen = run(tmp_path, monkeypatch, rows, answers)
     out = capsys.readouterr().out
     assert code == 1
@@ -67,11 +67,33 @@ def test_each_rule_is_told_killed_by_luck_or_survived_and_the_run_fails_on_a_wea
     assert not (tmp_path / "scripts/.mutate-recovery.json").exists()
 
 
+def test_a_rule_s_own_test_that_errors_at_setup_or_teardown_still_kills_it_and_is_named_so(
+    tmp_path, monkeypatch, capsys
+):
+    errored = (1, [], ["tests/test_a.py::test_one_rule"])
+    _, code, _ = run(tmp_path, monkeypatch, [row("one rule", "^x = 1$")], [errored])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "KILLED   one rule: 1 (its own test errored at setup or teardown)" in out
+
+
+def test_a_rule_its_own_test_did_not_kill_shows_what_failed_and_what_errored(tmp_path, monkeypatch, capsys):
+    rows = [row("one rule", "^x = 1$"), row("two rule", "^y = 2$"), row("three rule", "^z = 3$")]
+    answers = [(2, ["test_else"], ["tests/test_b.py"]), (0, [], []), (1, ["test_three_rule"], [])]
+    _, code, _ = run(tmp_path, monkeypatch, rows, answers)
+    out = capsys.readouterr().out.splitlines()
+    assert code == 1
+    after = {line: out[i + 1] if i + 1 < len(out) else "" for i, line in enumerate(out)}
+    assert after["BY LUCK  one rule: 2"] == "         failed: test_else; errors: tests/test_b.py"
+    assert after["SURVIVED two rule: 0"] == "         failed: none; errors: none"
+    assert not after["KILLED   three rule: 1"].startswith("         failed:")
+
+
 def test_a_run_where_every_rule_s_own_test_goes_red_passes_and_writes_its_evidence(tmp_path, monkeypatch, capsys):
     page, figures = tmp_path / "evidence.md", tmp_path / "figures.json"
     rows = [row("one rule", "^x = 1$")]
     _, code, _ = run(
-        tmp_path, monkeypatch, rows, [(1, ["test_one_rule"])], "--write", str(page), "--json", str(figures)
+        tmp_path, monkeypatch, rows, [(1, ["test_one_rule"], [])], "--write", str(page), "--json", str(figures)
     )
     out = capsys.readouterr().out
     assert code == 0
@@ -98,7 +120,7 @@ def test_a_file_edited_while_its_rule_runs_is_left_as_edited_and_fails_the_run(t
     def edit(path):
         path.write_text("edited\n", encoding="utf-8", newline="")
 
-    _, code, _ = run(tmp_path, monkeypatch, [row("one rule", "^x = 1$")], [(1, ["test_one_rule"])], during=edit)
+    _, code, _ = run(tmp_path, monkeypatch, [row("one rule", "^x = 1$")], [(1, ["test_one_rule"], [])], during=edit)
     out = capsys.readouterr().out
     assert code == 1
     assert "CHANGED WHILE MUTATED, so left as they are: src/a.py" in out

@@ -1,0 +1,5 @@
+[[rule]]
+name = "a rule's own test that errors at setup or teardown still kills it, and is named so"
+file = "scripts/mutate.py"
+find = '^\s*only_errored = own not in failed and '
+replace = 'only_errored = False'
