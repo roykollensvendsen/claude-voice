@@ -1,0 +1,5 @@
+[[rule]]
+name = "a plan whose fingerprint or count does not match its own rows fails the merge"
+file = "scripts/shards.py"
+find = '^\s*if again != planned\.get\("digest"\) or '
+replace = 'if False:'
