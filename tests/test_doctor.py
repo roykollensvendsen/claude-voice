@@ -55,12 +55,12 @@ def healthy(tmp_path):
     hook = {"type": "command", "command": f"python3 -I {start} session --repos o/r"}
     (clone / ".claude").mkdir()
     (clone / permissions.SETTINGS).write_text(
-        json.dumps({"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [hook]}]}}), encoding="utf-8"
+        json.dumps({"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [hook]}]}}), encoding="utf-8", newline=""
     )
     state = tmp_path / "state"
     state.mkdir()
     (state / "statusline").mkdir()
-    (state / "statusline" / "s1.json").write_text("{}", encoding="utf-8")
+    (state / "statusline" / "s1.json").write_text("{}", encoding="utf-8", newline="")
     host = Host(
         answers={
             ("gh", "auth", "status"): (0, ""),
@@ -92,7 +92,7 @@ def test_a_start_file_the_settings_name_under_a_link_fails_its_check(tmp_path):
     settings = clone / permissions.SETTINGS
     real = str(clone / "src")
     linked = settings.read_text(encoding="utf-8").replace(real, str(clone.parent / "link" / "src"))
-    settings.write_text(linked, encoding="utf-8")
+    settings.write_text(linked, encoding="utf-8", newline="")
     found = by_id(doctor.examine(host, {"folder": str(clone)}, state_dir=state, port=8811))["start_file_place"]
     assert found["ok"] is False and f"symlink at {clone.parent / 'link'}" in found["detail"]
 
@@ -170,7 +170,7 @@ def test_tools_in_the_users_own_folders_are_found_when_the_service_path_leaves_t
     home = tmp_path / "home"
     (home / ".local" / "bin").mkdir(parents=True)
     tool = home / ".local" / "bin" / "uv"
-    tool.write_text("#!/bin/sh\necho uv 1.0\n", encoding="utf-8")
+    tool.write_text("#!/bin/sh\necho uv 1.0\n", encoding="utf-8", newline="")
     tool.chmod(0o755)
     point_home(monkeypatch, home)
     monkeypatch.setenv("PATH", "/usr/bin:/bin")  # as a systemd user service gets it
