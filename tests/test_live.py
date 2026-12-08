@@ -73,6 +73,7 @@ def live(tmp_path, root):
             }
         ),
         encoding="utf-8",
+        newline="",
     )
     return d
 
