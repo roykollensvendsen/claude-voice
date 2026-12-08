@@ -35,7 +35,7 @@ class FakeTmux:
         for f in self.live.glob("*.json"):
             d = json.loads(f.read_text(encoding="utf-8"))
             if self.panes.get(d["pid"], (None, None))[1] == pane and text.startswith("/rename "):
-                f.write_text(json.dumps({**d, "name": text.removeprefix("/rename ")}), encoding="utf-8")
+                f.write_text(json.dumps({**d, "name": text.removeprefix("/rename ")}), encoding="utf-8", newline="")
 
     def rename(self, old, new):
         self.renamed.append((old, new))
@@ -49,7 +49,9 @@ def root(tmp_path):
 
 def write(live, pid, sid, name, root, status="idle"):
     record = {"pid": pid, "sessionId": sid, "cwd": str(root / "word-garden"), "name": name, "status": status}
-    (live / f"{pid}.json").write_text(json.dumps({**record, "kind": "interactive", "updatedAt": 0}), encoding="utf-8")
+    (live / f"{pid}.json").write_text(
+        json.dumps({**record, "kind": "interactive", "updatedAt": 0}), encoding="utf-8", newline=""
+    )
 
 
 @pytest.fixture

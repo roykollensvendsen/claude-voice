@@ -39,17 +39,7 @@ tests/test_hook_trust.py 1
 tests/test_install.py 11
 tests/test_install_no_ask.py 4
 tests/test_ratchet.py 26
-tests/test_refused_grants.py 2
-tests/test_rename.py 2
-tests/test_reposync.py 2
-tests/test_restarts.py 4
-tests/test_review_prep.py 4
-tests/test_role_mode.py 1
-tests/test_role_model.py 3
-tests/test_role_rules.py 2
 tests/test_role_settings.py 4
-tests/test_role_stall_bridge.py 4
-tests/test_role_up.py 6
 tests/test_rules_have_evidence.py 10
 tests/test_session_hook.py 16
 tests/test_setup.py 7
