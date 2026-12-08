@@ -47,7 +47,7 @@ def configure(home: Path, value: str | None) -> None:
     config = home / hook_install.CONFIG
     config.parent.mkdir(parents=True, exist_ok=True)
     paths = "" if value is None else f"[paths]\nclaude_voice = {json.dumps(value)}\n"
-    config.write_text(paths, encoding="utf-8")
+    config.write_text(paths, encoding="utf-8", newline="")
 
 
 @pytest.fixture
@@ -55,7 +55,7 @@ def home(tmp_path):
     """An owner's home with Claude Code settings in it, and a clone the settings name."""
     home = tmp_path / "home"
     (home / ".claude").mkdir(parents=True)
-    (home / ".claude" / "settings.json").write_text(BEFORE, encoding="utf-8")
+    (home / ".claude" / "settings.json").write_text(BEFORE, encoding="utf-8", newline="")
     configure(home, str(clone(tmp_path / "claude-voice")))
     return home
 
@@ -115,7 +115,7 @@ def test_the_phone_hook_is_installed_only_from_a_main_checkout(home, tmp_path):
 def test_a_folder_that_is_not_a_git_checkout_is_refused(home, tmp_path):
     plain = tmp_path / "plain"
     (plain / HOOK).parent.mkdir(parents=True)
-    (plain / HOOK).write_text("", encoding="utf-8")
+    (plain / HOOK).write_text("", encoding="utf-8", newline="")
     configure(home, str(plain))
     assert "not a git checkout" in refused(home)
 
@@ -129,7 +129,7 @@ def test_a_clone_named_with_dot_dot_is_refused(home, tmp_path):
 @no_links_on_windows
 def test_a_hook_that_is_a_link_is_refused(home, tmp_path):
     hook = tmp_path / "claude-voice" / HOOK
-    (tmp_path / "other.py").write_text("", encoding="utf-8")
+    (tmp_path / "other.py").write_text("", encoding="utf-8", newline="")
     hook.unlink()
     hook.symlink_to(tmp_path / "other.py")
     assert "does not lie inside" in refused(home)
@@ -140,7 +140,7 @@ def test_the_phone_hook_lies_in_the_clone_as_written_and_with_links_followed(hom
     """A hook whose folder links out of the clone is refused."""
     outside = tmp_path / "outside" / "claude_voice"
     outside.mkdir(parents=True)
-    (outside / "phone_hook.py").write_text("", encoding="utf-8")
+    (outside / "phone_hook.py").write_text("", encoding="utf-8", newline="")
     package = tmp_path / "claude-voice" / "src" / "claude_voice"
     (package / "phone_hook.py").unlink()
     package.rmdir()
@@ -162,7 +162,7 @@ def test_the_phone_hook_is_installed_only_from_a_clone_on_main(home, tmp_path):
 
 
 def test_the_phone_hook_is_installed_only_as_it_is_committed(home, tmp_path):
-    (tmp_path / "claude-voice" / HOOK).write_text("# changed\n", encoding="utf-8")
+    (tmp_path / "claude-voice" / HOOK).write_text("# changed\n", encoding="utf-8", newline="")
     assert "differs from what is committed" in refused(home)
 
 

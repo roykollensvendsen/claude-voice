@@ -50,7 +50,7 @@ def test_a_crash_line_that_cannot_be_written_never_undoes_the_refusal(monkeypatc
     """Neither a log folder that cannot be written nor a writer that cannot be loaded, missing or
     broken, undoes the refusal; each costs only the line."""
     blocked = tmp_path / "home"
-    blocked.write_text("a file where the home folder should be", encoding="utf-8")
+    blocked.write_text("a file where the home folder should be", encoding="utf-8", newline="")
     point_home(monkeypatch, blocked)
     _failing(monkeypatch)
     crash_refused(_answer()["hookSpecificOutput"], "RuntimeError")
@@ -73,7 +73,7 @@ def _log(path, *ages_and_causes):
     now = datetime.now(UTC)
     path.parent.mkdir(parents=True, exist_ok=True)
     lines = [{"at": (now - age).isoformat(timespec="seconds"), "cause": cause} for age, cause in ages_and_causes]
-    path.write_text("".join(json.dumps(line) + "\n" for line in lines) + "not json\n", encoding="utf-8")
+    path.write_text("".join(json.dumps(line) + "\n" for line in lines) + "not json\n", encoding="utf-8", newline="")
     return now
 
 
@@ -105,7 +105,7 @@ def _named_crashes(log):
     at = datetime.now(UTC).isoformat(timespec="seconds")
     hooks = ["push guard", "push guard", "session hook", None]
     lines = [{"at": at, "cause": "hook-crash", **({"hook": hook} if hook else {})} for hook in hooks]
-    log.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+    log.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8", newline="")
 
 
 def test_each_crash_is_counted_for_the_hook_its_line_names(tmp_path):
@@ -122,7 +122,7 @@ def test_a_line_whose_time_cannot_be_compared_is_skipped(tmp_path):
         {"at": now.replace(tzinfo=None).isoformat(timespec="seconds"), "cause": "hook-crash", "hook": "push guard"},
         {"at": now.isoformat(timespec="seconds"), "cause": "hook-crash", "hook": "session hook"},
     ]
-    log.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+    log.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8", newline="")
     assert boxes.crashed_hooks(log, now - timedelta(hours=1)) == {"session hook": 1}
     said = "the safety hooks failed and refused 1 commands in the last hour (session hook 1)"
     assert doctor.hook_crashes(tmp_path)["detail"] == said
