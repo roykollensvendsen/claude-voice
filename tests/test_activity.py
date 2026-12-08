@@ -50,7 +50,7 @@ class Machine:
         self.projects = tmp / "projects"
         self.proc = tmp / "proc"
         self.proc.mkdir()
-        (self.proc / "uptime").write_text("100000.00 0\n", encoding="utf-8")
+        (self.proc / "uptime").write_text("100000.00 0\n", encoding="utf-8", newline="")
         self.rows: list[dict[str, Any]] = []
         self.places: dict[str, tuple[str, str]] = {}
         self.listed = True  # whether the kernel keeps each process's list of children
@@ -75,13 +75,15 @@ class Machine:
         # after "(comm)": state ppid pgrp session tty tpgid flags minflt cminflt majflt cmajflt
         # utime stime cutime cstime priority nice threads itrealvalue starttime vsize rss
         fields = ["S", ppid, 0, 0, 0, 0, 0, 0, 0, 0, 0, cpu, 0, 0, 0, 20, 0, 1, 0, start, 0, rss_pages]
-        (folder / "stat").write_text(f"{pid} ({comm}) " + " ".join(map(str, fields)) + "\n", encoding="utf-8")
+        (folder / "stat").write_text(
+            f"{pid} ({comm}) " + " ".join(map(str, fields)) + "\n", encoding="utf-8", newline=""
+        )
         if not self.listed:
             return
         (folder / "task" / str(pid)).mkdir(parents=True, exist_ok=True)
         (folder / "task" / str(pid) / "children").touch()
         if ppid > 1:
-            with (self.proc / str(ppid) / "task" / str(ppid) / "children").open("a", encoding="utf-8") as f:
+            with (self.proc / str(ppid) / "task" / str(ppid) / "children").open("a", encoding="utf-8", newline="") as f:
                 f.write(f"{pid} ")
 
     def place(self, row: dict[str, Any]) -> tuple[str, str] | None:
@@ -89,7 +91,7 @@ class Machine:
 
 
 def write(path: Path, *entries: dict[str, Any]) -> None:
-    with path.open("a", encoding="utf-8") as f:
+    with path.open("a", encoding="utf-8", newline="") as f:
         for e in entries:
             f.write(json.dumps(e) + "\n")
 
@@ -252,7 +254,7 @@ def test_a_transcript_that_shrank_is_read_again_from_the_start(tmp_path, machine
     write(path, use(T0 + 1, "c1", msg="m1"), result(T0 + 2, "c1"), use(T0 + 3, "c2", msg="m2"))
     clock.go(10)
     act.tick()
-    path.write_text("", encoding="utf-8")
+    path.write_text("", encoding="utf-8", newline="")
     write(path, use(T0 + 11, "c3", msg="m3"))
     clock.go(10)
     act.tick()
@@ -712,7 +714,7 @@ def test_a_programme_switched_off_loses_its_rows(tmp_path, machine, clock):
 
 def test_the_programmes_to_read_come_from_the_settings_file(tmp_path):
     file = tmp_path / "config.toml"
-    file.write_text('[activity]\norgs = ["voice", "quest"]\nphone_orgs = ["voice"]\n', encoding="utf-8")
+    file.write_text('[activity]\norgs = ["voice", "quest"]\nphone_orgs = ["voice"]\n', encoding="utf-8", newline="")
     cfg = load_config(file, env={"HOME": str(tmp_path)})
     assert cfg.activity_orgs == ("voice", "quest")
     assert cfg.activity_phone_orgs == ("voice",)
@@ -721,6 +723,6 @@ def test_the_programmes_to_read_come_from_the_settings_file(tmp_path):
 
 def test_a_phone_programme_that_is_not_read_is_refused(tmp_path):
     file = tmp_path / "config.toml"
-    file.write_text('[activity]\norgs = ["voice"]\nphone_orgs = ["quest"]\n', encoding="utf-8")
+    file.write_text('[activity]\norgs = ["voice"]\nphone_orgs = ["quest"]\n', encoding="utf-8", newline="")
     with pytest.raises(ConfigError):
         load_config(file, env={"HOME": str(tmp_path)})

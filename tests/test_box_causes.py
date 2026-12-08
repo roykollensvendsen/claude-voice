@@ -46,7 +46,7 @@ def bash(command, cwd, mode="auto"):
 
 def settings(folder, name="settings.json", **permissions):
     (folder / ".claude").mkdir(parents=True, exist_ok=True)
-    (folder / ".claude" / name).write_text(json.dumps({"permissions": permissions}), encoding="utf-8")
+    (folder / ".claude" / name).write_text(json.dumps({"permissions": permissions}), encoding="utf-8", newline="")
 
 
 def test_a_box_an_ask_rule_matches_names_that_rule(repo, home):
@@ -195,7 +195,7 @@ def test_two_boxes_labelled_at_once_move_the_log_once(tmp_path, repo, home, monk
     monkeypatch.setattr(boxes, "LOG_BYTES", 300)  # the old log is past it; one new line is not
     log = tmp_path / "state" / "boxes.jsonl"
     log.parent.mkdir()
-    log.write_text('{"old": 1}\n' * 40, encoding="utf-8")
+    log.write_text('{"old": 1}\n' * 40, encoding="utf-8", newline="")
     replace, moves = os.replace, []
 
     def first_one_slow(src, dst):  # the second label comes while the first is still moving the log
@@ -296,7 +296,7 @@ def test_the_causes_of_waiting_boxes_are_read_from_the_end_of_the_log_only(tmp_p
 
 def logged(tmp_path, *lines):
     log = tmp_path / "boxes.jsonl"
-    log.write_text("".join(json.dumps(line) + "\n" for line in lines) + "not json\n", encoding="utf-8")
+    log.write_text("".join(json.dumps(line) + "\n" for line in lines) + "not json\n", encoding="utf-8", newline="")
     return log
 
 
@@ -459,7 +459,7 @@ async def test_a_voice_sessions_box_is_named_apart_from_any_box_before_a_restart
 def test_a_waiting_item_for_a_box_shows_why_the_box_came(tmp_path):
     waiting = tmp_path / "waiting.json"
     items = [{"id": "a", "text": "Approve?", "prompt": "p1"}, {"id": "b", "text": "Other.", "prompt": "p9"}]
-    waiting.write_text(json.dumps(items), encoding="utf-8")
+    waiting.write_text(json.dumps(items), encoding="utf-8", newline="")
     board = work.Board({}, run=lambda args: "[]", waiting_file=waiting, causes=lambda: {"p1": "session hook asked"})
     listed = board.report()["waiting_on_owner"]
     assert listed[0]["cause"] == "session hook asked" and "cause" not in listed[1]
