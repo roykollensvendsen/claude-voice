@@ -219,14 +219,27 @@ def _named_loads(text: str, present: set[str]) -> list[str]:
 
 def _loaded(node: ast.AST, present: set[str]) -> list[str]:
     if isinstance(node, ast.ImportFrom):
-        ours = node.level == 1 or (node.level == 0 and (node.module or "").split(".")[0] == PACKAGE)
-        base = (node.module or "") if node.level else (node.module or "").removeprefix(PACKAGE).lstrip(".")
-        if not ours:
-            return []
-        return [base] if base else [a.name for a in node.names if a.name in present]
+        return _from_loads(node, present)
     if isinstance(node, ast.Import):
         return [a.name.removeprefix(f"{PACKAGE}.") for a in node.names if a.name.startswith(f"{PACKAGE}.")]
-    if not (isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.Constant)):
+    if isinstance(node, ast.Call):
+        return _call_loads(node)
+    return []
+
+
+def _from_loads(node: ast.ImportFrom, present: set[str]) -> list[str]:
+    """The bridge modules one from-import loads: its module, or the names it takes that are modules."""
+    module = node.module or ""
+    in_package = node.level == 1 or (node.level == 0 and module.split(".")[0] == PACKAGE)
+    base = module if node.level else module.removeprefix(PACKAGE).lstrip(".")
+    if not in_package:
+        return []
+    return [base] if base else [a.name for a in node.names if a.name in present]
+
+
+def _call_loads(node: ast.Call) -> list[str]:
+    """The bridge module one call names in writing: to an importer, as a file beside it, or by stem."""
+    if not (node.args and isinstance(node.args[0], ast.Constant)):
         return []
     called, word = getattr(node.func, "attr", getattr(node.func, "id", "")), str(node.args[0].value)
     if called in BY_NAME and word.startswith(f"{PACKAGE}."):
