@@ -33,7 +33,7 @@ def test_a_draft_is_checked_against_the_repository_it_will_live_in(survey, tmp_p
 
 def test_a_draft_with_no_code_is_an_error(survey, tmp_path):
     draft = tmp_path / "draft.toml"
-    draft.write_text('[programme]\nname = "Acme"\n', encoding="utf-8")
+    draft.write_text('[programme]\nname = "Acme"\n', encoding="utf-8", newline="")
     (tmp_path / "acme").mkdir()
     problems, errors = survey.check(tmp_path / "acme", draft)
     assert errors and problems
