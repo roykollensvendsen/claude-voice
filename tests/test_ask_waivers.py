@@ -32,7 +32,7 @@ def rules():
 
 def waiver_file(tmp_path, body):
     file = tmp_path / "ask-waivers.toml"
-    file.write_text(body, encoding="utf-8")
+    file.write_text(body, encoding="utf-8", newline="")
     return file
 
 
@@ -84,7 +84,7 @@ def test_only_an_ask_the_table_ships_can_be_marked_waivable(tmp_path):
     table = json.loads(permissions.TABLE.read_text(encoding="utf-8"))
     table["waivable asks"] = ["Bash(gh pr merge*)"]
     broken = tmp_path / "permissions.json"
-    broken.write_text(json.dumps(table), encoding="utf-8")
+    broken.write_text(json.dumps(table), encoding="utf-8", newline="")
     with pytest.raises(permissions.PermissionsError, match=r"gh pr merge"):
         permissions.load(broken)
 
@@ -115,7 +115,9 @@ def test_an_owner_waiver_keeps_the_issue_comment_ask_out_of_its_folder(tmp_path,
 def test_a_waived_ask_the_owner_kept_is_left_alone(tmp_path, rules):
     folder = clone(tmp_path)
     (folder / ".claude").mkdir()
-    (folder / permissions.SETTINGS).write_text(json.dumps({"permissions": {"ask": [REVIEW]}}), encoding="utf-8")
+    (folder / permissions.SETTINGS).write_text(
+        json.dumps({"permissions": {"ask": [REVIEW]}}), encoding="utf-8", newline=""
+    )
     found = waivers.read(rules, waiver_file(tmp_path, entry(folder)))
     run(folder, rules, found, tmp_path)
     assert settings(folder)["permissions"]["ask"].count(REVIEW) == 1
@@ -344,7 +346,7 @@ def test_the_runs_first_line_says_why_the_waiver_file_waives_nothing(tmp_path, c
     folder = clone(tmp_path)
     (tmp_path / ".config/claude-voice").mkdir(parents=True)
     (tmp_path / ".config/claude-voice/ask-waivers.toml").write_text(
-        entry(folder, asks=("Bash(gh secret*)",)), encoding="utf-8"
+        entry(folder, asks=("Bash(gh secret*)",)), encoding="utf-8", newline=""
     )
     assert main(["permissions", str(folder)], env={"HOME": str(tmp_path)}) == 0
     out = capsys.readouterr().out.splitlines()
@@ -355,7 +357,7 @@ def test_the_runs_first_line_says_why_the_waiver_file_waives_nothing(tmp_path, c
 def test_the_command_keeps_the_waived_ask_out(tmp_path, capsys):
     folder = clone(tmp_path)
     (tmp_path / ".config/claude-voice").mkdir(parents=True)
-    (tmp_path / ".config/claude-voice/ask-waivers.toml").write_text(entry(folder), encoding="utf-8")
+    (tmp_path / ".config/claude-voice/ask-waivers.toml").write_text(entry(folder), encoding="utf-8", newline="")
     assert main(["permissions", str(folder)], env={"HOME": str(tmp_path)}) == 0
     assert REVIEW not in settings(folder)["permissions"]["ask"]
     assert "kept 1 ask out" in capsys.readouterr().out
