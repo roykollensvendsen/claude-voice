@@ -31,7 +31,9 @@ def keep(home, *rows):
 def running(home, conversation, status="idle", tmux=None):
     """A running session's record, as Claude Code writes it; this test's own process keeps it alive."""
     record = {"pid": os.getpid(), "sessionId": conversation, "status": status, "tmux": tmux, "kind": "interactive"}
-    (home / ".claude" / "sessions" / f"{conversation}.json").write_text(json.dumps(record), encoding="utf-8")
+    (home / ".claude" / "sessions" / f"{conversation}.json").write_text(
+        json.dumps(record), encoding="utf-8", newline=""
+    )
 
 
 class Tmux:
@@ -93,7 +95,7 @@ def test_cv_ls_with_no_sessions_file_says_the_bridge_writes_it(home, capsys):
 def test_cv_ls_with_an_unreadable_file_says_to_remove_it(home, capsys):
     path = home / ".local" / "state" / "claude-voice" / "sessions.toml"
     path.parent.mkdir(parents=True)
-    path.write_text("not = [toml", encoding="utf-8")
+    path.write_text("not = [toml", encoding="utf-8", newline="")
     assert cv_main(home, "ls") == 1
     assert "remove it" in capsys.readouterr().err
 

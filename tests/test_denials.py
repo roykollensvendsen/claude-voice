@@ -32,7 +32,7 @@ def result(tool_use_id: str, text: str = REFUSAL, session: str = SESSION, error:
 
 def transcript(folder: Path, *lines: dict, session: str = SESSION) -> Path:
     path = folder / f"{session}.jsonl"
-    with path.open("a", encoding="utf-8") as f:
+    with path.open("a", encoding="utf-8", newline="") as f:
         for line in lines:
             f.write(json.dumps(line) + "\n")
     return path
@@ -101,11 +101,11 @@ def test_the_reader_reads_only_lines_added_since_it_last_stopped(tmp_path, monke
 def test_a_half_written_last_line_waits_for_its_end(tmp_path):
     path = transcript(tmp_path, call("t1", "touch a"))
     whole = json.dumps(result("t1")) + "\n"
-    with path.open("a", encoding="utf-8") as f:
+    with path.open("a", encoding="utf-8", newline="") as f:
         f.write(whole[:40])
     kept = reader(tmp_path)
     assert kept.read(path) == []
-    with path.open("a", encoding="utf-8") as f:
+    with path.open("a", encoding="utf-8", newline="") as f:
         f.write(whole[40:])
     assert [r.tool_use_id for r in kept.read(path)] == ["t1"]
 
@@ -120,7 +120,7 @@ def test_a_transcript_that_was_cut_or_replaced_is_read_from_its_start(tmp_path):
     path = transcript(tmp_path, call("t1", "touch a"), result("t1"), call("t2", "touch b"), result("t2"))
     kept = reader(tmp_path)
     kept.read(path)
-    path.write_text("", encoding="utf-8")
+    path.write_text("", encoding="utf-8", newline="")
     transcript(tmp_path, call("t3", "touch c"), result("t3"))
     assert [r.tool_use_id for r in kept.read(path)] == ["t3"]
 
@@ -129,7 +129,9 @@ def test_a_subagents_refusal_belongs_to_the_session_that_started_it(tmp_path):
     folder = tmp_path / SESSION / "subagents"
     folder.mkdir(parents=True)
     path = folder / "agent-a1.jsonl"
-    path.write_text("\n".join(json.dumps(x) for x in (call("t1", "touch a"), result("t1"))) + "\n", encoding="utf-8")
+    path.write_text(
+        "\n".join(json.dumps(x) for x in (call("t1", "touch a"), result("t1"))) + "\n", encoding="utf-8", newline=""
+    )
     (found,) = reader(tmp_path).read(path)
     assert found.session == SESSION
 
@@ -279,7 +281,9 @@ def test_a_subagents_refusal_makes_one_row_under_the_parent(tmp_path):
     folder = tmp_path / SESSION / "subagents"
     folder.mkdir(parents=True)
     path = folder / "agent-a1.jsonl"
-    path.write_text("\n".join(json.dumps(x) for x in (call("t1", "touch a"), result("t1"))) + "\n", encoding="utf-8")
+    path.write_text(
+        "\n".join(json.dumps(x) for x in (call("t1", "touch a"), result("t1"))) + "\n", encoding="utf-8", newline=""
+    )
     (found,) = reader(tmp_path).read(path)
     m = matcher()
     assert m.record(record_of(found), A, nested=False)  # the subagent's hook names the parent's id

@@ -310,7 +310,7 @@ def transcript_lines(path, tool_use_id, command):
         {"type": "assistant", "uuid": f"a-{tool_use_id}", "sessionId": SESSION, "message": {"content": [call]}},
         {"type": "user", "uuid": f"u-{tool_use_id}", "sessionId": SESSION, "message": {"content": [refused]}},
     ]
-    with path.open("a", encoding="utf-8") as f:
+    with path.open("a", encoding="utf-8", newline="") as f:
         for line in lines:
             f.write(json.dumps(line) + "\n")
 
@@ -443,7 +443,7 @@ async def test_the_bridge_tells_a_running_session_of_the_owner_s_yes(tmp_path):
 
     server = bridge(tmp_path, deliver=deliver)
     record = {"pid": os.getpid(), "sessionId": SESSION, "cwd": str(tmp_path), "name": "builder", "status": "idle"}
-    (tmp_path / "live" / f"{os.getpid()}.json").write_text(json.dumps(record), encoding="utf-8")
+    (tmp_path / "live" / f"{os.getpid()}.json").write_text(json.dumps(record), encoding="utf-8", newline="")
     server.refusals.tell(SESSION, hook_records.told("Q1"))
     await asyncio.gather(*server.deliveries_in_flight)
     assert sent == [("builder", hook_records.told("Q1"))]
@@ -453,7 +453,7 @@ async def test_the_bridge_tells_the_refused_session_its_queued_row(tmp_path, me,
     deliver = Delivered()
     server = bridge(tmp_path, deliver=deliver)
     record = {"pid": running, "sessionId": SESSION, "cwd": str(tmp_path), "name": "lead-a", "status": "idle"}
-    (tmp_path / "live" / f"{running}.json").write_text(json.dumps(record), encoding="utf-8")
+    (tmp_path / "live" / f"{running}.json").write_text(json.dumps(record), encoding="utf-8", newline="")
     recorded(server.refusals, me, "t1", "touch made.txt", monkeypatch)
     transcript_lines(tmp_path / "projects" / "-home-x" / f"{SESSION}.jsonl", "t1", "touch made.txt")
     await asyncio.wait_for(server.refusals_tell(), 5)
@@ -521,7 +521,7 @@ def test_a_runtime_folder_that_is_a_link_is_not_used(tmp_path):
 
 
 def test_a_runtime_folder_that_is_a_file_is_not_used(tmp_path):
-    (tmp_path / str(os.getuid())).write_text("", encoding="utf-8")
+    (tmp_path / str(os.getuid())).write_text("", encoding="utf-8", newline="")
     assert phone_hook.runtime_dir(tmp_path) is None
 
 
