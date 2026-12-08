@@ -1,0 +1,5 @@
+[[rule]]
+name = "a loader imported under another name fails the walk"
+file = "scripts/load_closure.py"
+find = '^\s*if loaders:$'
+replace = 'if False:'

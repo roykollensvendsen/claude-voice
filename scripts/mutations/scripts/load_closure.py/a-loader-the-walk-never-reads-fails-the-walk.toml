@@ -1,0 +1,5 @@
+[[rule]]
+name = "a loader the walk never reads fails the walk"
+file = "scripts/load_closure.py"
+find = '^\s*if unread:$'
+replace = 'if False:'
