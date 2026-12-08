@@ -7,6 +7,7 @@ import tempfile
 from pathlib import Path
 
 import pytest
+from homes import point_home
 
 #: crash_guard makes a safety hook's failure fail a test (pinned in tests/test_crash_refusal.py);
 #: pytester runs a suite of its own there, to show what that plugin does to a test.
@@ -301,8 +302,7 @@ def no_home_folder(tmp_path, monkeypatch):
 @pytest.fixture
 def linked_box_log(tmp_path, monkeypatch):
     """A home in tmp_path whose box log is a link to another file, which is returned, still empty."""
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    point_home(monkeypatch, tmp_path)
     folder = tmp_path / ".local" / "state" / "claude-voice"
     folder.mkdir(parents=True)
     elsewhere = tmp_path / "elsewhere.txt"

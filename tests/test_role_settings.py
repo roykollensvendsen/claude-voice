@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from homes import point_home
 
 from claude_voice import guard, hook_entry, roles
 
@@ -177,8 +178,7 @@ def test_a_role_with_its_own_settings_and_no_guard_gets_the_delete_check(tmp_pat
 
 
 def _home(tmp_path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("USERPROFILE", str(tmp_path))  # where Windows looks for `~`
+    point_home(monkeypatch, tmp_path)
     (tmp_path / ".local/state/claude-voice/roles").mkdir(parents=True)
     return tmp_path
 
