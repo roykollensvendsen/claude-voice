@@ -18,22 +18,18 @@ A mode that is not a literal is counted too, since the guard can't tell it is bi
 A write that really wants the platform's line endings carries `# newline: <why>` on its line, so
 each exception is visible where it is made.
 
-Test files with writes from before this guard are on a known list, newline_known.txt, by file
-and count; it only shrinks, and a later change drains it file by file. Any other file gets no
-allowance. Known limit of the list: within one listed file, fixing an old write while adding a
-new one keeps the count and passes. That is accepted, since the count can only go down.
+There is no allowance list: every file in the three folders names newline= on each text write.
+A path's open whose first argument is a literal no mode can be, such as a dict, is not a file
+open; a test bridge's open({...}) is one.
 
 Known limits of the walk: an alias of open (`o = open`), a call through getattr, and code held in
 a string that is run later are not seen. A marker counts only on the line the call starts on.
 """
 
 import ast
-from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-#: Test files with text writes from before this guard, each with how many it may still hold.
-KNOWN = Path(__file__).with_name("newline_known.txt")
 FOLDERS = ("src", "tests", "scripts")
 MODE_LETTERS = set("rwxabt+U")
 WRITE_LETTERS = set("wax+")
@@ -73,6 +69,14 @@ def _text_write_mode(mode: str) -> bool:
     return mode == "?" or ("b" not in mode and bool(set(mode) & WRITE_LETTERS))
 
 
+def _never_a_mode(call: ast.Call) -> bool:
+    """Whether the first argument is a literal no mode can be: a dict, list, number or None."""
+    first = call.args[0] if call.args else None
+    if isinstance(first, ast.Constant):
+        return not isinstance(first.value, str)
+    return isinstance(first, (ast.Dict, ast.List, ast.Set, ast.Tuple))
+
+
 def _name(call: ast.Call) -> tuple[str, str]:
     """The called name, and the plain name it is reached through, if any."""
     func = call.func
@@ -99,7 +103,7 @@ def _writes_text(call: ast.Call) -> bool:
     plain = isinstance(call.func, ast.Name)
     if name == "fdopen" or (name == "open" and (plain or through == "io")):
         return _text_write_mode(_mode(call, 1, "r"))  # open(file, mode), os.fdopen(fd, mode)
-    if name == "open" and through not in NOT_A_FILE_OPEN:
+    if name == "open" and through not in NOT_A_FILE_OPEN and not _never_a_mode(call):
         return _text_write_mode(_mode(call, 0, "r"))  # a path's own open(mode)
     return False
 
@@ -118,30 +122,10 @@ def crlf_writes(root: Path = ROOT) -> list[str]:
     return found
 
 
-def known(file: Path = KNOWN) -> dict[str, int]:
-    """The test files still allowed their text writes, and how many: a list that only shrinks."""
-    pairs = (line.rsplit(" ", 1) for line in file.read_text(encoding="utf-8").splitlines() if line.strip())
-    return {path: int(count) for path, count in pairs}
-
-
-def off_the_known_list(found: list[str], allowed: dict[str, int]) -> list[str]:
-    """What differs from the known list: a file over its count, under it, or not on it."""
-    counts = Counter(spot.rsplit(":", 1)[0] for spot in found)
-    said = []
-    for path in sorted(counts.keys() | allowed.keys()):
-        have, may = counts.get(path, 0), allowed.get(path, 0)
-        if have > may:
-            said += [f"{spot} names no newline=" for spot in found if spot.rsplit(":", 1)[0] == path]
-        elif have < may:
-            drop = "" if have else ", or drop it"
-            said.append(f"{path} now has {have}; lower its count in {KNOWN.name} to {have}{drop}")
-    return said
-
-
 def test_no_text_write_turns_newlines_into_crlf():
-    """A text-mode write with no newline= writes "\\r\\n" on Windows; tests drain a known list."""
-    said = off_the_known_list(crlf_writes(), known())
-    assert said == [], f"{len(said)} text writes differ from {KNOWN.name}:\n" + "\n".join(said)
+    """A text-mode write with no newline= writes "\\r\\n" on Windows."""
+    found = crlf_writes()
+    assert found == [], f"{len(found)} text writes name no newline=:\n" + "\n".join(found)
 
 
 def caught(tmp_path: Path, *lines: str) -> list[int]:
@@ -209,41 +193,13 @@ def test_reads_binary_modes_and_newline_pass(tmp_path):
     )
 
 
+def test_an_open_whose_first_argument_can_never_be_a_mode_is_not_a_file_open(tmp_path):
+    """bridge.open({...}) opens a prompt on a test bridge; a variable may still hold a mode."""
+    assert caught(tmp_path, "b.open({'kind': 'q'})", "b.open([1])", "b.open(None)", "b.open(3)", "p.open(m)") == [6]
+
+
 def test_a_marked_line_passes(tmp_path):
     assert caught(tmp_path, "open(p, 'w')  # newline: a terminal, the platform's endings are wanted") == []
-
-
-def test_only_test_files_may_be_on_the_known_list():
-    assert [path for path in known() if not path.startswith("tests/")] == []
-
-
-def test_no_file_on_the_known_list_sits_at_zero():
-    assert [path for path, count in known().items() if count < 1] == []
-
-
-def test_a_file_not_on_the_known_list_gets_no_allowance():
-    assert off_the_known_list(["tests/b.py:4"], {"tests/a.py": 1, "tests/b.py": 0}) == [
-        "tests/a.py now has 0; lower its count in newline_known.txt to 0, or drop it",
-        "tests/b.py:4 names no newline=",
-    ]
-    assert off_the_known_list(["src/c.py:2"], {}) == ["src/c.py:2 names no newline="]
-
-
-def test_a_file_over_its_known_count_fails_with_each_spot():
-    assert off_the_known_list(["tests/a.py:3", "tests/a.py:9"], {"tests/a.py": 1}) == [
-        "tests/a.py:3 names no newline=",
-        "tests/a.py:9 names no newline=",
-    ]
-
-
-def test_a_file_under_its_known_count_fails_until_the_count_is_lowered():
-    assert off_the_known_list(["tests/a.py:3"], {"tests/a.py": 2}) == [
-        f"tests/a.py now has 1; lower its count in {KNOWN.name} to 1"
-    ]
-    assert off_the_known_list([], {"tests/a.py": 2}) == [
-        f"tests/a.py now has 0; lower its count in {KNOWN.name} to 0, or drop it"
-    ]
-    assert off_the_known_list(["tests/a.py:3"], {"tests/a.py": 1}) == []
 
 
 def test_the_guard_walks_src_tests_and_scripts(tmp_path):
