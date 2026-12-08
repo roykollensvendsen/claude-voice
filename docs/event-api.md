@@ -40,7 +40,12 @@ it, write it or run that command. A new page secret ends every cookie at once, a
 the voice hears of the change. Treat the page secret like the login secret: either
 one lets its holder act as the owner. `claude-voice page-secret status` and
 `claude-voice check` say whether it is in place. The OAuth consent form takes the
-page secret too.
+page secret too. With none made yet, status names the step:
+
+```console
+$ env HOME=/nonexistent-home claude-voice page-secret status
+no page secret yet; run `claude-voice page-secret new`
+```
 
 The session hook stops `page-secret new` however a command spells it. It reads
 commands, so it guards against slips rather than a determined session. Running

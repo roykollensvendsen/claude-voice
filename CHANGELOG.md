@@ -12,10 +12,10 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   A hook whose own file cannot be loaded refuses every command, says to tell the manager, and
   leaves a box log line the doctor counts. Run `claude-voice permissions` once to write the
   session hook's new command; a role picks up the guard's new command when it next starts.
-  `claude-voice hook-check` names a session hook still in the old form, with that fix. The
+  `claude-voice permissions --check` names a session hook still in the old form, with that fix. The
   push guard loads only from the start file's own copy of the code, named by a full path
   that holds no link and lies outside any linked worktree. When it does not, the refusal,
-  `claude-voice hook-check` and the doctor each name the first part of the path at fault,
+  `claude-voice permissions --check` and the doctor each name the first part of the path at fault,
   with the fix.
 - The session hook makes the same check on its start file's place as the push guard. A start
   file under a link, or named by a path not written in full, is refused with the fix "run
@@ -176,6 +176,11 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   refused, and so are a hook with no committed copy and a hook that is a link (#659).
 - Choosing a session from the page with no session named now answers 400 and says how to ask,
   instead of a 404 for a session called "". The earlier choice stays (#660).
+- `claude-voice page-secret new` and `page-secret status` run again. The verb was missing
+  from the command's list, so it was taken for arguments to serve, which refused them.
+  Tests now check that every verb with its own parser is on that list, that each answers
+  `-h` with its own usage, and that every `claude-voice <verb>` a text names exists. The
+  texts that named a `hook-check` verb now name `claude-voice permissions --check`.
 - A hook that refuses because it failed no longer makes a folder named `~` when no home
   folder can be found. The shared crash line writer and the start file now skip the box log
   line then, and the refusal still holds (#665).

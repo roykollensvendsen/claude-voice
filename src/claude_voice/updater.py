@@ -322,7 +322,7 @@ def _is_own_hook(command: str, repo: Path) -> bool:
 
 def _slot_trouble(settings: dict[str, Any], written: str | None, repo: Path) -> tuple[str, str] | None:
     """Why the session slot holds no hook whose start file the update can check, with the fix
-    hook-check gives; None when it holds the bridge's own new form, or nothing of ours at all."""
+    `permissions --check` gives; None when it holds the bridge's own new form, or nothing of ours at all."""
     from . import cli, hook_entry, permissions
 
     if hook_entry.session_hook_form(written or "") == "old":
