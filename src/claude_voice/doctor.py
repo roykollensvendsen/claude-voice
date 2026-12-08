@@ -343,25 +343,30 @@ def start_file_place(folder: Path) -> dict[str, Any]:
     never the file this bridge imported, since the two can differ."""
     from . import hook_entry, permissions
 
-    start: str | None
-    why: str | None
     try:
         settings = permissions._read(folder / permissions.SETTINGS)
-    except permissions.PermissionsError as exc:
-        start, why = None, str(exc)
-    else:
-        # RULE: the doctor names a session hook slot that starts another hook
-        if kind := permissions.misplaced_hook(settings):
-            return check(
-                "start_file_place",
-                "The hooks' start file lies in a real folder",
-                False,
-                f"{folder}'s settings start the {hook_entry.HOOKS[kind]} where only the session hook belongs",
-                affects="every command a session runs there is judged by the wrong hook",
-                fix="Remove that hook from .claude/settings.json, then run `claude-voice permissions`",
-            )
-        start = hook_entry.start_path(permissions.written_hook(settings) or "", "session")
-        why = hook_entry.unsafe_place(start) if start else None
+    except (permissions.PermissionsError, OSError) as exc:
+        # RULE: the doctor names clone settings it cannot read as what they are
+        return check(
+            "start_file_place",
+            "The hooks' start file lies in a real folder",
+            False,
+            f"{folder}'s settings can't be read, so no session hook is known there: {exc}",
+            affects="every session in that folder: its settings may start no hook, or the wrong one",
+            fix=f"Make {folder / permissions.SETTINGS} valid JSON again, then run `claude-voice permissions`",
+        )
+    # RULE: the doctor names a session hook slot that starts another hook
+    if kind := permissions.misplaced_hook(settings):
+        return check(
+            "start_file_place",
+            "The hooks' start file lies in a real folder",
+            False,
+            f"{folder}'s settings start the {hook_entry.HOOKS[kind]} where only the session hook belongs",
+            affects="every command a session runs there is judged by the wrong hook",
+            fix="Remove that hook from .claude/settings.json, then run `claude-voice permissions`",
+        )
+    start = hook_entry.start_path(permissions.written_hook(settings) or "", "session")
+    why = hook_entry.unsafe_place(start) if start else None
     # RULE: the doctor names a start file under a link or a linked worktree
     ok = why is None
     return check(
