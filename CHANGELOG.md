@@ -157,6 +157,8 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A phone page secret file written by hand in a Windows editor, ending in "\r\n", now matches.
+  Its one line end is taken off whole, as a bare "\n" already was (#669).
 - A settings file that is not valid TOML now stops the bridge and every command that reads it
   with one line. The line names the file, the line and column, and says to fix the TOML or
   restore the file, instead of a Python traceback.
