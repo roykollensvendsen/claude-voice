@@ -309,7 +309,9 @@ def _merge(repo: Path, log: Log, place: Callable[[Path, str], tuple[str, str] | 
         log.step("start file", False, f"the {check} check failed: {why}")
         return log.finish("stopped", f"The update changed nothing: the start file's {check} check failed ({why}).")
     log.step("start file", True, "the session hook's start file is in a real place in the new version")
-    ok, out = _git(repo, "merge", "--ff-only", "@{upstream}")
+    # The sha the checks read, never @{upstream} again: a fetch in between would land unchecked.
+    # RULE: an update merges exactly the commit it checked
+    ok, out = _git(repo, "merge", "--ff-only", target)
     if not ok:
         log.step("pull", False, out)
         return log.finish("stopped", "The local branch has moved apart from the project's; update it by hand.")

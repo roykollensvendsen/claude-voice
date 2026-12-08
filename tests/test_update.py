@@ -323,6 +323,24 @@ def test_an_update_whose_start_file_stays_in_a_real_place_goes_ahead(tmp_path):
     assert "start file" in steps
 
 
+def test_an_update_merges_exactly_the_commit_it_checked(tmp_path):
+    """A newer commit that reaches the clone after the check is not merged: it was never checked."""
+    origin, clone = _with_start_file(tmp_path)
+    checked_one = commit(origin, "b")
+    git(clone, "fetch", "-q")
+    checked = []
+
+    def place(repo, target):
+        checked.append(target)
+        commit(origin, "c")
+        git(clone, "fetch", "-q")  # the project's branch moves on while the update runs
+        return None
+
+    stopped = updater._merge(clone, updater.Log(tmp_path / "update.json"), place)
+    assert stopped is None and checked == [checked_one]
+    assert git(clone, "rev-parse", "HEAD") == checked_one
+
+
 def test_local_changes_stop_the_update_before_anything_is_touched(install, tmp_path):
     origin, clone = install
     commit(origin, "b")
