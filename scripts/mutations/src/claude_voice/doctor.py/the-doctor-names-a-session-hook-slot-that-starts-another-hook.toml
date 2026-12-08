@@ -1,5 +1,5 @@
 [[rule]]
 name = "the doctor names a session hook slot that starts another hook"
 file = "src/claude_voice/doctor.py"
-find = '^        if kind := permissions\.misplaced_hook\(settings\):$'
-replace = '        if False:'
+find = '^    if kind := permissions\.misplaced_hook\(settings\):$'
+replace = 'if False:'
