@@ -54,7 +54,7 @@ def write(failed: BaseException, hook: str, session: str) -> None:
         }
         path = log_path()
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with os.fdopen(os.open(path, LOG_FLAGS, 0o600), "a", encoding="utf-8") as out:
+        with os.fdopen(os.open(path, LOG_FLAGS, 0o600), "a", encoding="utf-8", newline="") as out:
             # RULE: a hook crash line is written to the box log
             out.write(json.dumps(line) + "\n")
     except Exception:  # noqa: BLE001, S110 - a line that cannot be written is lost; the refusal stands
