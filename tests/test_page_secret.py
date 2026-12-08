@@ -234,6 +234,19 @@ def test_only_one_trailing_newline_is_taken_off_the_page_secret(tmp_path):
     assert not held.matches(PAGE) and held.matches(PAGE + "\n")
 
 
+def test_a_page_secret_written_with_a_windows_line_end_matches_without_it(tmp_path):
+    """A file written by hand in a Windows editor ends in "\\r\\n"; only that one newline goes."""
+    windows = tmp_path / "windows"
+    windows.write_bytes((PAGE + "\r\n").encode("utf-8"))
+    windows.chmod(0o600)
+    assert page_secret.PageSecret(windows).matches(PAGE)
+    twice = tmp_path / "twice"
+    twice.write_bytes((PAGE + "\r\n\r\n").encode("utf-8"))
+    twice.chmod(0o600)
+    held = page_secret.PageSecret(twice)
+    assert not held.matches(PAGE) and held.matches(PAGE + "\r\n")
+
+
 def test_an_empty_page_secret_file_is_a_problem_and_matches_nothing(tmp_path):
     empty = write(tmp_path / "empty", "")
     held = page_secret.PageSecret(empty)
