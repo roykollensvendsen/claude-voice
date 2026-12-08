@@ -1,0 +1,5 @@
+[[rule]]
+name = "a shard file not marked complete fails the merge"
+file = "scripts/shards.py"
+find = '^\s*if sent\.get\("complete"\) is not True:$'
+replace = 'if False:'

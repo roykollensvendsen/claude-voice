@@ -1,0 +1,5 @@
+[[rule]]
+name = "a shard whose head differs refuses to run"
+file = "scripts/shards.py"
+find = '^\s*if head != planned\["head"\]:$'
+replace = 'if False:'

@@ -1,0 +1,5 @@
+[[rule]]
+name = "a missing shard fails the merge"
+file = "scripts/shards.py"
+find = '^\s*if not isinstance\(sent, dict\):$'
+replace = 'if False:'

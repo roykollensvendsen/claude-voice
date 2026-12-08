@@ -1,0 +1,5 @@
+[[rule]]
+name = "a doubled row key is refused"
+file = "scripts/shards.py"
+find = '^\s*if key in seen:$'
+replace = 'if False:'

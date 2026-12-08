@@ -30,6 +30,7 @@ SCRIPTS_WITH_ROWS = (
     "scripts/ratchet.py",
     "scripts/batch.py",
     "scripts/mutate.py",
+    "scripts/shards.py",
     "scripts/mutation_issues.py",
     "scripts/review_prep.py",
     "scripts/tool_surface.py",

@@ -31,6 +31,10 @@ otherwise leaves mutation out of the comparison. Continuous integration never sk
 mutation run takes only the rules the change since `--base` reaches, and each of them must
 be killed. Its total is then a part of the table, so no total is compared. Every other
 measure is compared as before. A full local `check` still compares the whole total.
+
+`--mutation merged --mutations FILE` judges the same way, but runs no mutation itself. CI
+splits the selected rows into parallel shards and merges their results into FILE first
+(mutation-shards-v1); the merge writes FILE only when every shard passed it.
 """
 
 from __future__ import annotations
@@ -414,14 +418,35 @@ def mutation_command(report: Path | None, since: str | None = None) -> list[str]
 STOPPED = "mutation run stopped: removed rows not named in the body"
 
 
+def merged_figures(mutations: Path | None) -> dict[str, int]:
+    """The figures CI's sharded mutation run merged into one file; no mutation runs here.
+
+    The merge writes the file only when every shard passed it, so a missing one is a failure."""
+    try:
+        found = json.loads(mutations.read_text(encoding="utf-8")) if mutations else None
+    except (OSError, ValueError):
+        found = None
+    # RULE: a check given merged figures runs no mutation and fails when they are missing
+    if not isinstance(found, dict):
+        print("mutation: no merged figures from the mutation shards; the merge step's log says why", file=sys.stderr)
+        return {"killed": 0, "total": 1}
+    return {"killed": int(found["killed"]), "total": int(found["total"])}
+
+
 def mutation_figures(
-    skip_mutation: bool, recorded: dict[str, Any] | None, mutations: Path | None, since: str | None = None
+    skip_mutation: bool,
+    recorded: dict[str, Any] | None,
+    mutations: Path | None,
+    since: str | None = None,
+    merged: bool = False,
 ) -> dict[str, int] | None:
     """How many rules the mutation run saw guarded. A quick look keeps the recorded figures,
     or has none when nothing was recorded: then mutation is left out of the comparison."""
     if skip_mutation:
         # RULE: a quick measure with no recorded figures runs no mutation
         return recorded.get("mutation") if recorded else None
+    if merged:
+        return merged_figures(mutations)
     mutate = _run(*mutation_command(mutations, since))
     tally = re.search(r"(\d+)/(\d+) rules turned off.*$", mutate.stdout, re.MULTILINE)
     removed = re.findall(r"^REMOVED  (.+)$", mutate.stdout, re.MULTILINE)
@@ -474,10 +499,12 @@ def measure(
     mutations: Path | None = None,
     since: str | None = None,
     failed: list[str] | None = None,
+    merged: bool = False,
 ) -> dict[str, Any]:
     """Every measure, from the tree as it is. A red suite stops it, unless `failed` is given and
     there are base levels: then the failure is added there, the measures the suite gives keep the
-    base's figures, and every other measure is still taken."""
+    base's figures, and every other measure is still taken. With `merged`, the mutation figures
+    are read from `mutations`, where CI's sharded run merged them."""
     with tempfile.TemporaryDirectory() as tmp:
         report = Path(tmp) / "coverage.json"
         suite, seconds, cpu = timed(
@@ -495,7 +522,7 @@ def measure(
     type_errors = re.search(r"Found (\d+) errors?", types.stdout)
     return {
         "coverage": coverage,
-        "mutation": mutation_figures(skip_mutation, recorded, mutations, since),
+        "mutation": mutation_figures(skip_mutation, recorded, mutations, since, merged),
         "tests": tests,
         "lint_errors": len(json.loads(lint.stdout or "[]")),
         "type_errors": int(type_errors[1]) if type_errors else 0,
@@ -772,17 +799,20 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--fast", action="store_true", help="only what the code shows, and the rule rows: no suite")
     parser.add_argument(
         "--mutation",
-        choices=("all", "selected"),
+        choices=("all", "selected", "merged"),
         default="all",
-        help="selected: mutate only the rules the change since --base reaches, each must be killed, no total",
+        help="selected: mutate only the rules the change since --base reaches, each must be killed, no total;"
+        " merged: read those figures from --mutations, where CI's mutation shards merged them",
     )
     return parser
 
 
 def _refuse_contradictions(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
     """Stop, as argparse does, on settings that cannot hold together."""
-    if args.mutation == "selected" and args.skip_mutation:
-        parser.error("--mutation selected runs the selected rules; it cannot also skip the mutation run")
+    if args.mutation != "all" and args.skip_mutation:
+        parser.error(f"--mutation {args.mutation} judges the selected rules; it cannot also skip the mutation run")
+    if args.mutation == "merged" and args.mutations is None:
+        parser.error("--mutation merged reads the merged figures from --mutations")
     # RULE: a fast measure never writes levels
     if args.action == "measure" and args.fast and args.out:
         parser.error("--fast measures only what the code shows; levels written from it would read as a full record")
@@ -815,11 +845,12 @@ def main() -> int:
     if args.fast:
         # RULE: a fast check never runs the suite or the mutations
         return said(fast(args.base))
-    return _full_check(args, args.mutation == "selected")
+    return _full_check(args, args.mutation != "all", args.mutation == "merged")
 
 
-def _full_check(args: argparse.Namespace, selected: bool) -> int:
-    """Measure this tree in full and compare it with the base's levels."""
+def _full_check(args: argparse.Namespace, selected: bool, merged: bool) -> int:
+    """Measure this tree in full and compare it with the base's levels. A merged check is a
+    selected one whose figures CI's mutation shards gathered."""
     try:
         # a selected check compares no mutation total, so the base needs no mutation run
         base = base_levels(args.levels, lambda: measure_at(args.base, args.skip_mutation or selected))
@@ -828,7 +859,8 @@ def _full_check(args: argparse.Namespace, selected: bool) -> int:
         print(str(red), file=sys.stderr)
         return BASE_UNMEASURED
     failed: list[str] = []
-    now = measure(args.skip_mutation, base, args.mutations, commit_of(args.base) if selected else None, failed)
+    since = commit_of(args.base) if selected else None
+    now = measure(args.skip_mutation, base, args.mutations, since, failed, merged)
     # RULE: a red suite never writes new levels
     if args.out and not failed:
         write_levels(args.out, now)
