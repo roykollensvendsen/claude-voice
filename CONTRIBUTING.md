@@ -324,6 +324,10 @@ What contributions have taught us:
   found by hand; now a test refuses any such row (#129).
 - **Say what was not checked.** A pull request that names the part with no test
   of its own saves the reviewer from finding it (#129).
+- **Pin the reason, not only "deny".** A safety hook refuses when it crashes, so
+  a rule switched off often still ends in a refusal. A test of a session hook or
+  push guard rule checks the reason text, and a crash test checks the crash
+  reason too (#663, #672).
 
 ## Sending a change from your own clone
 
