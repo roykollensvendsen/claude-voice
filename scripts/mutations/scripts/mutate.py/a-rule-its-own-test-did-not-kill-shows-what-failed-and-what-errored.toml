@@ -1,0 +1,5 @@
+[[rule]]
+name = "a rule its own test did not kill shows what failed and what errored"
+file = "scripts/mutate.py"
+find = '^\s*print\(f"         failed: '
+replace = 'pass'
