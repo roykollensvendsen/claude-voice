@@ -19,6 +19,8 @@ from datetime import UTC, datetime
 #: The bridge's box log (boxes.LOG), and the cause the doctor counts.
 BOX_LOG = "~/.local/state/claude-voice/boxes.jsonl"
 CRASH_CAUSE = "hook-crash"
+# RULE: a hook crash line never follows a link
+LOG_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
 
 
 def where(failed: BaseException) -> str:
@@ -45,7 +47,7 @@ def write(failed: BaseException, hook: str, session: str) -> None:
         if not os.path.isabs(path):
             return
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600), "a", encoding="utf-8") as out:
+        with os.fdopen(os.open(path, LOG_FLAGS, 0o600), "a", encoding="utf-8") as out:
             # RULE: a hook crash line is written to the box log
             out.write(json.dumps(line) + "\n")
     except Exception:  # noqa: BLE001, S110 - a line that cannot be written is lost; the refusal stands

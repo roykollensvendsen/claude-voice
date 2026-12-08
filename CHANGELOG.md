@@ -160,6 +160,9 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 - A hook that refuses because it failed no longer makes a folder named `~` when no home
   folder can be found. The shared crash line writer and the start file now skip the box log
   line then, and the refusal still holds (#665).
+- A hook's crash line is never written through a link placed where the box log should be.
+  The shared crash line writer and the start file open the log without following a link,
+  so such a line is lost and the refusal still holds (#671).
 - A settings file that is not valid TOML now stops the bridge and every command that reads it
   with one line. The line names the file, the line and column, and says to fix the TOML or
   restore the file, instead of a Python traceback.

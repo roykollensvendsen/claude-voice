@@ -1,0 +1,5 @@
+[[rule]]
+name = "a hook crash line never follows a link"
+file = "src/claude_voice/crash_line.py"
+find = '^LOG_FLAGS = os\.O_WRONLY \| os\.O_CREAT \| os\.O_APPEND \| getattr\(os, "O_NOFOLLOW", 0\)$'
+replace = 'LOG_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_APPEND'

@@ -421,6 +421,18 @@ def test_a_start_file_line_with_no_home_folder_is_skipped(no_home_folder, tmp_pa
     assert not (tmp_path / "~").exists()
 
 
+@pytest.mark.crash_path
+@pytest.mark.skipif(sys.platform == "win32", reason="links need rights Windows test runners lack")
+def test_a_start_file_line_never_follows_a_link(linked_box_log, monkeypatch, capsys):
+    monkeypatch.setitem(hook_entry.LOADERS, "session", lambda: (_ for _ in ()).throw(SyntaxError("bad")))
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(SAMPLE)))
+    assert hook_entry.main(["session"]) == 0
+    said = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
+    crash_refused(said, "SyntaxError")
+    assert said["permissionDecisionReason"] == hook_entry.START_REFUSED.format(name="session hook", kind="SyntaxError")
+    assert linked_box_log.read_text(encoding="utf-8") == ""
+
+
 def test_the_start_file_writes_where_the_doctor_reads_and_counts():
     """The start file keeps a writer of its own, which loads nothing; it writes the very line the
     hooks' one writer does, to the same log."""
