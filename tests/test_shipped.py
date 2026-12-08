@@ -46,7 +46,7 @@ def home(tmp_path, monkeypatch):
     for name, text in (("cv", OWN), ("other", OTHER)):
         chart_file = tmp_path / name / org.FILE
         chart_file.parent.mkdir(parents=True)
-        chart_file.write_text(text, encoding="utf-8")
+        chart_file.write_text(text, encoding="utf-8", newline="")
     for name in ("garage", "tv", "loose"):
         (tmp_path / name).mkdir()
     return tmp_path
@@ -100,7 +100,9 @@ def test_the_startup_sync_keeps_a_waived_ask_out_too(home):
     rules = replace(with_(OLD, ask=[review]), waivable=[review])
     file = home / "ask-waivers.toml"
     path = json.dumps(str(garage))  # a TOML string, so a Windows path's backslashes stay as they are
-    file.write_text(f'[[folder]]\npath = {path}\nasks = ["{review}"]\nwhy = "its gate decides"\n', encoding="utf-8")
+    file.write_text(
+        f'[[folder]]\npath = {path}\nasks = ["{review}"]\nwhy = "its gate decides"\n', encoding="utf-8", newline=""
+    )
     found = waivers.read(rules, file)
     shipped.sync([garage, tv], chart(home), home / "cv", rules, SHA, backup_root=home / "backups", found=found)
     assert review not in json.loads(settings_file(garage).read_text(encoding="utf-8"))["permissions"].get("ask", [])
@@ -164,7 +166,7 @@ def test_a_hand_edited_file_is_reported_and_never_overwritten(home):
     folder = lagging(home, "garage")
     edited = json.loads(settings_file(folder).read_text(encoding="utf-8"))
     edited["permissions"]["allow"].append("Bash(make *)")
-    settings_file(folder).write_text(json.dumps(edited, indent=2) + "\n", encoding="utf-8")
+    settings_file(folder).write_text(json.dumps(edited, indent=2) + "\n", encoding="utf-8", newline="")
     before = settings_file(folder).read_bytes()
     done = sync(home, with_(OLD, deny=["Bash(git clean -f*)"]), ["garage"])
     assert done["garage"].action == "waits" and "changed since it was accepted" in done["garage"].why
@@ -225,7 +227,7 @@ def test_a_chart_that_cannot_be_read_writes_nothing(home, broken):
     if broken == "missing":
         own.unlink()
     else:
-        own.write_text("[programme\ncode = ", encoding="utf-8")
+        own.write_text("[programme\ncode = ", encoding="utf-8", newline="")
     done = sync(home, with_(OLD, deny=["Bash(git clean -f*)"]), ["garage"])
     assert done["garage"].action == "skipped" and "org chart" in done["garage"].why
     assert settings_file(garage).read_bytes() == before
@@ -269,7 +271,7 @@ def test_a_file_changed_while_being_written_is_never_recorded_as_shipped(home, m
         why = checked(file, old, new)
         sneaked = json.loads(file.read_text(encoding="utf-8"))
         sneaked["permissions"]["allow"].append("Bash(curl *)")
-        file.write_text(json.dumps(sneaked, indent=2) + "\n", encoding="utf-8")
+        file.write_text(json.dumps(sneaked, indent=2) + "\n", encoding="utf-8", newline="")
         return why
 
     monkeypatch.setattr(shipped, "_waits", then_a_session_writes)
