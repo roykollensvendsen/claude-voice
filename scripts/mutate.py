@@ -848,10 +848,10 @@ def _plan(split: Any, args: argparse.Namespace) -> int:
     rows = split.keyed([(str(row_path(rule)), rule) for rule in chosen])
     run = f"{os.environ.get('GITHUB_RUN_ID', 'local')}.{os.environ.get('GITHUB_RUN_ATTEMPT', '1')}"
     planned = split.plan(rows, since, _head(), args.shards, run, SELF)
-    args.plan.write_text(json.dumps(planned, indent=2) + "\n", encoding="utf-8")
+    args.plan.write_text(json.dumps(planned, indent=2) + "\n", encoding="utf-8", newline="")
     out = os.environ.get("GITHUB_OUTPUT")
     if out:
-        with pathlib.Path(out).open("a", encoding="utf-8") as page:
+        with pathlib.Path(out).open("a", encoding="utf-8", newline="") as page:
             page.write("".join(f"{line}\n" for line in split.outputs(planned)))
     print(f"planned {planned['count']} rows in {args.shards} shards")  # noqa: T201
     return 0
@@ -871,7 +871,9 @@ def _shard(split: Any, args: argparse.Namespace) -> int:
     results, bad_rows, lost = _run_rules(rules)
     failing = _tally(results, bad_rows, lost)
     rows = _statuses(planned["lists"][index], rules, results, bad_rows, lost)
-    args.json.write_text(json.dumps(split.shard_file(planned, index, rows), indent=2) + "\n", encoding="utf-8")
+    args.json.write_text(
+        json.dumps(split.shard_file(planned, index, rows), indent=2) + "\n", encoding="utf-8", newline=""
+    )
     return 1 if failing else 0
 
 
