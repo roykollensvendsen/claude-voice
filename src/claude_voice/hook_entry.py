@@ -13,8 +13,13 @@ to answer.
 - ``<bridge python> -I hook_entry.py guard --upstream owner/name ...`` runs the push guard from
   the same copy of the code as this file.
 
-It uses the standard library only, and nothing from the bridge, so the hooks' own failures
-cannot reach it.
+Two rules keep it sound, and tests hold both:
+
+- It stays protected: no session may edit it, like every other file a hook loads. A hook's
+  answer can be trusted only as far as the code that starts it, so that code must stay as
+  the owner installed it.
+- It imports only Python's standard library, and nothing from the bridge. Its job is to answer
+  when the hook's own code is broken, so it must load on its own, whatever state the rest is in.
 """
 
 from __future__ import annotations
