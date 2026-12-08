@@ -322,7 +322,7 @@ PROPOSALS = {
     NOT_AUTO: "start this session in auto mode",
     NO_RULE: "an allow row for the shipped table, by a pull request, if a careful reviewer would just say yes",
     DENY_RULE: "a bug to report: a deny should never make a box",
-    crash_line.CRASH_CAUSE: "a bug to report: the session hook failed and refused the command",
+    crash_line.CRASH_CAUSE: "a bug to report: a safety hook failed and refused the command",
 }
 
 
@@ -377,10 +377,10 @@ def _day_lines(file: Path, day: date, tz: tzinfo | None) -> list[dict[str, Any]]
     return found
 
 
-def crashes_since(file: Path, since: datetime) -> int:
-    """How many refusals the session hook gave because it failed, at or after `since`, read from
-    the end of the log."""
-    count = 0
+def crashed_hooks(file: Path, since: datetime) -> Counter[str]:
+    """How many refusals each safety hook gave because it failed, at or after `since`, read from
+    the end of the log. A line written before the hooks were named is the session hook's."""
+    count: Counter[str] = Counter()
     for raw in _tail(file.expanduser(), RECENT_BYTES).splitlines():
         try:
             line = json.loads(raw)
@@ -388,8 +388,15 @@ def crashes_since(file: Path, since: datetime) -> int:
         except (ValueError, KeyError, TypeError):
             continue
         # RULE: only hook crashes in the window are counted
-        count += line.get("cause") == crash_line.CRASH_CAUSE and when >= since
+        if line.get("cause") == crash_line.CRASH_CAUSE and when >= since:
+            # RULE: each crash is counted for the hook its line names
+            count[str(line.get("hook") or "session hook")] += 1
     return count
+
+
+def crashes_since(file: Path, since: datetime) -> int:
+    """How many refusals the safety hooks gave because they failed, at or after `since`."""
+    return sum(crashed_hooks(file, since).values())
 
 
 def report(file: Path, day: date, tz: tzinfo | None = None) -> str:
