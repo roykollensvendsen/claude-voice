@@ -1,0 +1,5 @@
+[[rule]]
+name = "failures and errors both count as tests gone red"
+file = "scripts/mutate.py"
+find = '^\s*red = sum\(int\(n\) for n in re\.findall\(.*errors'
+replace = 'red = sum(int(n) for n in re.findall(r"(\d+) failed", summary))'
