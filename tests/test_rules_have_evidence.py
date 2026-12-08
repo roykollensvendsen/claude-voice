@@ -162,9 +162,11 @@ def test_a_row_in_a_file_of_its_own_is_read_with_the_table(tmp_path):
     """Two pull requests that each add a row at the end of one file collide; a file
     per row cannot. Until the old rows move, both places are read."""
     table, folder = tmp_path / "mutations.toml", tmp_path / "mutations"
-    table.write_text(_row("one in the table"), encoding="utf-8")
+    table.write_text(_row("one in the table"), encoding="utf-8", newline="")
     (folder / "src/claude_voice/store.py").mkdir(parents=True)
-    (folder / "src/claude_voice/store.py" / "one-in-a-file.toml").write_text(_row("one in a file"), encoding="utf-8")
+    (folder / "src/claude_voice/store.py" / "one-in-a-file.toml").write_text(
+        _row("one in a file"), encoding="utf-8", newline=""
+    )
     names = [rule["name"] for rule in _mutate().all_rows(table, folder)]
     assert names == ["one in the table", "one in a file"]
 
@@ -173,9 +175,9 @@ def test_the_same_rule_with_two_rows_is_refused(tmp_path):
     """Moving a row and forgetting to delete the old one would switch the rule off twice
     and count it twice."""
     table, folder = tmp_path / "mutations.toml", tmp_path / "mutations"
-    table.write_text(_row("twice"), encoding="utf-8")
+    table.write_text(_row("twice"), encoding="utf-8", newline="")
     (folder / "src/claude_voice/store.py").mkdir(parents=True)
-    (folder / "src/claude_voice/store.py" / "twice.toml").write_text(_row("twice"), encoding="utf-8")
+    (folder / "src/claude_voice/store.py" / "twice.toml").write_text(_row("twice"), encoding="utf-8", newline="")
     try:
         _mutate().all_rows(table, folder)
     except SystemExit as refused:
@@ -193,10 +195,10 @@ def test_a_row_file_sits_in_its_source_s_folder_under_its_own_name(tmp_path):
     store, api = folder / "src/claude_voice/store.py", folder / "src/claude_voice/api.py"
     store.mkdir(parents=True)
     api.mkdir(parents=True)
-    (store / "in-place.toml").write_text(_row("in place"), encoding="utf-8")
-    (api / "wrong-folder.toml").write_text(_row("wrong folder"), encoding="utf-8")
-    (store / "a-wrong-name.toml").write_text(_row("named otherwise"), encoding="utf-8")
-    (store / "two-rows.toml").write_text(_row("two rows") + _row("in one file"), encoding="utf-8")
+    (store / "in-place.toml").write_text(_row("in place"), encoding="utf-8", newline="")
+    (api / "wrong-folder.toml").write_text(_row("wrong folder"), encoding="utf-8", newline="")
+    (store / "a-wrong-name.toml").write_text(_row("named otherwise"), encoding="utf-8", newline="")
+    (store / "two-rows.toml").write_text(_row("two rows") + _row("in one file"), encoding="utf-8", newline="")
     found = " ".join(_mutate().misfiled(folder))
     there = "src/claude_voice/store.py"
     assert f"src/claude_voice/api.py/wrong-folder.toml should be {there}/wrong-folder.toml" in found
@@ -216,8 +218,8 @@ def test_the_same_rule_in_two_row_files_names_both(tmp_path):
     table, folder = tmp_path / "mutations.toml", tmp_path / "mutations"
     (folder / "src/claude_voice/store.py").mkdir(parents=True)
     (folder / "src/claude_voice/api.py").mkdir(parents=True)
-    (folder / "src/claude_voice/store.py" / "twice.toml").write_text(_row("twice"), encoding="utf-8")
-    (folder / "src/claude_voice/api.py" / "twice.toml").write_text(_row("twice"), encoding="utf-8")
+    (folder / "src/claude_voice/store.py" / "twice.toml").write_text(_row("twice"), encoding="utf-8", newline="")
+    (folder / "src/claude_voice/api.py" / "twice.toml").write_text(_row("twice"), encoding="utf-8", newline="")
     try:
         _mutate().all_rows(table, folder)
     except SystemExit as refused:

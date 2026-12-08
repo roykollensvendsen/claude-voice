@@ -185,7 +185,7 @@ def _home(tmp_path, monkeypatch):
 
 def _file(home, name, body):
     path = home / ".local/state/claude-voice/roles" / name
-    path.write_text(json.dumps(body), encoding="utf-8")
+    path.write_text(json.dumps(body), encoding="utf-8", newline="")
     return path
 
 
@@ -253,19 +253,19 @@ def test_a_roles_own_settings_file_reaches_its_session(tmp_path, monkeypatch):
 def test_a_roles_settings_file_is_honoured_only_from_the_owners_own_roles_file(tmp_path, monkeypatch):
     home = _home(tmp_path, monkeypatch)
     shipped = tmp_path / "shipped.toml"
-    shipped.write_text("[roles.helper]\nsettings = '/x/y.json'\ntitle = 'Helper'\n", encoding="utf-8")
+    shipped.write_text("[roles.helper]\nsettings = '/x/y.json'\ntitle = 'Helper'\n", encoding="utf-8", newline="")
     monkeypatch.setattr(roles, "BUILT_IN", shipped)
     assert "settings" not in roles.load(None)["helper"]
     mine = tmp_path / "mine.toml"
     path = _file(home, "h.json", {})
-    mine.write_text(f"[roles.helper]\nsettings = '{path}'\n", encoding="utf-8")
+    mine.write_text(f"[roles.helper]\nsettings = '{path}'\n", encoding="utf-8", newline="")
     assert roles.load(mine)["helper"]["settings"] == str(path)
 
 
 def test_a_settings_file_outside_the_roles_folder_is_refused(tmp_path, monkeypatch):
     home = _home(tmp_path, monkeypatch)
     outside = tmp_path / "elsewhere.json"
-    outside.write_text("{}", encoding="utf-8")
+    outside.write_text("{}", encoding="utf-8", newline="")
     role = {**_role(home, "x"), "settings": str(outside)}
     with pytest.raises(LookupError, match="move the file under"):
         roles.settings_for(role)
