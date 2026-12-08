@@ -29,8 +29,3 @@ tests/test_rules_have_evidence.py 10
 tests/test_runs_as_owner.py 1
 tests/test_safefile_edges.py 4
 tests/test_session_hook.py 18
-tests/test_setup.py 7
-tests/test_steering_locks.py 2
-tests/test_transcripts_edges.py 2
-tests/test_update.py 17
-tests/test_updater_edges.py 1
