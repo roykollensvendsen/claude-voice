@@ -29,7 +29,9 @@ def transcript(tmp_path, *lines, sid="sid-1"):
     """Write a transcript whose lines are JSON entries, or raw text kept as it is."""
     path = tmp_path / project_key_for_directory(CWD) / f"{sid}.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("".join((x if isinstance(x, str) else json.dumps(x)) + "\n" for x in lines), encoding="utf-8")
+    path.write_text(
+        "".join((x if isinstance(x, str) else json.dumps(x)) + "\n" for x in lines), encoding="utf-8", newline=""
+    )
     return path
 
 
@@ -93,7 +95,7 @@ def fresh_reads(monkeypatch):
 def test_a_transcript_written_again_from_the_start_is_read_again_from_the_start(tmp_path, fresh_reads):
     path = transcript(tmp_path, said("First, a long answer that takes room."), said("Second."))
     assert len(read_raw_transcript("sid-1", CWD, tmp_path)) == 2
-    path.write_text(json.dumps(said("New.")) + "\n", encoding="utf-8")
+    path.write_text(json.dumps(said("New.")) + "\n", encoding="utf-8", newline="")
     assert [m.message["content"][0]["text"] for m in read_raw_transcript("sid-1", CWD, tmp_path)] == ["New."]
 
 
