@@ -393,7 +393,7 @@ def test_a_check_given_merged_figures_runs_no_mutation_and_fails_when_they_are_m
     ran = []
     monkeypatch.setattr(ratchet, "_run", lambda *args, **kwargs: ran.append(args))
     merged = tmp_path / "mutations.json"
-    merged.write_text(json.dumps({"killed": 4, "total": 4, "rules": []}), encoding="utf-8")
+    merged.write_text(json.dumps({"killed": 4, "total": 4, "rules": []}), encoding="utf-8", newline="")
     assert ratchet.mutation_figures(False, None, merged, "base", merged=True) == {"killed": 4, "total": 4}
     gone = tmp_path / "none.json"
     assert ratchet.mutation_figures(False, None, gone, "base", merged=True) == {"killed": 0, "total": 1}
