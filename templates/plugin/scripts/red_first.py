@@ -153,6 +153,40 @@ def _plural(ids: list[str], one: str, many: str) -> str:
     return f"{len(ids)} {one if len(ids) == 1 else many}"
 
 
+def _proved_line(proved: list[str]) -> str | None:
+    if not proved:
+        return None
+    return f"{_plural(proved, 'test', 'tests')} failed before this change and pass on it: {', '.join(proved)}"
+
+
+def _excused_line(excused: list[str]) -> str | None:
+    if not excused:
+        return None
+    return f"excused by the pull request body, for the reviewer to weigh: {', '.join(excused)}"
+
+
+def _weak_line(weak: list[str], before: dict[str, Outcome], after: dict[str, Outcome]) -> str | None:
+    if not weak:
+        return None
+    listed = ", ".join(
+        f"{t} (skipped)" if "skipped" in (before.get(t, "skipped"), after.get(t, "skipped")) else t for t in weak
+    )
+    first = weak[0].rsplit("::", 1)[-1]
+    return (
+        f"{_plural(weak, 'test', 'tests')} passed before this change, or skipped, so"
+        f" {'it doesn' if len(weak) == 1 else 'they don'}'t show it was needed: {listed}."
+        " Make each fail without the change, or, if it pins behaviour that already exists,"
+        f" add this line to the pull request body: `Red-first: existing behaviour - {first}`"
+    )
+
+
+def _broken_line(broken: list[str]) -> str | None:
+    if not broken:
+        return None
+    verb = "fails" if len(broken) == 1 else "fail"
+    return f"{', '.join(broken)} {verb} on this branch. Fix the test or the code; no marker excuses that."
+
+
 def prove(counted: list[str], run: Run, body: str) -> tuple[bool, list[str]]:
     """Run the counted tests before the change and on the branch, and say whether they prove it."""
     # RULE: a pull request with no new or changed tests passes red-first
@@ -161,26 +195,14 @@ def prove(counted: list[str], run: Run, body: str) -> tuple[bool, list[str]]:
     before, after = run(counted)
     names = excuses(body)
     result = {t: verdict(before.get(t, "skipped"), after.get(t, "skipped"), _excused(t, names)) for t in counted}
-    said = []
-    if proved := [t for t in counted if result[t] == "proved"]:
-        said.append(f"{_plural(proved, 'test', 'tests')} failed before this change and pass on it: {', '.join(proved)}")
-    if excused := [t for t in counted if result[t] == "excused"]:
-        said.append(f"excused by the pull request body, for the reviewer to weigh: {', '.join(excused)}")
-    if weak := [t for t in counted if result[t] == "not proved"]:
-        listed = ", ".join(
-            f"{t} (skipped)" if "skipped" in (before.get(t, "skipped"), after.get(t, "skipped")) else t for t in weak
-        )
-        first = weak[0].rsplit("::", 1)[-1]
-        said.append(
-            f"{_plural(weak, 'test', 'tests')} passed before this change, or skipped, so"
-            f" {'it doesn' if len(weak) == 1 else 'they don'}'t show it was needed: {listed}."
-            " Make each fail without the change, or, if it pins behaviour that already exists,"
-            f" add this line to the pull request body: `Red-first: existing behaviour - {first}`"
-        )
-    if broken := [t for t in counted if result[t] == "broken"]:
-        verb = "fails" if len(broken) == 1 else "fail"
-        said.append(f"{', '.join(broken)} {verb} on this branch. Fix the test or the code; no marker excuses that.")
-    return not weak and not broken, said
+    by = {kind: [t for t in counted if result[t] == kind] for kind in ("proved", "excused", "not proved", "broken")}
+    lines = (
+        _proved_line(by["proved"]),
+        _excused_line(by["excused"]),
+        _weak_line(by["not proved"], before, after),
+        _broken_line(by["broken"]),
+    )
+    return not by["not proved"] and not by["broken"], [line for line in lines if line]
 
 
 # --- The two trees -----------------------------------------------------------
