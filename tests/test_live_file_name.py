@@ -27,7 +27,7 @@ def live_folder(tmp_path):
     me = os.getpid()
     for file, sid, name in ((f"{me}.json", "s-own", "own"), ("planted.json", "s-planted", "planted")):
         record = {"pid": me, "sessionId": sid, "name": name, "cwd": str(tmp_path), "status": "idle"}
-        (live / file).write_text(json.dumps(record), encoding="utf-8")
+        (live / file).write_text(json.dumps(record), encoding="utf-8", newline="")
     return live
 
 
