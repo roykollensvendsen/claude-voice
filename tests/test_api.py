@@ -113,6 +113,23 @@ async def test_the_session_chosen_in_the_app_is_the_one_the_voice_talks_to(bridg
         assert (await c.get("/api/v1/active", headers=BEARER)).json()["set_by"] == "voice"
 
 
+@pytest.mark.parametrize(
+    "body",
+    [None, {}, [], ["billing-ab"], {"session": ""}, {"session": None}, {"session": 7}],
+    ids=["null", "empty-object", "empty-list", "list", "empty-name", "null-name", "number"],
+)
+async def test_a_choice_that_names_no_session_is_a_bad_request_not_a_missing_session(bridge, body):
+    """The answer says how to ask, and the earlier choice stays."""
+    _, app, _, _ = bridge
+    async with client(app) as c:
+        await c.put("/api/v1/active", json={"session": "billing-ab"}, headers=BEARER)
+        answer = await c.put("/api/v1/active", json=body, headers=BEARER)
+        active = (await c.get("/api/v1/active", headers=BEARER)).json()
+    assert answer.status_code == 400
+    assert answer.json() == {"error": 'send {"session": "<id or name>"}; DELETE clears the choice'}
+    assert active["name"] == "billing-ab"
+
+
 async def test_a_change_sent_from_another_site_is_refused(bridge):
     _, app, _, _ = bridge
     put = {"json": {"session": "billing-ab"}}
