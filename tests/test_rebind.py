@@ -147,7 +147,7 @@ def test_a_forged_live_file_naming_the_id_with_another_command_line_is_not_bound
     live = tmp_path / "sessions"
     live.mkdir()
     forged = json.dumps({"pid": NEW_PID, "sessionId": ID, "cwd": FOLDER})
-    (live / f"{NEW_PID}.json").write_text(forged, encoding="utf-8")
+    (live / f"{NEW_PID}.json").write_text(forged, encoding="utf-8", newline="")
     world = World(tmp_path, [seen(argv=(CLI, "--remote-control"))])
     world.binder().look()
     assert bound_to(world) == OLD_PID and world.asked == []

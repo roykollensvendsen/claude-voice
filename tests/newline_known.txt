@@ -38,17 +38,7 @@ tests/test_hook_records.py 4
 tests/test_hook_trust.py 1
 tests/test_install.py 11
 tests/test_install_no_ask.py 4
-tests/test_procs.py 1
-tests/test_profiles.py 2
-tests/test_prompts.py 6
-tests/test_quick_checks.py 1
-tests/test_quiet.py 2
 tests/test_ratchet.py 26
-tests/test_raw_transcript.py 6
-tests/test_readable.py 1
-tests/test_rebind.py 1
-tests/test_recovery.py 3
-tests/test_red_first.py 17
 tests/test_refused_grants.py 2
 tests/test_rename.py 2
 tests/test_reposync.py 2

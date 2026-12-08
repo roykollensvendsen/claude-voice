@@ -18,7 +18,7 @@ def sdk(tmp_path, monkeypatch):
 def bundle(sdk):
     copy = sdk / "_bundled" / "claude"
     copy.parent.mkdir()
-    copy.write_text("", encoding="utf-8")
+    copy.write_text("", encoding="utf-8", newline="")
     return str(copy)
 
 
