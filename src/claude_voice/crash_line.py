@@ -29,6 +29,16 @@ def where(failed: BaseException) -> str:
     return f"{os.path.basename(frames[-1].filename)}:{frames[-1].lineno}" if frames else ""
 
 
+def log_path() -> str:
+    """The box log's full path. With no home folder, ~ stays as it is and the path is relative,
+    so it raises OSError: a line written there would land in whatever folder the hook ran in."""
+    path = os.path.expanduser(BOX_LOG)
+    # RULE: a hook crash line with no home folder is skipped
+    if not os.path.isabs(path):
+        raise OSError("no home folder to put the box log in")
+    return path
+
+
 def write(failed: BaseException, hook: str, session: str) -> None:
     """Add the line for a refusal `hook` gave because of `failed`. Nothing it meets ever raises out
     of it: a log that cannot be written loses the line, and the caller's refusal stands."""
@@ -42,10 +52,7 @@ def write(failed: BaseException, hook: str, session: str) -> None:
             "hook": hook,
             "where": where(failed),
         }
-        path = os.path.expanduser(BOX_LOG)
-        # RULE: a hook crash line with no home folder is skipped
-        if not os.path.isabs(path):
-            return
+        path = log_path()
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with os.fdopen(os.open(path, LOG_FLAGS, 0o600), "a", encoding="utf-8") as out:
             # RULE: a hook crash line is written to the box log
