@@ -167,6 +167,8 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 - A hook's crash line is never written through a link placed where the box log should be.
   The shared crash line writer and the start file open the log without following a link,
   so such a line is lost and the refusal still holds (#671).
+- The doctor names a clone's settings file it cannot read as unreadable settings, with the
+  file and the error, and the fix is to that file. It no longer blames the hooks (#668).
 - A box log line whose time has no time zone is skipped by the doctor's crash count, like any
   other unreadable line, instead of stopping the count (#667).
 - The doctor's crash check names each safety hook that failed, with its count, instead of

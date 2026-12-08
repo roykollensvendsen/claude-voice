@@ -1,0 +1,5 @@
+[[rule]]
+name = "the doctor names clone settings it cannot read as what they are"
+file = "src/claude_voice/doctor.py"
+find = '^    except \(permissions\.PermissionsError, OSError\) as exc:$'
+replace = 'except ZeroDivisionError as exc:'

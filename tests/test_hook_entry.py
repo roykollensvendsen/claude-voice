@@ -313,6 +313,34 @@ def test_the_doctor_names_a_session_hook_slot_that_starts_another_hook(tmp_path)
     assert found["fix"].startswith("Remove that hook")
 
 
+def test_the_doctor_names_clone_settings_it_cannot_read_as_what_they_are(tmp_path):
+    """Unreadable settings are the fault, not the push guard: the doctor names the file and the
+    error, and the fix is to that file."""
+    from claude_voice import doctor, permissions
+
+    clone = tmp_path / "clone"
+    settings = clone / permissions.SETTINGS
+    settings.parent.mkdir(parents=True)
+    settings.write_text("{not json", encoding="utf-8")
+    found = doctor.start_file_place(clone)
+    assert found["ok"] is False
+    assert found["detail"].startswith(f"{clone}'s settings can't be read, so no session hook is known there: ")
+    assert f"{settings} is not JSON" in found["detail"]
+    assert "push guard" not in found["detail"] and "refuse" not in found["detail"]
+    assert found["fix"] == f"Make {settings} valid JSON again, then run `claude-voice permissions`"
+
+
+def test_clone_settings_that_cannot_be_opened_are_named_too(tmp_path):
+    """A settings path that is a folder can't be opened; the doctor names it instead of stopping."""
+    from claude_voice import doctor, permissions
+
+    clone = tmp_path / "clone"
+    (clone / permissions.SETTINGS).mkdir(parents=True)
+    found = doctor.start_file_place(clone)
+    assert found["ok"] is False
+    assert found["detail"].startswith(f"{clone}'s settings can't be read, so no session hook is known there: ")
+
+
 def test_the_session_hook_and_a_roles_guard_start_the_very_same_file():
     """hook-check and the doctor read the start file from the session hook alone; that covers
     each role's guard only while both commands name one file."""
