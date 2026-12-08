@@ -21,7 +21,7 @@ from fresh_runner import RUNNER, fresh_runner
 def test_a_file_changed_during_the_run_is_never_restored_over(tmp_path):
     mutate = fresh_runner()
     path = tmp_path / "rule.py"
-    path.write_text("edited while the suite ran\n", encoding="utf-8")
+    path.write_text("edited while the suite ran\n", encoding="utf-8", newline="")
     assert mutate.restore(path, "original\n", "mutated\n") is False
     assert path.read_text(encoding="utf-8") == "edited while the suite ran\n"
 
@@ -32,9 +32,9 @@ def test_two_mutations_never_share_a_bytecode_cache(tmp_path, monkeypatch):
     mutate = fresh_runner()
     project = tmp_path / "project"
     (project / "tests").mkdir(parents=True)
-    (project / "tests" / "helper.py").write_text("ANSWER = 1\n", encoding="utf-8")
+    (project / "tests" / "helper.py").write_text("ANSWER = 1\n", encoding="utf-8", newline="")
     (project / "tests" / "test_imports.py").write_text(
-        "from helper import ANSWER\n\ndef test_it():\n    assert ANSWER == 1\n", encoding="utf-8"
+        "from helper import ANSWER\n\ndef test_it():\n    assert ANSWER == 1\n", encoding="utf-8", newline=""
     )
     monkeypatch.setattr(mutate, "ROOT", project)
     monkeypatch.setattr(mutate, "MUTATE_TMP", tmp_path / "mutate-tmp")
@@ -103,10 +103,10 @@ def test_a_run_killed_while_the_runner_is_switched_off_puts_it_back_and_starts_a
     """
     project, hold = tmp_path / "project", tmp_path / "hold"
     (project / "tests").mkdir(parents=True)
-    (project / "tests" / "test_held.py").write_text(HELD.format(hold=str(hold)), encoding="utf-8")
+    (project / "tests" / "test_held.py").write_text(HELD.format(hold=str(hold)), encoding="utf-8", newline="")
     row = project / "scripts/mutations/scripts/mutate.py/an-empty-rule-table-is-not-a-crash.toml"
     row.parent.mkdir(parents=True)
-    row.write_text(ROW, encoding="utf-8")
+    row.write_text(ROW, encoding="utf-8", newline="")
     runner = project / "scripts/mutate.py"
     shutil.copyfile(RUNNER, runner)
     shared = pathlib.PurePosixPath("packages/voice-checks/src/voice_checks/left_behind.py")  # the runner loads it
@@ -143,10 +143,10 @@ def test_a_runner_changed_since_it_was_left_mutated_is_not_touched(tmp_path, mon
     mutate = fresh_runner()
     runner = tmp_path / "scripts/mutate.py"
     runner.parent.mkdir()
-    runner.write_text("edited since\n", encoding="utf-8")
+    runner.write_text("edited since\n", encoding="utf-8", newline="")
     recovery = tmp_path / "scripts/.mutate-recovery.json"
     kept = {"file": "scripts/mutate.py", "original": "original\n", "mutated": "mutated\n"}
-    recovery.write_text(json.dumps(kept), encoding="utf-8")
+    recovery.write_text(json.dumps(kept), encoding="utf-8", newline="")
     monkeypatch.setattr(mutate, "ROOT", tmp_path)
     monkeypatch.setattr(mutate, "RECOVERY", recovery)
     with pytest.raises(SystemExit, match=r"Put it back with: git -C .* restore scripts/mutate\.py"):
