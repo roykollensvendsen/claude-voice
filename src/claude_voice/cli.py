@@ -132,20 +132,20 @@ def checks(
         unusable, said = _page_secret_state(env)
         # RULE: health and check name the command that makes the page secret
         add("page_secret", unusable is None, said, page_secret.NEW, False)
-    unlinked = invocation.off_path()
-    # RULE: check and setup name the link when the bare command would not run this program
-    add(
-        "on_path",
-        unlinked is None,
-        unlinked[0] if unlinked else f"{invocation.NAME} on the search path is this program",
-        unlinked[1] if unlinked else "",
-        required=False,
-    )
+    found.append(_on_path_check())
     for problem in env_file(env):
         # RULE: a misread env file line is a warning and never stops the check
         add("env_file", False, problem.detail, problem.fix, required=False)
     found.append(_local_port_check(cfg, serve_status))
     return cfg, found
+
+
+def _on_path_check() -> dict[str, Any]:
+    """Whether typing the bare name in a shell runs this program; a note that never fails the check."""
+    unlinked = invocation.off_path()
+    # RULE: check and setup name the link when the bare command would not run this program
+    detail, fix = unlinked or (f"{invocation.NAME} on the search path is this program", "")
+    return {"name": "on_path", "ok": unlinked is None, "required": False, "detail": detail, "fix": fix}
 
 
 def _local_port_check(cfg: Config | None, serve_status: Callable[[], dict[str, Any]] | None) -> dict[str, Any]:
