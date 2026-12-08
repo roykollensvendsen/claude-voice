@@ -1,0 +1,5 @@
+[[rule]]
+name = "a choice that names no session is a bad request, not a missing session"
+file = "src/claude_voice/api.py"
+find = 'if not isinstance\(name, str\) or not name:'
+replace = 'if False:'

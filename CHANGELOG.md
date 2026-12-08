@@ -161,6 +161,8 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Choosing a session from the page with no session named now answers 400 and says how to ask,
+  instead of a 404 for a session called "". The earlier choice stays (#660).
 - A hook that refuses because it failed no longer makes a folder named `~` when no home
   folder can be found. The shared crash line writer and the start file now skip the box log
   line then, and the refusal still holds (#665).
