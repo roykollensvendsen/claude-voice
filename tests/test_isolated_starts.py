@@ -25,7 +25,7 @@ def imports_from_its_folder(argv: list[str], folder: Path, hook: str | None = No
     command, `hook` naming its kind, is read as hook-check and the doctor read it."""
     planted = folder / "claude_voice"
     planted.mkdir()
-    (planted / "__init__.py").write_text("raise SystemExit('planted')\n", encoding="utf-8")
+    (planted / "__init__.py").write_text("raise SystemExit('planted')\n", encoding="utf-8", newline="")
     if hook is not None:  # run by its path, as the hooks' start file is: the module is the file's own
         start = hook_entry.start_path(shlex.join(argv), hook)
         assert start is not None, f"not a {hook} start: {argv}"
@@ -47,8 +47,10 @@ def test_the_phone_hook_runs_isolated_from_the_sessions_folder(tmp_path):
     for n, event in enumerate(entries.values()):  # the question hook and the permission hook
         folder = tmp_path / str(n)
         (folder / "claude_voice").mkdir(parents=True)
-        (folder / "claude_voice" / "__init__.py").write_text("raise SystemExit('planted')\n", encoding="utf-8")
-        (folder / "json.py").write_text("raise SystemExit('planted')\n", encoding="utf-8")
+        (folder / "claude_voice" / "__init__.py").write_text(
+            "raise SystemExit('planted')\n", encoding="utf-8", newline=""
+        )
+        (folder / "json.py").write_text("raise SystemExit('planted')\n", encoding="utf-8", newline="")
         argv = shlex.split(event[0]["hooks"][0]["command"])
         assert argv[1:3] == ["-I", "-S"]
         out = subprocess.run(argv, cwd=folder, input="", capture_output=True, text=True, timeout=30, check=False)

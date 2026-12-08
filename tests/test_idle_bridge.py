@@ -73,17 +73,17 @@ def bridge_with(tmp_path, pids):
         made.append(here)
         root = here / "src"
         (root / "acme" / ".claude").mkdir(parents=True)
-        (root / "acme" / ".claude" / "org.toml").write_text(ORG, encoding="utf-8")
+        (root / "acme" / ".claude" / "org.toml").write_text(ORG, encoding="utf-8", newline="")
         state = here / "state"
         state.mkdir()
-        (state / "queue.md").write_text("1. one\n2. two\n   blocked: no key\n", encoding="utf-8")
+        (state / "queue.md").write_text("1. one\n2. two\n   blocked: no key\n", encoding="utf-8", newline="")
         live = here / "live"
         live.mkdir()
         since = (NOW - 30 * 60) * 1000
         for pid, name in zip(pids, ("acme-boss", "lane-a"), strict=True):
             record = {"pid": pid, "sessionId": f"{name}-id", "cwd": str(root / "acme"), "name": name}
             (live / f"{pid}.json").write_text(
-                json.dumps({**record, "status": "idle", "statusUpdatedAt": since}), encoding="utf-8"
+                json.dumps({**record, "status": "idle", "statusUpdatedAt": since}), encoding="utf-8", newline=""
             )
         clock = Clock()
         m = SessionManager(Store(here / "b.db"), project_root=root, client_factory=FakeClaude(), clock=clock)

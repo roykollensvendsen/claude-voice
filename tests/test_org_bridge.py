@@ -48,7 +48,7 @@ def world(tmp_path, pids):
     root = tmp_path / "src"
     for folder, text in (("acme-robots", EXAMPLE.read_text(encoding="utf-8")), ("shop", SHOP)):
         (root / folder / ".claude").mkdir(parents=True)
-        (root / folder / ".claude" / "org.toml").write_text(text, encoding="utf-8")
+        (root / folder / ".claude" / "org.toml").write_text(text, encoding="utf-8", newline="")
     (root / "acme-robots" / ".claude" / "worktrees" / "w1").mkdir(parents=True)
     (root / "loose").mkdir()
     live = tmp_path / "live"
@@ -62,7 +62,7 @@ def world(tmp_path, pids):
     for pid, (name, sid, folder) in zip(pids, sessions, strict=False):
         record = {"pid": pid, "sessionId": sid, "cwd": str(root / folder), "name": name, "status": "idle"}
         (live / f"{pid}.json").write_text(
-            json.dumps({**record, "kind": "interactive", "updatedAt": 0}), encoding="utf-8"
+            json.dumps({**record, "kind": "interactive", "updatedAt": 0}), encoding="utf-8", newline=""
         )
     return root, live
 
@@ -124,7 +124,9 @@ async def test_a_change_to_the_programmes_is_told_to_open_streams(tmp_path, worl
     root, _ = world
     with api.HUB.subscribe() as events:
         server.org_check()
-        (root / "shop" / ".claude" / "org.toml").write_text(SHOP.replace("Web shop", "The shop"), encoding="utf-8")
+        (root / "shop" / ".claude" / "org.toml").write_text(
+            SHOP.replace("Web shop", "The shop"), encoding="utf-8", newline=""
+        )
         server.org_check()  # still the chart read a moment ago
         clock.now += 11
         server.org_check()
@@ -147,7 +149,7 @@ def loose_pair(world, pid):
     root, live = world
     record = {"pid": pid, "sessionId": "loose2-id", "cwd": str(root / "loose"), "name": "loose-two"}
     (live / f"{pid}.json").write_text(
-        json.dumps({**record, "status": "idle", "kind": "interactive", "updatedAt": 0}), encoding="utf-8"
+        json.dumps({**record, "status": "idle", "kind": "interactive", "updatedAt": 0}), encoding="utf-8", newline=""
     )
 
 

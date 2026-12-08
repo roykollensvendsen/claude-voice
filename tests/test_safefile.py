@@ -24,7 +24,7 @@ def mode(path):
 def test_a_symlink_in_a_config_path_is_refused(tmp_path):
     config = tmp_path / ".config"
     (config / "fuel-mcp").mkdir(parents=True)
-    (config / "fuel-mcp" / "real.toml").write_text("", encoding="utf-8")
+    (config / "fuel-mcp" / "real.toml").write_text("", encoding="utf-8", newline="")
     (config / "fuel-mcp" / "config.toml").symlink_to(config / "fuel-mcp" / "real.toml")  # stays inside, still refused
     with pytest.raises(Unsafe, match="symlink"):
         safefile.inside(config, "fuel-mcp/config.toml")
@@ -43,7 +43,7 @@ def test_a_parent_step_or_an_absolute_path_is_refused(tmp_path):
 
 def test_a_written_file_is_readable_by_its_owner_alone(tmp_path):
     target = tmp_path / "config.toml"
-    target.write_text("old\n", encoding="utf-8")
+    target.write_text("old\n", encoding="utf-8", newline="")
     os.chmod(target, 0o644)
     safefile.replace(target, "new\n")
     assert target.read_text(encoding="utf-8") == "new\n" and mode(target) == 0o600
@@ -52,7 +52,7 @@ def test_a_written_file_is_readable_by_its_owner_alone(tmp_path):
 def test_a_symlinked_file_is_written_only_at_a_regular_file_its_owner_owns(tmp_path):
     real = tmp_path / "dotfiles" / "config.toml"
     real.parent.mkdir()
-    real.write_text("old\n", encoding="utf-8")
+    real.write_text("old\n", encoding="utf-8", newline="")
     link = tmp_path / "config.toml"
     link.symlink_to(real)
     safefile.replace(link, "new\n")
@@ -71,7 +71,7 @@ def test_a_symlinked_file_is_written_only_at_a_regular_file_its_owner_owns(tmp_p
 @pytest.mark.parametrize("failure", [OSError("disk full"), KeyboardInterrupt()])
 def test_a_temporary_file_is_removed_when_a_write_fails(tmp_path, monkeypatch, failure):
     target = tmp_path / "config.toml"
-    target.write_text("old\n", encoding="utf-8")
+    target.write_text("old\n", encoding="utf-8", newline="")
 
     def broken(fd):
         raise failure
@@ -85,7 +85,7 @@ def test_a_temporary_file_is_removed_when_a_write_fails(tmp_path, monkeypatch, f
 
 def test_a_backup_is_a_private_copy_next_to_the_file(tmp_path):
     target = tmp_path / "config.toml"
-    target.write_text("old\n", encoding="utf-8")
+    target.write_text("old\n", encoding="utf-8", newline="")
     first = safefile.backup(target, NOW)
     second = safefile.backup(target, NOW)  # the same second: never over the first
     assert first.name == "config.toml.20261115-201500.bak" and first.read_text(encoding="utf-8") == "old\n"

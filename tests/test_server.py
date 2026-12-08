@@ -396,6 +396,7 @@ def live_entry(directory, pid, sid, cwd, name, status="busy", minutes_ago=2):
             }
         ),
         encoding="utf-8",
+        newline="",
     )
 
 
@@ -406,7 +407,7 @@ async def test_active_sessions_are_the_running_claude_code_processes(tmp_path, r
     live.mkdir()
     live_entry(live, os.getpid(), "c-1", str(root / "app"), "app-fix", "busy")
     live_entry(live, 2**22 + 12345, "c-2", str(root / "lib"), "dead-one", "idle")
-    (live / "garbage.json").write_text("{not json", encoding="utf-8")
+    (live / "garbage.json").write_text("{not json", encoding="utf-8", newline="")
     convs = FakeConversations([conversation("c-1", str(root / "app"), "Fix")])
     m = SessionManager(Store(tmp_path / "b.db"), project_root=root, client_factory=FakeClaude())
     async with Client(build_server(m, conversations=convs, live_dir=live)) as client:

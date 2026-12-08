@@ -100,13 +100,13 @@ def test_a_missing_file_has_no_rows(tmp_path):
 def test_a_row_missing_a_field_is_skipped(tmp_path):
     path = tmp_path / "sessions.toml"
     whole = roster.dump(roster.seen([], [live("store", "id-2")], solo, NOW))
-    path.write_text('[[session]]\nrole = "shop"\n\n' + whole, encoding="utf-8")
+    path.write_text('[[session]]\nrole = "shop"\n\n' + whole, encoding="utf-8", newline="")
     assert [r.role for r in roster.read(path)] == ["store"]
 
 
 def test_a_file_that_is_not_toml_says_what_to_do(tmp_path):
     path = tmp_path / "sessions.toml"
-    path.write_text("not = [toml", encoding="utf-8")
+    path.write_text("not = [toml", encoding="utf-8", newline="")
     try:
         roster.read(path)
     except roster.Unreadable as exc:

@@ -113,7 +113,7 @@ def jobs():
 def test_a_week_with_no_survivors_starts_no_issues_job(tmp_path, capsys):
     """Quality's review f1: the job runs when the output is not empty, so none must print nothing."""
     report = tmp_path / "mutations.json"
-    report.write_text(json.dumps({"rules": []}), encoding="utf-8")
+    report.write_text(json.dumps({"rules": []}), encoding="utf-8", newline="")
     assert mutation_issues.main(["mutation_issues.py", "survivors", str(report)]) == 0
     assert capsys.readouterr().out == "survivors=\n"
 

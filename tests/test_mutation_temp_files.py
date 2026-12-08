@@ -35,7 +35,7 @@ def _mutate(tmp_path, monkeypatch):
     module = fresh_runner("mutate_temp")
     project = tmp_path / "project"
     (project / "tests").mkdir(parents=True)
-    (project / "tests" / "test_leaves_files.py").write_text(LEAVES_FILES, encoding="utf-8")
+    (project / "tests" / "test_leaves_files.py").write_text(LEAVES_FILES, encoding="utf-8", newline="")
     monkeypatch.setattr(module, "ROOT", project)
     monkeypatch.setattr(module, "MUTATE_TMP", tmp_path / "mutate-tmp")
     return module
@@ -72,7 +72,9 @@ def test_a_mutant_s_leaked_temporary_folder_stays_inside_the_run_s_own_folder(tm
     monkeypatch.setattr(tempfile, "tempdir", None)  # gettempdir() caches its first answer
     mutate = _mutate(tmp_path, monkeypatch)
     ran = tmp_path / "ran"  # outside both folders, so it outlives the run
-    (mutate.ROOT / "tests" / "test_leaves_files.py").write_text(LEAKS_A_FOLDER.format(ran=str(ran)), encoding="utf-8")
+    (mutate.ROOT / "tests" / "test_leaves_files.py").write_text(
+        LEAKS_A_FOLDER.format(ran=str(ran)), encoding="utf-8", newline=""
+    )
     monkeypatch.setattr(mutate, "MUTATE_TMP", outer / "mutate-tmp")
     failed, _ = mutate.run_suite()
     assert failed == 0
@@ -88,10 +90,11 @@ def test_removing_a_run_s_files_never_changes_a_folder_it_links_to(tmp_path, mon
     outside = tmp_path / "outside"
     outside.mkdir()
     outside.chmod(0o755)
-    (outside / "kept.txt").write_text("x", encoding="utf-8")
+    (outside / "kept.txt").write_text("x", encoding="utf-8", newline="")
     (mutate.ROOT / "tests" / "test_links_out.py").write_text(
         f"def test_it_links_out(tmp_path):\n    (tmp_path / 'link').symlink_to({str(outside)!r})\n",
         encoding="utf-8",
+        newline="",
     )
     failed, _ = mutate.run_suite()
     assert failed == 0
@@ -102,7 +105,7 @@ def test_a_killed_run_s_temporary_files_are_swept_at_the_next_start(tmp_path, mo
     mutate = _mutate(tmp_path, monkeypatch)
     left = mutate.MUTATE_TMP / "run-left-by-a-killed-run"
     (left / "shut").mkdir(parents=True)
-    (left / "shut" / "inside.txt").write_text("x", encoding="utf-8")
+    (left / "shut" / "inside.txt").write_text("x", encoding="utf-8", newline="")
     os.chmod(left / "shut", 0)
     mutate.sweep()
     assert not left.exists()
@@ -149,9 +152,9 @@ def test_a_stopped_mutation_run_still_cleans_up(tmp_path):
 
     project, scratch = tmp_path / "project", tmp_path / "mutate-tmp"
     (project / "tests").mkdir(parents=True)
-    (project / "tests" / "test_slow.py").write_text(SLOW, encoding="utf-8")
+    (project / "tests" / "test_slow.py").write_text(SLOW, encoding="utf-8", newline="")
     script = tmp_path / "stopped_run.py"
-    script.write_text(STOPPED_RUN, encoding="utf-8")
+    script.write_text(STOPPED_RUN, encoding="utf-8", newline="")
     run = subprocess.Popen([sys.executable, str(script), str(ROOT / "scripts/mutate.py"), str(project), str(scratch)])
     try:
         deadline = time.monotonic() + 60

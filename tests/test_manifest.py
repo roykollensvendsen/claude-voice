@@ -295,10 +295,10 @@ def test_a_personal_field_that_names_a_secret_is_refused():
 def test_a_manifest_is_read_from_the_checkout_and_says_what_is_wrong(tmp_path):
     with pytest.raises(ManifestError, match="does not exist"):
         manifest.read(tmp_path)
-    (tmp_path / manifest.FILE).write_text("manifest = [", encoding="utf-8")
+    (tmp_path / manifest.FILE).write_text("manifest = [", encoding="utf-8", newline="")
     with pytest.raises(ManifestError, match="not valid TOML"):
         manifest.read(tmp_path)
     (tmp_path / manifest.FILE).write_text(
-        'manifest = 1\nname = "x"\ncommand = "x"\ntools = ["x_a"]\n', encoding="utf-8"
+        'manifest = 1\nname = "x"\ncommand = "x"\ntools = ["x_a"]\n', encoding="utf-8", newline=""
     )
     assert manifest.read(tmp_path).name == "x"

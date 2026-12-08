@@ -26,15 +26,15 @@ def _clone_with_a_task(tmp_path: Path) -> tuple[Path, Path]:
     clone = tmp_path / "clone"
     clone.mkdir()
     _git(clone, "init", "-q", "-b", "main")
-    (clone / "pyproject.toml").write_text("[tool.ruff]\nline-length = 120\n", encoding="utf-8")
-    (clone / "own.py").write_text("VALUE = 1\n", encoding="utf-8")
+    (clone / "pyproject.toml").write_text("[tool.ruff]\nline-length = 120\n", encoding="utf-8", newline="")
+    (clone / "own.py").write_text("VALUE = 1\n", encoding="utf-8", newline="")
     _git(clone, "add", ".")
     _git(clone, "commit", "-q", "-m", "first")
     exclude = clone / ".git" / "info" / "exclude"
-    exclude.write_text(exclude.read_text(encoding="utf-8") + ".worktrees/\n", encoding="utf-8")
+    exclude.write_text(exclude.read_text(encoding="utf-8") + ".worktrees/\n", encoding="utf-8", newline="")
     _git(clone, "worktree", "add", "-q", "-b", "task", ".worktrees/task")
     task = clone / ".worktrees" / "task"
-    (task / "task.py").write_text(UNUSED_IMPORT, encoding="utf-8")
+    (task / "task.py").write_text(UNUSED_IMPORT, encoding="utf-8", newline="")
     return clone, task
 
 

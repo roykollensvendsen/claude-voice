@@ -22,7 +22,7 @@ def place(tmp_path: Path) -> routing.Place:
     repo = tmp_path / "repo"
     (repo / ".claude" / "worktrees" / "wt").mkdir(parents=True)
     (repo / "src").mkdir()
-    (repo / "src" / "a.py").write_text("x = 1\n", encoding="utf-8")
+    (repo / "src" / "a.py").write_text("x = 1\n", encoding="utf-8", newline="")
     scratch = tmp_path / "scratch"
     scratch.mkdir()
     return routing.Place(repo=repo, scratchpad=scratch, home=tmp_path / "home", owner="owner-user")
@@ -577,7 +577,7 @@ def home_secrets(place):
     ]
     for name in files:
         (home / name).parent.mkdir(parents=True, exist_ok=True)
-        (home / name).write_text("ghp_planted\n", encoding="utf-8")
+        (home / name).write_text("ghp_planted\n", encoding="utf-8", newline="")
     return files
 
 
@@ -610,7 +610,7 @@ def test_line_1_every_secret_path_goes_to_the_owner_for_any_tool(place, home_sec
 def test_line_1_key_files_and_env_files_are_secret_even_inside_the_repo(place, name):
     target = place.repo / name
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text("SECRET=1\n", encoding="utf-8")
+    target.write_text("SECRET=1\n", encoding="utf-8", newline="")
     out = routing.sort("Read", {"file_path": str(target)}, place=place, now=DAY)
     assert (out.line, out.shape) == (1, False)
 
@@ -634,7 +634,7 @@ def test_line_1_a_link_to_a_secret_goes_to_the_owner(place, home_secrets):
 def test_a_tracked_env_template_is_not_secret(place, home_secrets, name):
     """Only as a regular file git tracks in the repo: untracked or a link, it is secret."""
     target = str(place.repo / name)
-    (place.repo / name).write_text("SECRET=\n", encoding="utf-8")
+    (place.repo / name).write_text("SECRET=\n", encoding="utf-8", newline="")
     tracked = routing.sort("Read", {"file_path": target}, place=place, now=DAY, tracked=lambda path: True)
     assert (tracked.line, tracked.shape) == (None, True)
     untracked = routing.sort("Read", {"file_path": target}, place=place, now=DAY, tracked=lambda path: False)
@@ -673,7 +673,7 @@ def test_a_tracked_env_template_is_not_secret(place, home_secrets, name):
     ],
 )
 def test_a_read_tool_with_only_listed_options_is_a_shape(place, command):
-    (place.repo / "src" / "b.py").write_text("y = 2\n", encoding="utf-8")
+    (place.repo / "src" / "b.py").write_text("y = 2\n", encoding="utf-8", newline="")
     out = bash(command, place)
     assert (out.shape, out.line) == (True, None), command
 
@@ -720,7 +720,7 @@ def test_diff_takes_two_regular_files_only(place, home_secrets):
     (place.repo / "a").mkdir()
     (place.repo / "b").mkdir()
     (place.repo / "a" / "x").symlink_to(place.home / ".netrc")
-    (place.repo / "b" / "x").write_text("", encoding="utf-8")
+    (place.repo / "b" / "x").write_text("", encoding="utf-8", newline="")
     assert bash("diff a b", place).shape is False
     assert bash("diff a/ b/x", place).shape is False
     assert bash("diff src/a.py", place).shape is False
@@ -761,7 +761,9 @@ def test_the_hook_sends_the_sessions_folder_with_an_approval():
 def charted(place):
     """The session's repo as a git checkout the org chart knows."""
     subprocess.run(["git", "init", "-q", str(place.repo)], check=True)
-    (place.repo / ".claude" / "org.toml").write_text('[programme]\ncode = "acme"\nname = "Acme"\n', encoding="utf-8")
+    (place.repo / ".claude" / "org.toml").write_text(
+        '[programme]\ncode = "acme"\nname = "Acme"\n', encoding="utf-8", newline=""
+    )
     return place
 
 
@@ -816,20 +818,20 @@ def test_the_secret_files_are_the_same_as_the_shipped_deny_table():
 @pytest.mark.parametrize("command", ["grep -r x .", "grep -rn x src", "rg x", "find . -name a.py", "ls -R"])
 def test_a_recursive_read_over_a_secret_goes_to_the_owner_and_names_it(place, command):
     (place.repo / "src" / "deep").mkdir(parents=True, exist_ok=True)
-    (place.repo / "src" / "deep" / ".env").write_text("SECRET=1\n", encoding="utf-8")
+    (place.repo / "src" / "deep" / ".env").write_text("SECRET=1\n", encoding="utf-8", newline="")
     out = bash(command, place)
     assert out.shape is False, command
     assert any(".env" in why for why in out.why), out.why
 
 
 def test_a_recursive_read_over_a_tracked_env_template_goes_through(place):
-    (place.repo / "src" / ".env.example").write_text("SECRET=\n", encoding="utf-8")
+    (place.repo / "src" / ".env.example").write_text("SECRET=\n", encoding="utf-8", newline="")
     out = routing.sort("Bash", {"command": "grep -r x src"}, place=place, now=DAY, tracked=lambda path: True)
     assert out.shape is True
 
 
 def test_rg_with_no_path_walks_the_folder_it_runs_in(place):
-    (place.repo / ".env").write_text("SECRET=1\n", encoding="utf-8")
+    (place.repo / ".env").write_text("SECRET=1\n", encoding="utf-8", newline="")
     assert bash("rg x", place).shape is False
     assert bash("cat src/a.py", place).shape is True
 
@@ -837,23 +839,23 @@ def test_rg_with_no_path_walks_the_folder_it_runs_in(place):
 def test_a_recursive_read_over_a_tree_past_the_bound_goes_to_the_owner(place, monkeypatch):
     monkeypatch.setattr(routing, "WALK_ENTRIES", 3)
     for n in range(5):
-        (place.repo / "src" / f"f{n}.py").write_text("", encoding="utf-8")
+        (place.repo / "src" / f"f{n}.py").write_text("", encoding="utf-8", newline="")
     out = bash("grep -r x src", place)
     assert out.shape is False and any("too large" in why for why in out.why)
 
 
 def test_the_walk_skips_git_and_never_follows_a_link(place, tmp_path):
     (place.repo / ".git").mkdir(exist_ok=True)
-    (place.repo / ".git" / ".env").write_text("", encoding="utf-8")
+    (place.repo / ".git" / ".env").write_text("", encoding="utf-8", newline="")
     outside = tmp_path / "outside"
     outside.mkdir()
-    (outside / ".env").write_text("SECRET=1\n", encoding="utf-8")
+    (outside / ".env").write_text("SECRET=1\n", encoding="utf-8", newline="")
     (place.repo / "src" / "link").symlink_to(outside)
     assert bash("grep -r x .", place).shape is True
 
 
 def test_the_grep_tool_on_a_folder_walks_it_first(place):
-    (place.repo / "src" / ".env").write_text("SECRET=1\n", encoding="utf-8")
+    (place.repo / "src" / ".env").write_text("SECRET=1\n", encoding="utf-8", newline="")
     out = routing.sort("Grep", {"pattern": "x", "path": str(place.repo / "src")}, place=place, now=DAY)
     assert out.shape is False and any(".env" in why for why in out.why)
     bare = routing.sort("Grep", {"pattern": "x"}, place=place, now=DAY)
@@ -884,7 +886,7 @@ MESSAGE_SECRETS = [
 def test_the_message_bridges_files_go_to_the_owner_by_path_and_by_hard_link(place, home_secrets, name):
     target = place.home / name
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text("x\n", encoding="utf-8")
+    target.write_text("x\n", encoding="utf-8", newline="")
     for tool in ("Read", "Edit"):
         assert routing.sort(tool, {"file_path": str(target)}, place=place, now=DAY).line == 1, (tool, name)
     assert line_of(f"cat {target.as_posix()}", place) == 1
@@ -902,7 +904,7 @@ def test_a_hard_link_between_plain_files_is_not_secret(place, home_secrets):
 def test_a_home_folder_with_backslashes_is_read_as_it_is(tmp_path):
     home = tmp_path / "C:\\Users\\gh"
     (home / ".config").mkdir(parents=True)
-    (home / ".netrc").write_text("", encoding="utf-8")
+    (home / ".netrc").write_text("", encoding="utf-8", newline="")
     repo = tmp_path / "repo"
     repo.mkdir()
     place = routing.Place(repo=repo, scratchpad=None, home=home, owner="acme")
@@ -917,7 +919,7 @@ def test_the_secret_inodes_are_found_quickly_in_a_large_home(place, home_secrets
         sub = crowded / f"d{n}"
         sub.mkdir(parents=True)
         for m in range(100):
-            (sub / f"f{m}").write_text("", encoding="utf-8")
+            (sub / f"f{m}").write_text("", encoding="utf-8", newline="")
     routing.SECRET_INODES.clear()
     os.link(place.repo / "src" / "a.py", place.repo / "src" / "same.py")
     started = time.monotonic()
@@ -1092,7 +1094,7 @@ def _git(*args):
 def known_repo(tmp_path):
     repo = tmp_path / "known"
     (repo / "src").mkdir(parents=True)
-    (repo / "src" / "a.py").write_text("x = 1\n", encoding="utf-8")
+    (repo / "src" / "a.py").write_text("x = 1\n", encoding="utf-8", newline="")
     _git("init", "-q", str(repo))
     _git("-C", str(repo), "add", ".")
     _git("-C", str(repo), "commit", "-q", "-m", "first")
@@ -1115,11 +1117,15 @@ def test_a_forged_git_file_gets_no_place(tmp_path, known_repo):
     _git("init", "-q", str(other))
     forged = tmp_path / "forged"
     forged.mkdir()
-    (forged / ".git").write_text(f"gitdir: {known_repo}/.git\n", encoding="utf-8")  # claims the known repo's history
+    (forged / ".git").write_text(
+        f"gitdir: {known_repo}/.git\n", encoding="utf-8", newline=""
+    )  # claims the known repo's history
     assert routing.place_for(str(forged), [known_repo], tmp_path / "home", "o") is None
     pointing = tmp_path / "pointing"
     pointing.mkdir()
-    (pointing / ".git").write_text(f"gitdir: {other}/.git\n", encoding="utf-8")  # a repo the chart doesn't know
+    (pointing / ".git").write_text(
+        f"gitdir: {other}/.git\n", encoding="utf-8", newline=""
+    )  # a repo the chart doesn't know
     assert routing.place_for(str(pointing), [known_repo], tmp_path / "home", "o") is None
 
 
