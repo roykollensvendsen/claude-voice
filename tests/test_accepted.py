@@ -17,7 +17,7 @@ from claude_voice import accepted, cli
 def settings(repo: Path, body: dict, name: str = "settings.local.json") -> Path:
     file = repo / ".claude" / name
     file.parent.mkdir(parents=True, exist_ok=True)
-    file.write_text(json.dumps(body, indent=2) + "\n", encoding="utf-8")
+    file.write_text(json.dumps(body, indent=2) + "\n", encoding="utf-8", newline="")
     return file
 
 
@@ -198,7 +198,7 @@ def test_a_file_changed_while_the_owner_read_it_starts_over(tmp_path, state, at_
     file = settings(repo, {"permissions": {"allow": ["Bash(ls*)"]}})
 
     def read(prompt: str) -> str:
-        file.write_text('{"permissions": {"allow": ["Bash(*)"]}}\n', encoding="utf-8")
+        file.write_text('{"permissions": {"allow": ["Bash(*)"]}}\n', encoding="utf-8", newline="")
         return "voice-repo"
 
     monkeypatch.setattr(cli, "_read_from_terminal", read)
@@ -311,7 +311,7 @@ def test_accept_all_takes_only_the_bridges_own_programmes_repositories(
         ("other", '[programme]\ncode = "org-b"\n[components.main]\nfolders = ["."]\n'),
     ):
         (tmp_path / name / org.FILE).parent.mkdir(parents=True)
-        (tmp_path / name / org.FILE).write_text(text, encoding="utf-8")
+        (tmp_path / name / org.FILE).write_text(text, encoding="utf-8", newline="")
     settings(tmp_path / "garage", {"permissions": {"allow": ["Bash(curl *)"]}})
     settings(tmp_path / "other", {"permissions": {"allow": ["Bash(curl *)"]}})
     monkeypatch.setattr(roles, "own_clone", lambda: tmp_path / "cv")
