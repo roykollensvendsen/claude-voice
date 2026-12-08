@@ -81,7 +81,7 @@ OTHER = 4242  # a made-up process the kernel shows as Claude Code
 
 def settings(tmp_path, body=""):
     f = tmp_path / "bridge.toml"
-    f.write_text(body, encoding="utf-8")
+    f.write_text(body, encoding="utf-8", newline="")
     return config.load(f, env={"HOME": str(tmp_path)})
 
 
@@ -167,7 +167,9 @@ async def test_the_worker_cap_leaves_out_the_coordinating_roles_the_bridge_launc
     ready_clone(world)
     placed(builder=True)
     home, clone, _, table = world
-    table.write_text(f"[roles.contribute]\nfolder = '{clone}'\n[roles.lead]\nfolder = '{home}'\n", encoding="utf-8")
+    table.write_text(
+        f"[roles.contribute]\nfolder = '{clone}'\n[roles.lead]\nfolder = '{home}'\n", encoding="utf-8", newline=""
+    )
     lead = {"name": "cv-lead", "id": "sid-lead", "pid": PID, "started": lineage.start_ticks(PID), "folder": str(home)}
     Store(tmp_path / "b.db").set_setting("role:lead", lead)
     starter, out = await started(tmp_path, world, cap=2, kernel=[PID, OTHER])
@@ -447,7 +449,7 @@ def test_a_builder_that_leaves_and_comes_back_with_no_record_is_told_again():
 def waking_bridge(tmp_path, folder, claude, live, deliver=None, fresh=None, **more):
     """A bridge whose records are cv up's, and whose resume runs `claude` on `folder`."""
     table = tmp_path / "roles.toml"
-    table.write_text(f"[roles.builder]\nfolder = '{folder}'\n", encoding="utf-8")  # literal: a \ stays a \
+    table.write_text(f"[roles.builder]\nfolder = '{folder}'\n", encoding="utf-8", newline="")  # literal: a \ stays a \
     fresh = fresh or Starter(tmp_path)
     m = SessionManager(Store(_state() / "bridge.db"), project_root=tmp_path, client_factory=FakeClaude())
     server = build_server(
