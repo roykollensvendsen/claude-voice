@@ -1,0 +1,5 @@
+[[rule]]
+name = "the doctor names each safety hook that failed"
+file = "src/claude_voice/doctor.py"
+find = '^    named = ", "\.join\(f"\{hook\} \{count\}" for hook, count in sorted\(hooks\.items\(\)\)\)$'
+replace = 'named = ""'
