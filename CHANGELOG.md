@@ -168,6 +168,9 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The quality job's merge of the mutation shards checks the plan by itself. The plan must be
+  for the merge's own commit, and its fingerprint and row count are worked out again from its
+  rows; any difference fails the merge (#688).
 - A phone page secret file written by hand in a Windows editor, ending in "\r\n", now matches.
   Its one line end is taken off whole, as a bare "\n" already was (#669).
 - `phone-hook install` no longer refuses a clean Windows clone whose hook is checked out
