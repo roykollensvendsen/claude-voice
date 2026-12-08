@@ -283,7 +283,7 @@ def test_a_head_must_be_a_full_sha(bad):
 def write_stamp(folder, name, **fields):
     body = {**stamp(), **fields}
     body.pop("file")
-    (folder / name).write_text(json.dumps(body), encoding="utf-8")
+    (folder / name).write_text(json.dumps(body), encoding="utf-8", newline="")
 
 
 def test_only_a_stamp_from_a_known_reviewer_under_its_own_file_name_counts(tmp_path):
@@ -301,7 +301,7 @@ def test_only_a_stamp_from_a_known_reviewer_under_its_own_file_name_counts(tmp_p
 
 
 def test_a_stamp_file_that_is_not_plain_json_is_skipped(tmp_path):
-    (tmp_path / "claude-voice-7.quality.json").write_text("{not json", encoding="utf-8")
+    (tmp_path / "claude-voice-7.quality.json").write_text("{not json", encoding="utf-8", newline="")
     (tmp_path / "claude-voice-7.voice-architect.json").symlink_to(tmp_path / "elsewhere.json")
     assert batch.read_stamps(tmp_path, "claude-voice", 7) == []
 
@@ -543,7 +543,7 @@ def two_members_on_one_function(tmp_path):
     (work / "src").mkdir(parents=True)
 
     def commit(body):
-        (work / "src" / "m.py").write_text(f"def f(x):\n{body}    return 0\n", encoding="utf-8")
+        (work / "src" / "m.py").write_text(f"def f(x):\n{body}    return 0\n", encoding="utf-8", newline="")
         batch.git(work, "add", "-A")
         batch.git(work, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", "c")
         return batch.git(work, "rev-parse", "HEAD")

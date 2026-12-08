@@ -295,7 +295,7 @@ def test_agent_install_writes_a_user_service_and_says_what_to_run_on_the_hub(tmp
 def test_agent_install_with_sessions_turns_them_on_and_keeps_the_rest(tmp_path):
     m = Machine(tmp_path)
     m.settings.parent.mkdir(parents=True)
-    m.settings.write_text('[plugins.door]\ncommand = "door-mcp"\n', encoding="utf-8")
+    m.settings.write_text('[plugins.door]\ncommand = "door-mcp"\n', encoding="utf-8", newline="")
     assert m.install(sessions=True) == 0
     text = m.settings.read_text(encoding="utf-8")
     assert text.startswith('[plugins.door]\ncommand = "door-mcp"\n')

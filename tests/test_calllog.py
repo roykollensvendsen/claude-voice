@@ -440,7 +440,7 @@ def test_a_tool_no_longer_offered_can_still_be_read_for_its_past_days(tmp_path, 
 def test_a_damaged_line_is_skipped_when_a_day_is_read(tmp_path, store, clock):
     log = opened(tmp_path, store, clock)
     kept = call(log, clock)
-    with log.path.open("a", encoding="utf-8") as out:
+    with log.path.open("a", encoding="utf-8", newline="") as out:
         out.write('{"tool":"garage_status"}\n[1,2]\n{"tool":"garage_status","ended_at":"junk"}\n')
     assert [c["id"] for c in log.day_calls("2026-11-17", "garage_status", OFFERED)["calls"]] == [kept]
 

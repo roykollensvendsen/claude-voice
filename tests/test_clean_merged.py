@@ -34,7 +34,7 @@ CLAUDE = "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 
 def _commit(repo, name, text="x\n", *, by_claude=True):
-    (repo / name).write_text(text, encoding="utf-8")
+    (repo / name).write_text(text, encoding="utf-8", newline="")
     _git(repo, "add", name)
     _git(repo, "commit", "-q", "-m", f"add {name}", *(["-m", CLAUDE] if by_claude else []))
 
@@ -60,7 +60,7 @@ def repo(tmp_path):
 @pytest.fixture
 def never(tmp_path):
     path = tmp_path / "never-touch-branches.txt"
-    path.write_text("# the owner's own branches\n", encoding="utf-8")
+    path.write_text("# the owner's own branches\n", encoding="utf-8", newline="")
     return path
 
 
@@ -153,7 +153,7 @@ def test_only_a_name_the_organisation_makes_is_cleaned(cleaner, repo, never, cap
 
 
 def test_a_branch_on_the_never_touch_list_is_kept(cleaner, repo, never, capsys):
-    never.write_text("# the owner's own branches\nfeat/done\n", encoding="utf-8")
+    never.write_text("# the owner's own branches\nfeat/done\n", encoding="utf-8", newline="")
     _run(cleaner, repo, never, "--apply")
     assert "feat/done" in _branches(repo)
     assert "keep branch feat/done: on the never-touch list" in capsys.readouterr().out
@@ -198,7 +198,7 @@ def test_a_worktree_whose_folder_is_gone_is_named_and_skipped(cleaner, repo, nev
 def _ignore(repo, *patterns):
     (repo / ".git/info").mkdir(exist_ok=True)
     (repo / ".git/info/exclude").write_text(
-        "".join(f"{p}\n" for p in patterns), encoding="utf-8"
+        "".join(f"{p}\n" for p in patterns), encoding="utf-8", newline=""
     )  # every worktree reads it
 
 
@@ -206,7 +206,7 @@ def test_the_ignored_caches_a_worktree_removal_takes_are_named(cleaner, repo, ne
     _ignore(repo, ".venv/", "__pycache__/")
     place = _worktree(repo, "done", "feat/done")
     (place / ".venv").mkdir()
-    (place / ".venv/pyvenv.cfg").write_text("home = /usr\n", encoding="utf-8")
+    (place / ".venv/pyvenv.cfg").write_text("home = /usr\n", encoding="utf-8", newline="")
     _run(cleaner, repo, never)
     assert f"would remove worktree {place}" in (out := capsys.readouterr().out) and "takes ignored .venv/" in out
 
@@ -215,9 +215,9 @@ def test_a_worktree_holding_ignored_files_that_are_not_caches_is_kept(cleaner, r
     """`git worktree remove` deletes ignored files without asking; only a cache can be made again."""
     _ignore(repo, "CLAUDE.local.md", ".venv/")
     place = _worktree(repo, "done", "feat/done")
-    (place / "CLAUDE.local.md").write_text("the owner's own notes\n", encoding="utf-8")
+    (place / "CLAUDE.local.md").write_text("the owner's own notes\n", encoding="utf-8", newline="")
     (place / ".venv").mkdir()
-    (place / ".venv/pyvenv.cfg").write_text("home = /usr\n", encoding="utf-8")
+    (place / ".venv/pyvenv.cfg").write_text("home = /usr\n", encoding="utf-8", newline="")
     _run(cleaner, repo, never, "--apply")
     assert (place / "CLAUDE.local.md").exists() and "feat/done" in _branches(repo)
     out = capsys.readouterr().out
@@ -232,8 +232,8 @@ def test_an_ignored_folder_that_tags_itself_as_a_cache_is_taken_as_one(cleaner, 
     _ignore(repo, ".tool-cache/")
     place = _worktree(repo, "done", "feat/done")
     (place / ".tool-cache").mkdir()
-    (place / ".tool-cache/CACHEDIR.TAG").write_text(CACHEDIR_SIGNATURE, encoding="utf-8")
-    (place / ".tool-cache/data").write_text("made again\n", encoding="utf-8")
+    (place / ".tool-cache/CACHEDIR.TAG").write_text(CACHEDIR_SIGNATURE, encoding="utf-8", newline="")
+    (place / ".tool-cache/data").write_text("made again\n", encoding="utf-8", newline="")
     _run(cleaner, repo, never)
     assert f"would remove worktree {place}" in (out := capsys.readouterr().out) and "takes ignored .tool-cache/" in out
 
@@ -242,7 +242,7 @@ def test_a_cache_tag_without_the_standard_signature_does_not_make_a_cache(cleane
     _ignore(repo, "keep-me/")
     place = _worktree(repo, "done", "feat/done")
     (place / "keep-me").mkdir()
-    (place / "keep-me/CACHEDIR.TAG").write_text("not the signature\n", encoding="utf-8")
+    (place / "keep-me/CACHEDIR.TAG").write_text("not the signature\n", encoding="utf-8", newline="")
     _run(cleaner, repo, never, "--apply")
     assert place.exists()
     assert "it holds ignored files that are not caches: keep-me/" in capsys.readouterr().out
@@ -281,7 +281,7 @@ def test_a_merged_clean_worktree_and_its_branch_are_removed(cleaner, repo, never
 
 def test_a_worktree_holding_work_not_committed_is_kept(cleaner, repo, never, capsys):
     place = _worktree(repo, "done", "feat/done")
-    (place / "notes.txt").write_text("mine\n", encoding="utf-8")
+    (place / "notes.txt").write_text("mine\n", encoding="utf-8", newline="")
     _run(cleaner, repo, never, "--apply")
     assert (place / "notes.txt").exists() and "feat/done" in _branches(repo)
     assert f"keep worktree {place}: it holds work not committed" in capsys.readouterr().out

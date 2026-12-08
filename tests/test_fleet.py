@@ -32,7 +32,7 @@ def running(world, name, project, sid, status="busy", kind="interactive", waitin
 def transcript(world, project, sid, entries):
     path = world / "projects" / project_key_for_directory(world / "home" / project) / f"{sid}.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("".join(json.dumps(e) + "\n" for e in entries), encoding="utf-8")
+    path.write_text("".join(json.dumps(e) + "\n" for e in entries), encoding="utf-8", newline="")
 
 
 def says(text):
@@ -114,7 +114,7 @@ async def test_a_session_on_remote_control_carries_the_link_that_opens_it_in_the
     path = session_file(world / "live", "billing-ab")
     entry = json.loads(path.read_text(encoding="utf-8"))
     entry["bridgeSessionId"] = "session_01AbCdEf"
-    path.write_text(json.dumps(entry), encoding="utf-8")
+    path.write_text(json.dumps(entry), encoding="utf-8", newline="")
     m = SessionManager(Store(world / "b.db"), project_root=world / "home", client_factory=FakeClaude())
     server = build_server(m, conversations=lambda **k: [], live_dir=world / "live", projects_dir=world / "projects")
     async with Client(server) as c:

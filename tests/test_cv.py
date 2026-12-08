@@ -93,7 +93,7 @@ def test_cv_ls_with_no_sessions_file_says_the_bridge_writes_it(home, capsys):
 def test_cv_ls_with_an_unreadable_file_says_to_remove_it(home, capsys):
     path = home / ".local" / "state" / "claude-voice" / "sessions.toml"
     path.parent.mkdir(parents=True)
-    path.write_text("not = [toml", encoding="utf-8")
+    path.write_text("not = [toml", encoding="utf-8", newline="")
     assert cv_main(home, "ls") == 1
     assert "remove it" in capsys.readouterr().err
 

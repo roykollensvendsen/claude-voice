@@ -23,6 +23,7 @@ def setup(tmp_path):
     (live / f"{PID}.json").write_text(
         json.dumps({"pid": PID, "sessionId": "sid-1", "cwd": str(tmp_path / "src" / "billing"), "name": "billing-ab"}),
         encoding="utf-8",
+        newline="",
     )
     return tmp_path
 

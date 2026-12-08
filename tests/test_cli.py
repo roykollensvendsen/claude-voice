@@ -82,7 +82,7 @@ def test_a_restart_systemctl_refuses_says_where_to_look(tmp_path, monkeypatch, c
 
 def test_a_restart_that_cannot_note_why_still_restarts(tmp_path, monkeypatch, capsys):
     blocked = tmp_path / "a-file"
-    blocked.write_text("", encoding="utf-8")
+    blocked.write_text("", encoding="utf-8", newline="")
     monkeypatch.setattr(cli, "STATE_DIR", blocked)
     systemctl = Systemctl(tmp_path)
     assert main(["restart"], env=env(tmp_path), systemctl=systemctl) == 0
@@ -99,7 +99,7 @@ def test_a_dry_run_restart_touches_nothing(tmp_path, monkeypatch, capsys):
 
 def org_file(tmp_path, text):
     (tmp_path / "acme" / ".claude").mkdir(parents=True)
-    (tmp_path / "acme" / ".claude" / "org.toml").write_text(text, encoding="utf-8")
+    (tmp_path / "acme" / ".claude" / "org.toml").write_text(text, encoding="utf-8", newline="")
 
 
 ACME = '[programme]\ncode = "acme"\nname = "Acme"\n[roles.manager]\nsessions = ["acme"]\nsend_here = ["facts"]\n'
@@ -120,7 +120,7 @@ def test_org_check_never_reads_the_programme_file_of_the_checkout_the_suite_runs
     checkout = tmp_path / "checkout"
     (checkout / ".git").mkdir(parents=True)
     (checkout / ".claude").mkdir()
-    (checkout / ".claude" / "org.toml").write_text("this is not toml [", encoding="utf-8")
+    (checkout / ".claude" / "org.toml").write_text("this is not toml [", encoding="utf-8", newline="")
     monkeypatch.setattr(roles, "__file__", str(checkout / "src" / "claude_voice" / "roles.py"))
     projects = tmp_path / "projects"
     org_file(projects, ACME)

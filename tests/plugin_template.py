@@ -51,7 +51,7 @@ def render(name: str, dest: pathlib.Path, template: pathlib.Path = TEMPLATE) -> 
         except UnicodeDecodeError:
             shutil.copyfile(source, target)
         else:
-            target.write_text(_swap(text, name), encoding="utf-8")
+            target.write_text(_swap(text, name), encoding="utf-8", newline="")
         target.chmod(source.stat().st_mode)
     return dest
 
