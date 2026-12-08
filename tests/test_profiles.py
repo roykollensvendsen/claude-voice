@@ -115,7 +115,7 @@ def test_a_plugin_block_sets_only_its_own_plugin():
 
 def layer(folder, name, text):
     path = folder / name
-    path.write_text(text, encoding="utf-8")
+    path.write_text(text, encoding="utf-8", newline="")
     return path
 
 
@@ -222,6 +222,6 @@ def test_a_layer_that_does_not_exist_is_skipped(tmp_path):
 
 def test_a_broken_layer_names_its_file_and_the_fix(tmp_path):
     broken = tmp_path / "profile.toml"
-    broken.write_text("[[repo]\n", encoding="utf-8")
+    broken.write_text("[[repo]\n", encoding="utf-8", newline="")
     with pytest.raises(profiles.ProfileError, match=r"profile\.toml.*Fix it"):
         profiles.load([broken])
