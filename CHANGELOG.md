@@ -168,6 +168,8 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- An update on a branch that follows no project branch now stops and says so. Before, it went on
+  to the start file's checks with no version to check, and stopped naming the wrong cause (#687).
 - A phone page secret file written by hand in a Windows editor, ending in "\r\n", now matches.
   Its one line end is taken off whole, as a bare "\n" already was (#669).
 - `phone-hook install` no longer refuses a clean Windows clone whose hook is checked out
