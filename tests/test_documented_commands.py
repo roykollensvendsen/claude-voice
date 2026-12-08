@@ -65,7 +65,7 @@ def _environment(tmp_path: pathlib.Path) -> dict[str, str]:
     clone = tmp_path / "clone"
     clone.mkdir(exist_ok=True)
     settings = tmp_path / "settings.toml"
-    settings.write_text(f"[paths]\nclaude_voice = {json.dumps(str(clone))}\n", encoding="utf-8")
+    settings.write_text(f"[paths]\nclaude_voice = {json.dumps(str(clone))}\n", encoding="utf-8", newline="")
     return {**os.environ, "CLAUDE_VOICE_CONFIG": str(settings)}
 
 
@@ -120,13 +120,13 @@ def test_the_pages_git_tracks_or_would_add_here_are_run(tmp_path, monkeypatch):
     _git(tmp_path, "init", "-q")
     for page in ("README.md", "docs/guide.md", "evidence/quoted.md", "draft.md", "notes/ignored.md"):
         (tmp_path / page).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / page).write_text("# a page\n", encoding="utf-8")
-    (tmp_path / ".gitignore").write_text("notes/\n", encoding="utf-8")
+        (tmp_path / page).write_text("# a page\n", encoding="utf-8", newline="")
+    (tmp_path / ".gitignore").write_text("notes/\n", encoding="utf-8", newline="")
     _git(tmp_path, "add", "README.md", "docs/guide.md", "evidence/quoted.md")
     other = tmp_path / ".claude" / "worktrees" / "agent-1"
     other.mkdir(parents=True)
     _git(other, "init", "-q")
-    (other / "README.md").write_text("# another branch's page\n", encoding="utf-8")
+    (other / "README.md").write_text("# another branch's page\n", encoding="utf-8", newline="")
     _git(other, "add", "README.md")
     monkeypatch.setitem(globals(), "ROOT", tmp_path)
 
@@ -156,7 +156,7 @@ def test_a_documented_command_never_reads_the_programme_file_of_the_checkout(tmp
 
     checkout = tmp_path / "checkout"
     (checkout / ".claude").mkdir(parents=True)
-    (checkout / ".claude" / "org.toml").write_text("this is not toml [", encoding="utf-8")
+    (checkout / ".claude" / "org.toml").write_text("this is not toml [", encoding="utf-8", newline="")
 
     clone = config.load(config.FILE, own_clone=checkout, env=_environment(tmp_path)).paths.claude_voice
 

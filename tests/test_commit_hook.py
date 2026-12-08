@@ -19,7 +19,7 @@ HOOK = ROOT / ".githooks" / "commit-msg"
 
 def run_hook(tmp_path, message):
     file = tmp_path / "COMMIT_EDITMSG"
-    file.write_text(message, encoding="utf-8")
+    file.write_text(message, encoding="utf-8", newline="")
     return subprocess.run(["sh", str(HOOK), str(file)], cwd=ROOT, capture_output=True, text=True)
 
 
