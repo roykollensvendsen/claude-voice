@@ -19,9 +19,10 @@ tests/test_install_edges.py 4
 tests/test_install_no_ask.py 4
 tests/test_live_file_name.py 1
 tests/test_mutate_run_outcomes.py 3
+tests/test_mutation_shards.py 2
 tests/test_opencode_floor.py 1
 tests/test_phone_hook_edges.py 5
-tests/test_ratchet.py 26
+tests/test_ratchet.py 27
 tests/test_role_settings.py 4
 tests/test_routing_edges.py 2
 tests/test_rules_have_evidence.py 10
@@ -31,5 +32,5 @@ tests/test_session_hook.py 18
 tests/test_setup.py 7
 tests/test_steering_locks.py 2
 tests/test_transcripts_edges.py 2
-tests/test_update.py 16
+tests/test_update.py 17
 tests/test_updater_edges.py 1
