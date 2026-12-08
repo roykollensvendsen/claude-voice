@@ -71,7 +71,7 @@ def test_a_handover_line_is_short_and_printable(tmp_path):
 @pytest.mark.skipif(sys.platform == "win32", reason="symlinks need rights on Windows")
 def test_a_handover_is_never_written_through_a_link(tmp_path):
     elsewhere = tmp_path / "elsewhere.txt"
-    elsewhere.write_text("keep\n", encoding="utf-8")
+    elsewhere.write_text("keep\n", encoding="utf-8", newline="")
     folder = tmp_path / handover.FOLDER
     folder.mkdir()
     os.symlink(elsewhere, folder / "builder-voice.txt")
@@ -84,7 +84,7 @@ def test_a_handover_is_never_written_through_a_link(tmp_path):
 @pytest.mark.skipif(sys.platform == "win32", reason="symlinks need rights on Windows")
 def test_a_handover_that_is_not_a_plain_file_is_not_read(tmp_path):
     elsewhere = tmp_path / "elsewhere.txt"
-    elsewhere.write_text("planted\n", encoding="utf-8")
+    elsewhere.write_text("planted\n", encoding="utf-8", newline="")
     folder = tmp_path / handover.FOLDER
     folder.mkdir()
     os.symlink(elsewhere, folder / "builder-voice.txt")
@@ -106,6 +106,6 @@ def test_a_handover_read_back_is_held_to_the_limits_it_was_written_with(tmp_path
 def test_a_handover_too_big_to_be_three_lines_is_not_read(tmp_path):
     folder = tmp_path / handover.FOLDER
     folder.mkdir()
-    (folder / "builder-voice.txt").write_text("x" * 100_000, encoding="utf-8")
+    (folder / "builder-voice.txt").write_text("x" * 100_000, encoding="utf-8", newline="")
 
     assert handover.take(tmp_path, "builder-voice") is None
