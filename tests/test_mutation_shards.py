@@ -63,8 +63,30 @@ def sent(plan: dict) -> dict[int, dict]:
     }
 
 
-def problems(plan: dict, shards: dict, needs: dict | None = None) -> list[str]:
-    return split().merge_problems(plan, shards, PASSED if needs is None else needs)
+def problems(plan: dict, shards: dict, needs: dict | None = None, head: str = HEAD) -> list[str]:
+    return split().merge_problems(plan, shards, PASSED if needs is None else needs, head)
+
+
+def test_a_plan_made_for_another_commit_than_the_merge_s_checkout_fails_the_merge():
+    plan = planned("one", "two")
+    assert problems(plan, sent(plan)) == []
+    found = problems(plan, sent(plan), head="c" * 40)
+    assert found == [f"the plan is for {HEAD[:12]}, but this checkout is {'c' * 12}"]
+
+
+def test_a_plan_whose_fingerprint_or_count_does_not_match_its_own_rows_fails_the_merge():
+    """A plan file edited after the plan job, with its fingerprint left as it was, is refused."""
+    plan = planned("one", "two")
+    files = sent(plan)
+    edited = copy.deepcopy(plan)
+    edited["rows"][0]["rule"]["replace"] = "something else"
+    assert problems(edited, files) == ["the plan file does not match its own fingerprint or row count"]
+    miscounted = copy.deepcopy(plan)
+    miscounted["count"] = 0
+    assert problems(miscounted, files) == ["the plan file does not match its own fingerprint or row count"]
+    broken = copy.deepcopy(plan)
+    del broken["run_id"]
+    assert problems(broken, files) == ["the plan file does not match its own fingerprint or row count"]
 
 
 def test_a_clean_run_of_every_shard_passes_the_merge():
@@ -216,7 +238,9 @@ def _merge(tmp_path, plan, files, needs):
         paths[-1].write_text(json.dumps(doc), encoding="utf-8", newline="")
     out = tmp_path / "mutations.json"
     args = argparse.Namespace(plan=plan_file, merge=paths or [tmp_path / "shard-*.json"], json=out)
-    return fresh_runner()._merge(split(), args), out
+    runner = fresh_runner()
+    runner._head = lambda: HEAD  # the merge job's own checkout, as CI has it
+    return runner._merge(split(), args), out
 
 
 def test_the_merge_writes_figures_only_when_every_shard_passed(tmp_path, monkeypatch, capsys):

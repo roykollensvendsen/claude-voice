@@ -936,7 +936,7 @@ def _merge(split: Any, args: argparse.Namespace) -> int:
             sent[index] = doc
         elif doc is not None:
             problems.append(f"{path.name} is not one shard's own file")
-    problems += split.merge_problems(planned, sent, json.loads(os.environ.get("NEEDS") or "{}"))
+    problems += split.merge_problems(planned, sent, json.loads(os.environ.get("NEEDS") or "{}"), _head())
     for problem in problems:
         print(f"mutation: {problem}", file=sys.stderr)  # noqa: T201
     if problems:
