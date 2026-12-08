@@ -38,7 +38,7 @@ def _approved_before(path, *specs):
         record = plugins._record(spec, LISTING)
         record["runs"], record["place"] = _as_before(spec)
         body[spec.name] = record
-    path.write_text(json.dumps(body), encoding="utf-8")
+    path.write_text(json.dumps(body), encoding="utf-8", newline="")
 
 
 def _moved(spec, **changed):
@@ -113,7 +113,7 @@ async def test_the_bridge_gives_the_branch_at_its_start_and_tells_the_owner(tmp_
     listing = plugins.Plugin(on_voice, lambda params: Client(fake)).listing()
     record = plugins._record(on_voice, listing)
     record["runs"], record["place"] = _as_before(on_voice)
-    (tmp_path / "approved.json").write_text(json.dumps({"garage": record}), encoding="utf-8")
+    (tmp_path / "approved.json").write_text(json.dumps({"garage": record}), encoding="utf-8", newline="")
     server = bridge(tmp_path, [on_voice], approve=False, factory=lambda params: Client(fake))
     async with Client(server) as c:
         tools = {t.name for t in (await c.list_tools()).tools}

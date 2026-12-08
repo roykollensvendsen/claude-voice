@@ -21,7 +21,7 @@ MODEL = "claude-placeholder-9-9"
 
 def settings(tmp_path, body=""):
     f = tmp_path / "bridge.toml"
-    f.write_text(body, encoding="utf-8")
+    f.write_text(body, encoding="utf-8", newline="")
     return config.load(f, env={"HOME": str(tmp_path)})
 
 
@@ -164,7 +164,7 @@ def refused_with(m):
 
 def own_settings(tmp_path, model):
     f = tmp_path / "settings.json"
-    f.write_text(json.dumps({"model": model} if model else {}), encoding="utf-8")
+    f.write_text(json.dumps({"model": model} if model else {}), encoding="utf-8", newline="")
     return f
 
 
@@ -183,6 +183,6 @@ def test_no_drift_is_named_unless_both_are_set_and_differ(tmp_path, bridge_model
 
 def test_unreadable_claude_code_settings_are_no_drift(tmp_path):
     bad = tmp_path / "settings.json"
-    bad.write_text("{not json", encoding="utf-8")
+    bad.write_text("{not json", encoding="utf-8", newline="")
     assert doctor.model_drift(MODEL, bad)["ok"]
     assert doctor.model_drift(MODEL, tmp_path / "missing.json")["ok"]

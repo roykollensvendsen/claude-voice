@@ -26,7 +26,7 @@ def test_the_checked_start_carries_the_permission_mode():
 async def test_a_launched_role_record_keeps_the_permission_mode_it_started_in(tmp_path, world, mode):  # noqa: F811
     _, clone, live, table = world
     line = "permission_mode = 'dontAsk'\n" if mode else ""
-    table.write_text(f"[roles.contribute]\nfolder = '{clone}'\n{line}", encoding="utf-8")
+    table.write_text(f"[roles.contribute]\nfolder = '{clone}'\n{line}", encoding="utf-8", newline="")
     ready_clone(world)
     starter = Starter(live)
     async with Client(bridge(tmp_path, world, starter)) as c:

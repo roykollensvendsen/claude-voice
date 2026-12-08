@@ -46,7 +46,7 @@ def reply(to):
 
 def run(tmp_path, entries, active=False, monkeypatch=None):
     transcript = tmp_path / "t.jsonl"
-    transcript.write_text("\n".join(json.dumps(e) for e in entries) + "\n", encoding="utf-8")
+    transcript.write_text("\n".join(json.dumps(e) for e in entries) + "\n", encoding="utf-8", newline="")
     hook = _hook()
     if monkeypatch:
         monkeypatch.setattr(hook, "STATE_DIR", tmp_path / "state")
@@ -146,12 +146,13 @@ def test_a_courier_known_by_its_folder_is_ignored_whatever_its_name(tmp_path, st
     (sessions / "4242.json").write_text(
         json.dumps({"pid": 4242, "cwd": "/tmp/claude-voice-msg-abc", "name": "Owner via stemmen"}),
         encoding="utf-8",
+        newline="",
     )
     hook = _hook()
     state.setattr(hook, "SESSIONS_DIR", sessions)
     entry = peer("Owner via stemmen", "hva skjer?", address="uds:/run/user/1000/cc-socks/4242.sock")
     transcript = tmp_path / "t.jsonl"
-    transcript.write_text(json.dumps(entry) + "\n", encoding="utf-8")
+    transcript.write_text(json.dumps(entry) + "\n", encoding="utf-8", newline="")
     state.setattr(hook, "STATE_DIR", tmp_path / "state")
     out = io.StringIO()
     hook.main(io.StringIO(json.dumps({"session_id": "s", "transcript_path": str(transcript)})), out)
@@ -161,14 +162,16 @@ def test_a_courier_known_by_its_folder_is_ignored_whatever_its_name(tmp_path, st
 def test_the_configured_courier_name_is_ignored_even_after_the_courier_is_gone(tmp_path, state):
     state.delenv("CLAUDE_VOICE_COURIER_NAME", raising=False)  # the hook reads the environment before the file
     env = tmp_path / "env"
-    env.write_text("CLAUDE_VOICE_TOKEN=secret\nCLAUDE_VOICE_COURIER_NAME=Owner via stemmen\n", encoding="utf-8")
+    env.write_text(
+        "CLAUDE_VOICE_TOKEN=secret\nCLAUDE_VOICE_COURIER_NAME=Owner via stemmen\n", encoding="utf-8", newline=""
+    )
     hook = _hook()
     state.setattr(hook, "ENV_FILE", env)
     state.setattr(hook, "SESSIONS_DIR", tmp_path / "no-such-dir")  # the courier's process is gone
     state.setattr(hook, "STATE_DIR", tmp_path / "state")
     transcript = tmp_path / "t.jsonl"
     entry = peer("Owner via stemmen", "hva skjer?", address="uds:/run/user/1000/cc-socks/999.sock")
-    transcript.write_text(json.dumps(entry) + "\n", encoding="utf-8")
+    transcript.write_text(json.dumps(entry) + "\n", encoding="utf-8", newline="")
     out = io.StringIO()
     hook.main(io.StringIO(json.dumps({"session_id": "s", "transcript_path": str(transcript)})), out)
     assert out.getvalue().strip() == ""

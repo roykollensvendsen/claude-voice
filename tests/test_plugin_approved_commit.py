@@ -37,7 +37,7 @@ def test_the_approved_commit_changes_nothing_about_what_runs(tmp_path, kept):
     before = (plugins.approved(GARAGE, approvals), plugins.ready_and_waiting(GARAGE, LISTING, approvals))
     body = plugins.read_approvals(approvals)
     body["garage"].update({"approved_at": 2e9, **kept})
-    approvals.write_text(json.dumps(body), encoding="utf-8")
+    approvals.write_text(json.dumps(body), encoding="utf-8", newline="")
     assert (plugins.approved(GARAGE, approvals), plugins.ready_and_waiting(GARAGE, LISTING, approvals)) == before
 
 
@@ -47,7 +47,7 @@ def test_an_approval_commit_that_is_not_a_commit_is_never_read(tmp_path, kept):
     plugins.approve(GARAGE, LISTING, approvals)
     body = plugins.read_approvals(approvals)
     body["garage"].update(kept)
-    approvals.write_text(json.dumps(body), encoding="utf-8")
+    approvals.write_text(json.dumps(body), encoding="utf-8", newline="")
     assert plugins.approval_of(GARAGE, approvals) == {"commit": None, "approved_at": None}
 
 

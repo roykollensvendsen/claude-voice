@@ -33,7 +33,7 @@ def row(tmp_path, name, state="lost", checked="yes", seen="2026-12-06T10:00+00:0
 def transcript(projects, r):
     path = transcript_files.transcript_path(projects, r.folder, r.conversation)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"cwd": r.folder, "type": "user"}) + "\n", encoding="utf-8")
+    path.write_text(json.dumps({"cwd": r.folder, "type": "user"}) + "\n", encoding="utf-8", newline="")
 
 
 class Machine:
@@ -213,7 +213,7 @@ def test_the_settings_take_a_skip_list_and_the_home_switch(tmp_path):
     from claude_voice import config
 
     f = tmp_path / "c.toml"
-    f.write_text('[recovery]\nskip = ["old-lane"]\nhome = true\n', encoding="utf-8")
+    f.write_text('[recovery]\nskip = ["old-lane"]\nhome = true\n', encoding="utf-8", newline="")
     loaded = config.load(f, env={"HOME": str(tmp_path)}).recovery
     assert (loaded.skip, loaded.home) == (("old-lane",), True)
     assert config.load(None, env={"HOME": str(tmp_path)}).recovery == config.Recovery((), False)
@@ -223,7 +223,7 @@ def test_a_recovery_skip_list_that_is_not_a_list_of_names_is_refused(tmp_path):
     from claude_voice import config
 
     f = tmp_path / "c.toml"
-    f.write_text('[recovery]\nskip = "old-lane"\n', encoding="utf-8")
+    f.write_text('[recovery]\nskip = "old-lane"\n', encoding="utf-8", newline="")
     with pytest.raises(config.ConfigError, match="skip"):
         config.load(f, env={"HOME": str(tmp_path)})
 

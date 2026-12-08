@@ -26,12 +26,12 @@ class Git:
 
 def written(state, seconds_ago, **body):
     at = datetime.fromtimestamp(NOW - seconds_ago, UTC).isoformat(timespec="seconds")
-    (state / restarts.REASON_FILE).write_text(json.dumps({"at": at, **body}), encoding="utf-8")
+    (state / restarts.REASON_FILE).write_text(json.dumps({"at": at, **body}), encoding="utf-8", newline="")
 
 
 def info(state, *, total=3, seen=3, up=3600.0, git=None, env=SYSTEMD):
     if seen is not None:
-        (state / restarts.COUNT_FILE).write_text(str(seen), encoding="utf-8")
+        (state / restarts.COUNT_FILE).write_text(str(seen), encoding="utf-8", newline="")
     return restarts.restart_info(
         state, environ=env, nrestarts=lambda: total, uptime=lambda: up, git=git or Git(), now=lambda: NOW
     )
@@ -48,7 +48,7 @@ def test_a_planned_restart_keeps_what_it_was_for(tmp_path):
     path = restarts.note(tmp_path, "planned", "cli", text="a new plugin")
     body = json.loads(path.read_text(encoding="utf-8"))
     body["at"] = datetime.fromtimestamp(NOW - 5, UTC).isoformat()
-    path.write_text(json.dumps(body), encoding="utf-8")
+    path.write_text(json.dumps(body), encoding="utf-8", newline="")
     record = info(tmp_path)
     assert (record["reason"], record["by"], record["note"]) == ("planned", "cli", "a new plugin")
 
@@ -99,7 +99,7 @@ def test_any_other_start_is_unplanned(tmp_path):
 
 
 def test_changes_counts_the_commits_since_the_last_start(tmp_path):
-    (tmp_path / restarts.COMMIT_FILE).write_text("aaaaaaa", encoding="utf-8")
+    (tmp_path / restarts.COMMIT_FILE).write_text("aaaaaaa", encoding="utf-8", newline="")
     record = info(tmp_path, git=Git(head="bbbbbbb", counts={"aaaaaaa..bbbbbbb": "4"}))
     assert (record["from"], record["to"], record["changes"]) == ("aaaaaaa", "bbbbbbb", 4)
     assert (tmp_path / restarts.COMMIT_FILE).read_text(encoding="utf-8") == "bbbbbbb"

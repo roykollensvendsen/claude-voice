@@ -45,7 +45,9 @@ def test_peer_messages_that_arrive_mid_turn_are_kept_and_other_meta_entries_are_
     ]
     path = tmp_path / project_key_for_directory(cwd) / "sid-1.jsonl"
     path.parent.mkdir(parents=True)
-    path.write_text("".join(json.dumps(x) + "\n" for x in lines) + '{"type": "user", "trunc', encoding="utf-8")
+    path.write_text(
+        "".join(json.dumps(x) + "\n" for x in lines) + '{"type": "user", "trunc', encoding="utf-8", newline=""
+    )
 
     turns = recent_turns(read_raw_transcript("sid-1", cwd, projects_dir=tmp_path), None)
     assert [(t["role"], t["text"]) for t in turns] == [
@@ -61,7 +63,7 @@ def test_a_missing_transcript_reads_as_empty(tmp_path):
 
 
 def write(path, entries, mode="w"):
-    with path.open(mode, encoding="utf-8") as f:
+    with path.open(mode, encoding="utf-8", newline="") as f:
         f.writelines(json.dumps(e) + "\n" for e in entries)
 
 
@@ -95,11 +97,11 @@ def test_a_growing_transcript_is_read_from_where_it_left_off(tmp_path):
     path.parent.mkdir(parents=True)
     write(path, [{"type": "user", "message": {"content": "one"}}])
     assert [m.message["content"] for m in transcripts.read_raw_transcript("g", "/w", tmp_path)] == ["one"]
-    with path.open("a", encoding="utf-8") as f:
+    with path.open("a", encoding="utf-8", newline="") as f:
         f.write(json.dumps({"type": "user", "message": {"content": "two"}}) + "\n")
         f.write('{"type": "user", "message": {"content": "thr')  # still being written
     assert [m.message["content"] for m in transcripts.read_raw_transcript("g", "/w", tmp_path)] == ["one", "two"]
-    with path.open("a", encoding="utf-8") as f:
+    with path.open("a", encoding="utf-8", newline="") as f:
         f.write('ee"}}\n')
     assert [m.message["content"] for m in transcripts.read_raw_transcript("g", "/w", tmp_path)] == [
         "one",
@@ -138,7 +140,7 @@ def test_the_open_question_is_the_newest_unanswered_one_and_odd_lines_are_skippe
     path.parent.mkdir(parents=True)
 
     def add(*lines):
-        with path.open("a", encoding="utf-8") as f:
+        with path.open("a", encoding="utf-8", newline="") as f:
             f.write("".join(line + "\n" for line in lines))
 
     bare = json.dumps({"type": "assistant", "message": {"content": ["a bare string"]}})
@@ -166,7 +168,7 @@ def uses(id_, name="Bash"):
 def transcript_of(tmp_path, *lines):
     path = tmp_path / project_key_for_directory("/w") / "q.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("".join(line + "\n" for line in lines), encoding="utf-8")
+    path.write_text("".join(line + "\n" for line in lines), encoding="utf-8", newline="")
 
 
 def test_a_question_the_session_went_past_is_not_open(tmp_path):
