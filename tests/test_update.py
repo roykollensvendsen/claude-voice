@@ -255,6 +255,7 @@ def test_a_path_in_a_list_or_after_an_equals_sign_is_read_on_its_own(tmp_path, m
     an "="; each piece is a path of its own, and ${HOME} reads the same as $HOME."""
     origin, clone = _with_start_file(tmp_path)
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))  # where Windows finds ~
     _hook_written(clone, written)
     before = git(clone, "rev-parse", "HEAD")
     commit(origin, "b")
