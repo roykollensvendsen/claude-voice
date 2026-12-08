@@ -273,7 +273,7 @@ async def test_a_new_folder_must_be_a_simple_name_under_the_root(tmp_path, world
 
 async def test_an_existing_folder_is_used_as_it_is_and_nothing_is_made(tmp_path, world):
     root, live = world
-    (root / "billing" / "keep.txt").write_text("mine", encoding="utf-8")
+    (root / "billing" / "keep.txt").write_text("mine", encoding="utf-8", newline="")
     async with Client(bridge(tmp_path, world, Starter(live))) as c:
         out = (
             await c.call_tool("start_active_session", {"project": "billing", "name": "b", "create_folder": True})
@@ -286,7 +286,9 @@ def test_trusting_a_folder_marks_only_that_folder_and_keeps_every_other_setting(
 
     config = tmp_path / ".claude.json"
     config.write_text(
-        json.dumps({"theme": "dark", "projects": {"/old": {"hasTrustDialogAccepted": False, "x": 1}}}), encoding="utf-8"
+        json.dumps({"theme": "dark", "projects": {"/old": {"hasTrustDialogAccepted": False, "x": 1}}}),
+        encoding="utf-8",
+        newline="",
     )
     transcripts.trust_folder(tmp_path / "new", config)
     after = json.loads(config.read_text(encoding="utf-8"))
