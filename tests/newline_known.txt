@@ -1,16 +1,6 @@
 tests/test_api.py 1
 tests/test_batch_merge.py 3
-tests/test_box_causes.py 4
-tests/test_budget.py 3
-tests/test_builder_no_merge.py 5
-tests/test_calllog.py 1
-tests/test_calllog_machines.py 1
 tests/test_ci_scope.py 2
-tests/test_claims_bridge.py 1
-tests/test_clean_merged.py 11
-tests/test_cli.py 3
-tests/test_commit_hook.py 1
-tests/test_config.py 8
 tests/test_cv.py 2
 tests/test_decisions.py 1
 tests/test_denials.py 6

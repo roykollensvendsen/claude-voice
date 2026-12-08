@@ -323,7 +323,7 @@ def test_a_role_denied_merges_carries_the_text_denies_of_a_merge(value):
 
 def test_a_role_with_no_upstream_is_denied_merges_on_the_bridges_own(tmp_path, monkeypatch):
     built_in = tmp_path / "roles.toml"
-    built_in.write_text('[roles.b]\ntitle = "b"\nupstream = ""\n', encoding="utf-8")
+    built_in.write_text('[roles.b]\ntitle = "b"\nupstream = ""\n', encoding="utf-8", newline="")
     monkeypatch.setattr(roles, "BUILT_IN", built_in)
     found = roles.load(None)
     assert found["b"]["upstream"] in roles.BATCHED and roles.denies_merges(found["b"])
@@ -331,7 +331,7 @@ def test_a_role_with_no_upstream_is_denied_merges_on_the_bridges_own(tmp_path, m
 
 def test_deny_merges_is_honoured_from_either_roles_file(tmp_path, monkeypatch):
     built_in = tmp_path / "roles.toml"
-    built_in.write_text(f'[roles.b]\nupstream = "{ELSEWHERE}"\ndeny_merges = true\n', encoding="utf-8")
+    built_in.write_text(f'[roles.b]\nupstream = "{ELSEWHERE}"\ndeny_merges = true\n', encoding="utf-8", newline="")
     monkeypatch.setattr(roles, "BUILT_IN", built_in)
     found = roles.load(None)
     assert found["b"]["deny_merges"] is True and roles.denies_merges(found["b"])
@@ -339,9 +339,9 @@ def test_deny_merges_is_honoured_from_either_roles_file(tmp_path, monkeypatch):
 
 def test_merges_is_honoured_only_from_the_owners_own_roles_file(tmp_path, monkeypatch, caplog):
     built_in = tmp_path / "roles.toml"
-    built_in.write_text('[roles.b]\nmerges = true\n[roles.m]\ntitle = "m"\n', encoding="utf-8")
+    built_in.write_text('[roles.b]\nmerges = true\n[roles.m]\ntitle = "m"\n', encoding="utf-8", newline="")
     owners = tmp_path / "own.toml"
-    owners.write_text("[roles.m]\nmerges = true\n", encoding="utf-8")
+    owners.write_text("[roles.m]\nmerges = true\n", encoding="utf-8", newline="")
     monkeypatch.setattr(roles, "BUILT_IN", built_in)
     with caplog.at_level(logging.WARNING):
         found = roles.load(owners)
@@ -353,7 +353,9 @@ def test_the_merge_denies_are_kept_beside_the_files_own_denies(tmp_path, monkeyp
     folder = tmp_path / "roles"
     folder.mkdir()
     own = folder / "b.json"
-    own.write_text(json.dumps({"permissions": {"deny": ["Bash(rm *)"], "allow": ["Read"]}}), encoding="utf-8")
+    own.write_text(
+        json.dumps({"permissions": {"deny": ["Bash(rm *)"], "allow": ["Read"]}}), encoding="utf-8", newline=""
+    )
     monkeypatch.setattr(roles, "SETTINGS_DIR", folder)
     import hashlib
 
