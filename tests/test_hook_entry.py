@@ -342,7 +342,7 @@ def test_clone_settings_that_cannot_be_opened_are_named_too(tmp_path):
 
 
 def test_the_session_hook_and_a_roles_guard_start_the_very_same_file():
-    """hook-check and the doctor read the start file from the session hook alone; that covers
+    """`permissions --check` and the doctor read the start file from the session hook alone; that covers
     each role's guard only while both commands name one file."""
     guard = hook_entry.start_path(GUARD_COMMAND, "guard")
     assert guard is not None and hook_entry.start_path(SESSION_COMMAND, "session") == guard

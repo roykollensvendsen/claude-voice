@@ -40,6 +40,7 @@ COMMANDS: tuple[str, ...] = (
     "decisions",
     "boxes",
     "phone-hook",
+    "page-secret",
 )
 
 SIGN_IN = (
