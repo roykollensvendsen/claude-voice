@@ -61,14 +61,14 @@ def bridge(tmp_path, pids, percent, deliver, **extra):
     in a folder of its own, so its folder differs from the manager's. `extra` goes to build_server."""
     root = tmp_path / "src"
     (root / "acme" / ".claude").mkdir(parents=True)
-    (root / "acme" / ".claude" / "org.toml").write_text(ORG, encoding="utf-8")
+    (root / "acme" / ".claude" / "org.toml").write_text(ORG, encoding="utf-8", newline="")
     lane = root / "acme" / "lane"
     lane.mkdir()
     live = tmp_path / "live"
     live.mkdir()
     for pid, name, cwd in zip(pids, ("acme-boss", "lane-a"), (root / "acme", lane), strict=True):
         record = {"pid": pid, "sessionId": f"{name}-id", "cwd": str(cwd), "name": name, "status": "idle"}
-        (live / f"{pid}.json").write_text(json.dumps(record), encoding="utf-8")
+        (live / f"{pid}.json").write_text(json.dumps(record), encoding="utf-8", newline="")
     folders = [
         {"folder": "-somebody-else", "mb": 9000},
         {"folder": temp_disk.folder_for(str(lane)), "mb": 3000},
