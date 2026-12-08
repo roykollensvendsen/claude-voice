@@ -139,7 +139,7 @@ def _note_crash(kind: str, hook: str, session: str) -> None:
         if not os.path.isabs(path):
             return
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with os.fdopen(os.open(path, LOG_FLAGS, 0o600), "a", encoding="utf-8") as out:
+        with os.fdopen(os.open(path, LOG_FLAGS, 0o600), "a", encoding="utf-8", newline="") as out:
             out.write(json.dumps(line) + "\n")
 
 

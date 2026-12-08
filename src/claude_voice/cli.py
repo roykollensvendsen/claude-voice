@@ -325,7 +325,7 @@ def page_secret_command(action: str, env: Mapping[str, str], terminal: str | Non
         sys.stdout.write((problem or "the page secret is in place") + "\n")
         return 1 if problem else 0
     try:
-        out = open(terminal or TERMINAL, "w", encoding="utf-8")  # noqa: SIM115 - closed below
+        out = open(terminal or TERMINAL, "w", encoding="utf-8")  # noqa: SIM115 - closed below  # newline: a terminal
     except OSError:
         sys.stderr.write(f"claude-voice: `{page_secret.NEW}` runs only in a terminal the owner types in\n")
         return 1
