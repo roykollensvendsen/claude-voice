@@ -22,7 +22,7 @@ def transcript(tmp_path, folder, lines):
     projects = tmp_path / "projects"
     path = transcript_files.transcript_path(projects, folder, CONVERSATION)
     path.parent.mkdir(parents=True)
-    path.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+    path.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8", newline="")
     return projects
 
 
@@ -55,7 +55,7 @@ def test_only_compact_boundaries_are_counted(tmp_path):
 def test_a_transcript_that_is_not_a_plain_file_is_not_read(tmp_path):
     folder = str(tmp_path / "work")
     elsewhere = tmp_path / "elsewhere.jsonl"
-    elsewhere.write_text(json.dumps(turn()) + "\n", encoding="utf-8")
+    elsewhere.write_text(json.dumps(turn()) + "\n", encoding="utf-8", newline="")
     projects = tmp_path / "projects"
     path = transcript_files.transcript_path(projects, folder, CONVERSATION)
     path.parent.mkdir(parents=True)
@@ -72,7 +72,7 @@ def test_a_broken_line_is_skipped_and_the_rest_still_count(tmp_path):
     folder = str(tmp_path / "work")
     projects = transcript(tmp_path, folder, [turn(), boundary()])
     path = transcript_files.transcript_path(projects, folder, CONVERSATION)
-    with path.open("a", encoding="utf-8") as more:
+    with path.open("a", encoding="utf-8", newline="") as more:
         more.write("{not json\n[1, 2]\n")
         more.write(json.dumps(boundary()) + "\n")
 
