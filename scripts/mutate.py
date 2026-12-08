@@ -250,7 +250,7 @@ VOICE_CHECKS = ROOT / "packages" / "voice-checks" / "src" / "voice_checks"
 MARKER: re.Pattern[str] = _load(VOICE_CHECKS / "left_behind.py").MARKER
 
 #: What judges a mutation run, beside the gate files. A change to one runs the whole table.
-JUDGES = ("scripts/mutate.py", "scripts/ratchet.py", "tests/conftest.py", "tests/fakes*.py")
+JUDGES = ("scripts/mutate.py", "scripts/shards.py", "scripts/ratchet.py", "tests/conftest.py", "tests/fakes*.py")
 #: Gate paths that select only their own rules: a row selects itself, and a script its rules.
 OWN_RULES_ONLY = ("**/scripts/mutations/**", "scripts/**")
 
@@ -662,6 +662,10 @@ def _checked(parser: argparse.ArgumentParser) -> argparse.Namespace:
         parser.error("--files-changed-since runs a selection: not with --changed-since, and it writes no evidence")
     if args.row is not None:
         _check_one_row(parser, args)
+    if args.plan is not None:
+        _check_sharded(parser, args)
+    elif args.shard or args.merge:
+        parser.error("--shard and --merge need --plan, the file the plan step wrote")
     return args
 
 
@@ -742,7 +746,36 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--row", metavar="NAME", help="run only the row with this name, to prove its test before a push"
     )
+    parser.add_argument(
+        "--plan",
+        type=pathlib.Path,
+        metavar="FILE",
+        help="the shard plan: written with --files-changed-since, read with --shard or --merge",
+    )
+    parser.add_argument("--shards", type=int, default=6, help="with --plan, how many shards the rows are dealt to")
+    parser.add_argument("--shard", metavar="I/N", help="run shard I of N from --plan; --json is its file")
+    parser.add_argument(
+        "--merge",
+        type=pathlib.Path,
+        nargs="+",
+        metavar="SHARD_FILE",
+        help="judge every shard's file against --plan; --json gets the figures of one run",
+    )
     return parser
+
+
+def _check_sharded(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    """A sharded run is one of three steps, each with only the options it reads."""
+    if args.shard and args.merge:
+        parser.error("--shard runs one shard and --merge judges them all; give one")
+    if args.changed_since or args.write or args.row is not None:
+        parser.error("--plan is CI's split run; drop --changed-since, --write and --row")
+    if (args.shard or args.merge) and (args.json is None or args.files_changed_since is not None):
+        parser.error("--shard and --merge read the plan's selection and need --json to write to")
+    if not (args.shard or args.merge) and args.files_changed_since is None:
+        parser.error("--plan alone writes the plan, from --files-changed-since")
+    if args.shards < 1:
+        parser.error("--shards takes one or more")
 
 
 def main() -> int:
@@ -753,6 +786,8 @@ def main() -> int:
     stop_cleanly()
     repair()
     sweep()
+    if args.plan is not None:
+        return _sharded(args)
     if args.files_changed_since is not None and _unnamed_removals(args.files_changed_since):
         return 1
     chosen = _chosen(args.changed_since, args.files_changed_since, args.follow_source_imports)
@@ -777,6 +812,117 @@ def _none_to_run(args: argparse.Namespace) -> int:
         return 0
     # A scaffolded repository starts with a table of comments and no rows.
     print(f"no rules in {ROWS.relative_to(ROOT).as_posix()} yet; add one file per rule the code enforces")  # noqa: T201
+    return 0
+
+
+def _split() -> Any:
+    """The shard rules, read from disk afresh, as a row of their own may have switched one off."""
+    spec = importlib.util.spec_from_file_location("mutation_shards", ROOT / "scripts/shards.py")
+    assert spec is not None and spec.loader is not None  # noqa: S101 - the file sits beside this one
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _head() -> str:
+    """The commit this checkout stands on."""
+    return _git(ROOT, "rev-parse", "HEAD").stdout.strip()
+
+
+def _sharded(args: argparse.Namespace) -> int:
+    """One of the three steps of CI's split run: the plan, one shard, or the merge."""
+    split = _split()
+    if args.merge:
+        return _merge(split, args)
+    if args.shard:
+        return _shard(split, args)
+    return _plan(split, args)
+
+
+def _plan(split: Any, args: argparse.Namespace) -> int:
+    """Select the rows once, deal them to the shards, and write the plan every shard reads."""
+    since = args.files_changed_since
+    if _unnamed_removals(since):
+        return 1
+    chosen = in_order(select_since(since, follow_sources=args.follow_source_imports))
+    rows = split.keyed([(str(row_path(rule)), rule) for rule in chosen])
+    run = f"{os.environ.get('GITHUB_RUN_ID', 'local')}.{os.environ.get('GITHUB_RUN_ATTEMPT', '1')}"
+    planned = split.plan(rows, since, _head(), args.shards, run, SELF)
+    args.plan.write_text(json.dumps(planned, indent=2) + "\n", encoding="utf-8")
+    out = os.environ.get("GITHUB_OUTPUT")
+    if out:
+        with pathlib.Path(out).open("a", encoding="utf-8") as page:
+            page.write("".join(f"{line}\n" for line in split.outputs(planned)))
+    print(f"planned {planned['count']} rows in {args.shards} shards")  # noqa: T201
+    return 0
+
+
+def _shard(split: Any, args: argparse.Namespace) -> int:
+    """Run one shard's own rows, on the plan's commit only, and write its file once all are back."""
+    planned = json.loads(args.plan.read_text(encoding="utf-8"))
+    found = re.fullmatch(r"(\d+)/(\d+)", args.shard)
+    if not found or int(found[2]) != planned["shards"] or int(found[1]) >= planned["shards"]:
+        raise SystemExit(f"--shard {args.shard} is not one of the plan's {planned['shards']} shards")
+    problem = split.head_problem(planned, _head())
+    if problem:
+        raise SystemExit(problem)
+    index = int(found[1])
+    rules = split.shard_rows(planned, index)
+    results, bad_rows, lost = _run_rules(rules)
+    failing = _tally(results, bad_rows, lost)
+    rows = _statuses(planned["lists"][index], rules, results, bad_rows, lost)
+    args.json.write_text(json.dumps(split.shard_file(planned, index, rows), indent=2) + "\n", encoding="utf-8")
+    return 1 if failing else 0
+
+
+def _statuses(keys: list[str], rules: list[dict], results: list[Result], bad: list[str], lost: list[str]) -> list[dict]:
+    """Each of a shard's rows with what became of it, in the shard's order."""
+    ran = {result[0]: result for result in results}
+    rows = []
+    for key, rule in zip(keys, rules, strict=True):
+        row: dict[str, Any] = {"key": key, "name": rule["name"], "file": rule["file"]}
+        if rule["name"] in bad:
+            row["status"] = "BROKEN"
+        elif rule["name"] in ran:
+            _, _, count, own, by_own = ran[rule["name"]]
+            verdict = "KILLED" if by_own else ("BY LUCK" if count else "SURVIVED")
+            row |= {"tests_red": count, "own_test": own, "own_test_red": by_own}
+            row["status"] = "CHANGED" if rule["file"] in lost else verdict
+        rows.append(row)
+    return rows
+
+
+def _shard_doc(path: pathlib.Path) -> Any:
+    """One shard's file as sent, or None when it is missing or not JSON."""
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _merge(split: Any, args: argparse.Namespace) -> int:
+    """Judge every shard's file against the plan; write one run's figures only when all pass."""
+    planned = _shard_doc(args.plan)
+    if not isinstance(planned, dict):
+        print("mutation: there is no plan; the plan job's log says why", file=sys.stderr)  # noqa: T201
+        return 1
+    sent: dict[int, Any] = {}
+    problems = []
+    for path in args.merge:
+        doc = _shard_doc(path)
+        index = doc.get("index") if isinstance(doc, dict) else None
+        if isinstance(index, int) and index not in sent:
+            sent[index] = doc
+        elif doc is not None:
+            problems.append(f"{path.name} is not one shard's own file")
+    problems += split.merge_problems(planned, sent, json.loads(os.environ.get("NEEDS") or "{}"))
+    for problem in problems:
+        print(f"mutation: {problem}", file=sys.stderr)  # noqa: T201
+    if problems:
+        return 1
+    results = split.results(planned, sent)
+    _tally(results, [], [])
+    publish(args.json, results)
     return 0
 
 

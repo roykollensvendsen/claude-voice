@@ -1,0 +1,5 @@
+[[rule]]
+name = "a shard runs only the plan's rows, by position"
+file = "scripts/shards.py"
+find = '^\s*return \[by_key\[key\] for key in planned\["lists"\]\[index\]\]$'
+replace = 'return list(by_key.values())'

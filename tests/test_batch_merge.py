@@ -241,7 +241,8 @@ def test_main_requires_of_a_batch_every_job_its_pull_request_checks_run():
     for flow in ("checks.yml", "red-first.yml"):
         body = (flows / flow).read_text(encoding="utf-8").split("\njobs:\n", 1)[1]
         names |= set(re.findall(r"^  ([\w-]+):$", body, flags=re.MULTILINE))
-    names -= {"dependabot-batch", "mutation-weekly", "mutation-issues", "checks"}
+    # quality judges the mutation plan and shards, which a full run may skip
+    names -= {"dependabot-batch", "mutation-weekly", "mutation-issues", "checks", "mutation-plan", "mutation-shard"}
     assert batch.BATCH_REQUIRED == names | {"checks (3.12)", "checks (3.13)"}
 
 

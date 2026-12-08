@@ -139,19 +139,102 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: python3 scripts/clean_install.py
 
+  # The mutation run, split (mutation-shards-v1). This job selects the rules the change reaches
+  # once, judges removed rows, and deals the rows to six shards in a plan every shard reads.
+  # It runs when quality runs. Quality judges it and the shards, so the gate doesn't list them.
+  mutation-plan:
+    needs: scope
+    if: ${{ !cancelled() && github.event_name != 'schedule' && needs.scope.outputs.quality != 'false' }}
+    runs-on: ubuntu-latest
+    # No time limit, on purpose: a selection cut short proves nothing.
+    permissions:
+      contents: read
+    outputs:
+      count: ${{ steps.plan.outputs.count }}
+      head: ${{ steps.plan.outputs.head }}
+      size: ${{ steps.plan.outputs.size }}
+      shards: ${{ steps.plan.outputs.shards }}
+    env:
+      SHARDS: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0         # the selection reads every change since the base
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+          version: "0.12.13"
+          python-version: "3.12"
+      - run: uv sync --locked --all-extras
+      # Each run mutates only the rules its change reaches since its own base: the pull
+      # request's base, or for a push the commit main was at before it (batch-only-checks v1.3).
+      - name: The rows each shard runs
+        id: plan
+        env:                     # the pull request's text, for its Row removed lines
+          ROWS_REMOVED: ${{ github.event.pull_request.body }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: uv run python scripts/mutate.py --plan "$RUNNER_TEMP/plan.json" --files-changed-since "$BASE" --shards "$SHARDS"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-plan
+          path: ${{ runner.temp }}/plan.json
+
+  # Each shard runs exactly its own rows from the plan, on the plan's commit, and sends one file.
+  # One failing shard stops none of the others. With no row planned, no shard runs.
+  mutation-shard:
+    needs: mutation-plan
+    if: ${{ !cancelled() && needs.mutation-plan.result == 'success' && needs.mutation-plan.outputs.count != '0' }}
+    runs-on: ubuntu-latest
+    # No time limit, on purpose: a shard holds part of the mutation run, and a run cut short
+    # proves nothing. Never cap it; remove a cap rather than raise it.
+    permissions:
+      contents: read
+      actions: read              # to fetch this run's plan
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.mutation-plan.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.mutation-plan.outputs.head }}
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+          version: "0.12.13"
+          python-version: "3.12"
+      - run: uv sync --locked --all-extras
+      - name: This run's plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name mutation-plan --dir "$RUNNER_TEMP/plan"
+      - name: This shard's rows
+        env:
+          SHARD: ${{ matrix.shard }}/${{ needs.mutation-plan.outputs.size }}
+          OUT: ${{ runner.temp }}/shard-${{ matrix.shard }}.json
+        run: uv run python scripts/mutate.py --plan "$RUNNER_TEMP/plan/plan.json" --shard "$SHARD" --json "$OUT"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/shard-${{ matrix.shard }}.json
+          if-no-files-found: ignore
+
   quality:
     # The ratchet compares with a base, and a nightly run has none, so it never runs at night.
     # A member leaves it out: the mutation run and the ratchet run once, on the batch of
     # approved pull requests (an integration/ branch) that main takes them in. Every full run
-    # runs it. When the scope job failed, its outputs are empty, and quality runs.
-    needs: scope
+    # runs it. When the scope job failed, its outputs are empty, and quality runs. It runs
+    # when a shard failed too, so that failure is judged here and never reads as skipped.
+    needs: [scope, mutation-plan, mutation-shard]
     if: ${{ !cancelled() && github.event_name != 'schedule' && needs.scope.outputs.quality != 'false' }}
     runs-on: ubuntu-latest
-    # No time limit, on purpose: this job holds the mutation run, which grows with every rule,
-    # and a run cut short proves nothing. Never cap it; remove a cap rather than raise it.
+    # No time limit, on purpose: this job holds the suite, and a run cut short proves nothing.
+    # Never cap it; remove a cap rather than raise it.
     permissions:
       contents: read
-      actions: read              # to fetch the levels main kept with its own run
+      actions: read              # to fetch the levels main kept, and this run's shard files
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -175,18 +258,33 @@ jobs:
               && break
           done
           ls "$RUNNER_TEMP/base" 2>/dev/null || echo "Main kept no levels for $BASE; the ratchet will measure it."
-      # Every run mutates only the rules its change reaches since its own base: the pull
-      # request's base, or for a push the commit main was at before it (batch-only-checks v1.3).
-      # Each selected rule must be killed; no total is compared. The whole table runs weekly.
+      # The shards' files, fetched by their exact names, judged against the plan. The merge fails
+      # unless every shard came back complete, from this plan and commit, with every row killed by
+      # its own test; only then does it write one run's figures. The whole table runs weekly.
+      - name: The mutation shards, merged
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEEDS: ${{ toJSON(needs) }}
+          SHARDS: ${{ needs.mutation-plan.outputs.shards }}
+          MUTATIONS: ${{ runner.temp }}/mutations.json
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name mutation-plan --dir "$RUNNER_TEMP/plan" \
+            || echo "This run kept no plan."
+          for i in $(echo "$SHARDS" | tr -d '[],'); do
+            gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "mutation-shard-$i" --dir "$RUNNER_TEMP/shards" \
+              || echo "Shard $i sent no file."
+          done
+          uv run python scripts/mutate.py --plan "$RUNNER_TEMP/plan/plan.json" \
+            --merge "$RUNNER_TEMP"/shards/shard-*.json --json "$MUTATIONS"
+      # Each selected rule must be killed; no total is compared (batch-only-checks v1.3).
       - name: The quality ratchet
-        env:                     # the pull request's text, for its Ratchet-Exception and Row removed lines
+        env:                     # the pull request's text, for its Ratchet-Exception lines
           RATCHET_EXCEPTIONS: ${{ github.event.pull_request.body }}
-          ROWS_REMOVED: ${{ github.event.pull_request.body }}
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           LEVELS: ${{ runner.temp }}/base/levels.json
           OUT: ${{ runner.temp }}/levels.json
           MUTATIONS: ${{ runner.temp }}/mutations.json
-        run: uv run python scripts/ratchet.py check --mutation selected --base "$BASE" --levels "$LEVELS" --out "$OUT" --mutations "$MUTATIONS"
+        run: uv run python scripts/ratchet.py check --mutation merged --base "$BASE" --levels "$LEVELS" --out "$OUT" --mutations "$MUTATIONS"
       - name: Keep main's levels with this run
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !cancelled()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

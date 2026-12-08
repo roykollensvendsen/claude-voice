@@ -1,0 +1,5 @@
+[[rule]]
+name = "the merged figures are shaped as one run's"
+file = "scripts/shards.py"
+find = '^\s*return \[\(row\["name"\], row\["file"\], row\["tests_red"\], row\["own_test"\], row\["own_test_red"\]\) for row in ran\]$'
+replace = 'return [tuple(row.values()) for row in ran]'

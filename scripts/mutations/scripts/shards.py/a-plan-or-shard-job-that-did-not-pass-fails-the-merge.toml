@@ -1,0 +1,5 @@
+[[rule]]
+name = "a plan or shard job that did not pass fails the merge"
+file = "scripts/shards.py"
+find = '^\s*if plan_said != "success":$'
+replace = 'if False:'
