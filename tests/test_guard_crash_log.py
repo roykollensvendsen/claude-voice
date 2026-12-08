@@ -76,6 +76,23 @@ def test_a_guard_crash_line_that_cannot_be_written_never_undoes_the_refusal(tmp_
     assert not (tmp_path / ".local").exists()
 
 
+@pytest.mark.crash_path
+def test_a_hook_crash_line_with_no_home_folder_is_skipped(no_home_folder, tmp_path, monkeypatch):
+    """Both hooks that write through crash_line: the refusal stands, and no folder named ~ appears."""
+    from claude_voice import session_hook
+
+    monkeypatch.setattr(guard, "decide", _boom)
+    said = guard.answer(_hook_input(tmp_path), UPSTREAM)["hookSpecificOutput"]
+    crash_refused(said, "RuntimeError")
+    assert said["permissionDecisionReason"] == guard.CRASH_REFUSED.format(kind="RuntimeError")
+    monkeypatch.setattr(session_hook, "decision", _boom)
+    call = {"tool_name": "Bash", "session_id": "s1", "cwd": str(tmp_path), "tool_input": {"command": "ls"}}
+    said = session_hook.answer(call, tmp_root=tmp_path, repos=[], terms=None)["hookSpecificOutput"]
+    crash_refused(said, "RuntimeError")
+    assert said["permissionDecisionReason"] == session_hook.CRASH_REFUSED.format(kind="RuntimeError")
+    assert not (tmp_path / "~").exists()
+
+
 def test_the_guard_writes_the_line_the_session_hook_writes_to_the_log_the_bridge_reads():
     assert Path(crash_line.BOX_LOG) == boxes.LOG
     assert not hasattr(guard, "BOX_LOG") and not hasattr(guard, "CRASH_CAUSE")  # the one writer holds both

@@ -279,3 +279,20 @@ def no_real_claude_sign_in(monkeypatch):
     from claude_voice import work
 
     monkeypatch.setattr(work, "read_login_expiry", lambda: None)
+
+
+def _no_entry(uid):
+    raise KeyError(uid)
+
+
+@pytest.fixture
+def no_home_folder(tmp_path, monkeypatch):
+    """No home folder to be found, on Windows or Linux, with the work done from tmp_path."""
+    for name in ("HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH"):
+        monkeypatch.delenv(name, raising=False)
+    if sys.platform != "win32":
+        import pwd
+
+        monkeypatch.setattr(pwd, "getpwuid", _no_entry)
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
