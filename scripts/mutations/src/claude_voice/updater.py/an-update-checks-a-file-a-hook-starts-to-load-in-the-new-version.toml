@@ -1,0 +1,5 @@
+[[rule]]
+name = "an update checks a file a hook starts to load in the new version"
+file = "src/claude_voice/updater.py"
+find = 'todo \+= _named_loads\(read\(name\) or "", present\)'
+replace = 'todo += []'
