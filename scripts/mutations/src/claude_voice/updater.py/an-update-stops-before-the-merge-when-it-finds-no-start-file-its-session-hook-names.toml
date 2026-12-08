@@ -1,0 +1,5 @@
+[[rule]]
+name = "an update stops before the merge when it finds no start file its session hook names"
+file = "src/claude_voice/updater.py"
+find = '^    if not start:$'
+replace = '    if False:'
