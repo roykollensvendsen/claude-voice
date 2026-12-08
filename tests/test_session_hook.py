@@ -20,6 +20,7 @@ from types import SimpleNamespace
 
 import pytest
 from crash_guard import crash_refused
+from homes import point_home
 
 from claude_voice import session_hook
 
@@ -206,8 +207,7 @@ def _broken(command: str) -> str:
 @pytest.mark.parametrize("broken", [False, True])
 def test_choosing_the_reason_never_undoes_a_refusal(tmp_root, tmp_path, monkeypatch, broken):
     """Checked by the reason and the box log too: the hook's crash net would refuse here as well."""
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("USERPROFILE", str(tmp_path))  # where Windows looks for `~`
+    point_home(monkeypatch, tmp_path)
     if broken:
         monkeypatch.setattr(session_hook, "_deny_reason", _broken)
     hook_input = {"tool_name": "Bash", "session_id": SID, "cwd": "/", "tool_input": {"command": ""}}
@@ -951,7 +951,7 @@ def test_a_body_file_under_the_config_folder_is_asked_about(tmp_root, terms, tmp
     subprocess.run(["git", "init", "-q", str(config)], check=True)
     (config / "notes.md").write_text("A tracked note.\n", encoding="utf-8")
     subprocess.run(["git", "-C", str(config), "add", "notes.md"], check=True)
-    monkeypatch.setenv("HOME", str(home))
+    point_home(monkeypatch, home)
     assert decide(f"gh issue comment 5 -F {config / 'notes.md'} -R acme/garage", tmp_root, terms) == "ask"
     assert decide(f'gh issue create -R acme/garage -t "Door" -F {config / "notes.md"}', tmp_root, terms) == "ask"
 
@@ -963,8 +963,7 @@ def test_an_asked_comment_or_close_says_what_passes(tmp_root, monkeypatch, tmp_p
 
 def asked_reason(command: str, tmp_root: Path, monkeypatch, tmp_path: Path) -> str:
     """The reason the hook gives for asking, checked to be a real ask and not a crash refusal."""
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("USERPROFILE", str(tmp_path))  # where Windows looks for `~`
+    point_home(monkeypatch, tmp_path)
     hook_input = {"tool_name": "Bash", "session_id": SID, "cwd": "/", "tool_input": {"command": command}}
     said = session_hook.answer(hook_input, tmp_root=tmp_root, repos=OWN, terms=None)["hookSpecificOutput"]
     assert said["permissionDecision"] == "ask"

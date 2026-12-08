@@ -6,6 +6,7 @@ import sys
 import tomllib
 
 import pytest
+from homes import point_home
 from test_install import bridge_file, env, git, home_file, plugin_config
 
 from claude_voice import cli, plugin_tip, plugins
@@ -50,7 +51,7 @@ def home(tmp_path, monkeypatch):
     """A home of its own, and no terminal: the session runs this, not the owner."""
     folder = tmp_path / "home"
     folder.mkdir()
-    monkeypatch.setenv("HOME", str(folder))
+    point_home(monkeypatch, folder)
     monkeypatch.setattr(cli, "_terminal", lambda env: False)
     monkeypatch.setattr(plugins, "APPROVALS", folder / ".config/claude-voice/plugins-approved.json")
     # GitHub agrees with the checkout: its branch's tip is the commit the checkout has out.
