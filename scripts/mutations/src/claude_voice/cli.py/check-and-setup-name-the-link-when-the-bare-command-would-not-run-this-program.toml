@@ -1,0 +1,5 @@
+[[rule]]
+name = "check and setup name the link when the bare command would not run this program"
+file = "src/claude_voice/cli.py"
+find = 'unlinked = invocation\.off_path\(\)'
+replace = 'unlinked = None'

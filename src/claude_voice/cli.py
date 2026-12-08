@@ -132,6 +132,15 @@ def checks(
         unusable, said = _page_secret_state(env)
         # RULE: health and check name the command that makes the page secret
         add("page_secret", unusable is None, said, page_secret.NEW, False)
+    unlinked = invocation.off_path()
+    # RULE: check and setup name the link when the bare command would not run this program
+    add(
+        "on_path",
+        unlinked is None,
+        unlinked[0] if unlinked else f"{invocation.NAME} on the search path is this program",
+        unlinked[1] if unlinked else "",
+        required=False,
+    )
     for problem in env_file(env):
         # RULE: a misread env file line is a warning and never stops the check
         add("env_file", False, problem.detail, problem.fix, required=False)
