@@ -38,7 +38,7 @@ def test_two_mutations_never_share_a_bytecode_cache(tmp_path, monkeypatch):
     )
     monkeypatch.setattr(mutate, "ROOT", project)
     monkeypatch.setattr(mutate, "MUTATE_TMP", tmp_path / "mutate-tmp")
-    assert mutate.run_suite() == (0, [])
+    assert mutate.run_suite() == (0, [], [])
     assert sorted(p.name for p in project.rglob("__pycache__")) == []
 
 
@@ -49,7 +49,23 @@ def test_a_coloured_failure_line_is_still_attributed(tmp_path, monkeypatch):
     monkeypatch.setattr(
         mutate.subprocess, "run", lambda *_a, **_k: subprocess.CompletedProcess([], 1, stdout=coloured, stderr="")
     )
-    assert mutate.run_suite() == (1, ["test_it"])
+    assert mutate.run_suite() == (1, ["test_it"], [])
+
+
+def test_failures_and_errors_both_count_as_tests_gone_red(tmp_path, monkeypatch):
+    """A test that failed only at teardown, or a file that could not load, is on an ERROR line."""
+    mutate = fresh_runner()
+    printed = (
+        "FAILED tests/test_x.py::test_it - assert 1 failed\n"
+        "ERROR tests/test_x.py::test_other - teardown\n"
+        "ERROR tests/test_y.py - ImportError\n"
+        "1 failed, 1 passed, 2 errors in 0.1s\n"
+    )
+    monkeypatch.setattr(mutate, "MUTATE_TMP", tmp_path / "mutate-tmp")
+    monkeypatch.setattr(
+        mutate.subprocess, "run", lambda *_a, **_k: subprocess.CompletedProcess([], 1, stdout=printed, stderr="")
+    )
+    assert mutate.run_suite() == (3, ["test_it"], ["tests/test_x.py::test_other", "tests/test_y.py"])
 
 
 def test_an_empty_rule_table_is_not_a_crash(tmp_path, monkeypatch, capsys):

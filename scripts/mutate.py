@@ -580,8 +580,9 @@ def files_naming(test: str) -> list[str]:
     return found
 
 
-def run_suite(targets: list[str] | None = None) -> tuple[int, list[str]]:
-    """Run the tests (only `targets` when given) and give back how many failed, and which ones."""
+def run_suite(targets: list[str] | None = None) -> tuple[int, list[str], list[str]]:
+    """Run the tests (only `targets` when given) and give back how many went red, the names of
+    those that failed, and what each ERROR line names: a test at setup or teardown, or a file."""
     # Two mutations that replace equal-length text leave files of identical
     # size, and CPython validates a cached .pyc from the source's modification
     # time and size -- both at one-second resolution. Inside the same second
@@ -625,9 +626,27 @@ def run_suite(targets: list[str] | None = None) -> tuple[int, list[str]]:
     # turns colour back on, which would otherwise make every kill unattributable.
     # RULE: a coloured failure line is still attributed
     plain = ANSI.sub("", r.stdout)
-    m = re.search(r"(\d+) (?:failed|error)", plain)
+    return outcome(plain)
+
+
+def outcome(plain: str) -> tuple[int, list[str], list[str]]:
+    """What a quiet pytest run printed, read as how many went red, which failed, and which errored.
+
+    A test can go red at setup or teardown, and a test file can fail to load: pytest names each
+    of those on an ERROR line, not a FAILED one. Both count, and both are kept, so a rule whose
+    own test only errored is named as such instead of being taken for another test's kill.
+    """
+    summary = next((line for line in reversed(plain.splitlines()) if line.strip()), "")
+    # RULE: failures and errors both count as tests gone red
+    red = sum(int(n) for n in re.findall(r"(\d+) (?:failed|errors?)\b", summary))
     failed = re.findall(r"^FAILED (\S+)", plain, re.MULTILINE)
-    return int(m.group(1)) if m else 0, [f.split("::")[-1].split("[")[0] for f in failed]
+    errored = re.findall(r"^ERROR (\S+)", plain, re.MULTILINE)
+    return red, [_test_name(f) for f in failed], errored
+
+
+def _test_name(test_id: str) -> str:
+    """A test's own name from its pytest id: no file, no class and no parameters."""
+    return test_id.split("::")[-1].split("[")[0]
 
 
 def stop_cleanly() -> None:
@@ -812,12 +831,12 @@ def _run_rules(rules: list[dict]) -> tuple[list[Result], list[str], list[str]]:
             standing = (path, text, mutated)
             # Only the files holding the rule's own test: the suite once per rule outgrew
             # the time the check has. A rule with no test of its own runs the whole suite.
-            count, failed = run_suite(files_naming(test_name_for(rule["name"])))
+            ran = run_suite(files_naming(test_name_for(rule["name"])))
             if not restore(path, text, mutated):
                 lost.append(rule["file"])
             standing = None
             RECOVERY.unlink(missing_ok=True)
-            results.append(_judged(rule, count, failed))
+            results.append(_judged(rule, *ran))
     finally:
         if standing is not None:
             restore(*standing)
@@ -837,13 +856,19 @@ def _mutated_or_fault(text: str, rule: dict) -> tuple[str, str | None]:
     return mutated, None
 
 
-def _judged(rule: dict, count: int, failed: list[str]) -> Result:
-    """One rule's result, said as its verdict."""
+def _judged(rule: dict, count: int, failed: list[str], errored: list[str]) -> Result:
+    """One rule's result, said as its verdict; when its own test did not fail, what did."""
     # A kill by some other test is not evidence about this rule.
     own = test_name_for(rule["name"])
-    by_its_own = own in failed
+    # RULE: a rule's own test that errors at setup or teardown still kills it, and is named so
+    only_errored = own not in failed and own in [_test_name(e) for e in errored if "::" in e]
+    by_its_own = own in failed or only_errored
     verdict = "KILLED  " if by_its_own else ("BY LUCK " if count else "SURVIVED")
-    print(f"{verdict} {rule['name']}: {count}")  # noqa: T201
+    said = " (its own test errored at setup or teardown)" if only_errored else ""
+    print(f"{verdict} {rule['name']}: {count}{said}")  # noqa: T201
+    if not by_its_own:
+        # RULE: a rule its own test did not kill shows what failed and what errored
+        print(f"         failed: {', '.join(failed) or 'none'}; errors: {', '.join(errored) or 'none'}")  # noqa: T201
     return (rule["name"], rule["file"], count, own, by_its_own)
 
 
