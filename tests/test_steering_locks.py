@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from homes import point_home
 
 from claude_voice import session_hook, steering
 
@@ -81,7 +82,7 @@ def test_a_shell_write_to_a_tracked_file_that_steers_is_asked(repo, home, name, 
 @pytest.mark.parametrize("name", ["skills/s/SKILL.md", "CLAUDE.md", "agents/a.md", "commands/a.md", "rules/a.md"])
 @pytest.mark.parametrize("form", ["~/.claude/{}", "$HOME/.claude/{}", "{home}/.claude/{}"])
 def test_every_steering_file_at_home_is_refused(repo, home, name, form, monkeypatch):
-    monkeypatch.setenv("HOME", str(home))
+    point_home(monkeypatch, home)
     # The shell reads a backslash as an escape, so a home spelled out is written with forward slashes.
     assert judge("cp y " + form.format(name, home=home.as_posix()), repo, home) == "deny"
 
@@ -364,7 +365,7 @@ def test_a_word_that_cannot_be_resolved_counts_as_locked(repo, home):
     ],
 )
 def test_what_steers_nothing_is_left_alone(repo, home, command, monkeypatch):
-    monkeypatch.setenv("HOME", str(home))
+    point_home(monkeypatch, home)
     assert judge(command, repo, home) is None
 
 

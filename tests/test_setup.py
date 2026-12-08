@@ -9,6 +9,7 @@ import json
 import os
 import stat
 
+from homes import point_home
 from test_reposync import commit, git
 
 from claude_voice import cli, setup
@@ -24,7 +25,7 @@ def home_for(tmp_path, monkeypatch, config=""):
     (home / ".config/claude-voice").mkdir(parents=True)
     settings = home / ".config/claude-voice/config.toml"
     settings.write_text(paths_config(home) + config, encoding="utf-8")
-    monkeypatch.setenv("HOME", str(home))
+    point_home(monkeypatch, home)
     monkeypatch.setenv("CLAUDE_VOICE_CONFIG", str(settings))
     return home, {
         "HOME": str(home),
