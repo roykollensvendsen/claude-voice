@@ -244,6 +244,15 @@ def session_of(tool: str, arguments: Any) -> str | None:
     return str(session) if session else None
 
 
+def session_named(body: Any) -> str | None:
+    """The session a page's choice names, or None when its body names none."""
+    name = body.get("session") if isinstance(body, dict) else None
+    # RULE: a choice that names no session is a bad request, not a missing session
+    if not isinstance(name, str) or not name:
+        return None
+    return name
+
+
 def publish_focus(tool: str, arguments: Any, client: str | None = None) -> None:
     """Called for every tool call: tell open streams which session the caller talked to,
     or only looked at."""
@@ -500,9 +509,8 @@ class EventApi:
             body = await request.json()
         except ValueError:
             body = {}
-        name = body.get("session") if isinstance(body, dict) else None
-        # RULE: a choice that names no session is a bad request, not a missing session
-        if not isinstance(name, str) or not name:
+        name = session_named(body)
+        if name is None:
             return JSONResponse({"error": NO_SESSION_NAMED}, 400)
         try:
             return JSONResponse(self.set_active(name, "page"))
