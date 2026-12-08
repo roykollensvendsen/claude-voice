@@ -38,16 +38,6 @@ tests/test_hook_records.py 4
 tests/test_hook_trust.py 1
 tests/test_install.py 11
 tests/test_install_no_ask.py 4
-tests/test_owners_home_guard.py 3
-tests/test_peer_hook.py 5
-tests/test_permissions.py 10
-tests/test_plugin_approved_commit.py 2
-tests/test_plugin_branch.py 2
-tests/test_plugin_tools.py 3
-tests/test_plugin_venv.py 13
-tests/test_plugin_voice.py 1
-tests/test_plugins.py 9
-tests/test_power_service.py 3
 tests/test_procs.py 1
 tests/test_profiles.py 2
 tests/test_prompts.py 6
@@ -75,4 +65,3 @@ tests/test_session_hook.py 16
 tests/test_setup.py 7
 tests/test_steering_locks.py 1
 tests/test_update.py 12
-tests/test_update_status.py 5

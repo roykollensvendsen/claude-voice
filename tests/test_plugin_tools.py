@@ -27,6 +27,7 @@ def _manifest(folder, tools, name="garage", command="garage-door-mcp"):
     (folder / "claude-voice-plugin.toml").write_text(
         f'manifest = 1\nname = "{name}"\ncommand = "{command}"\nargs = ["--simulated"]\ntools = [{listed}]\n',
         encoding="utf-8",
+        newline="",
     )
 
 
@@ -48,7 +49,7 @@ def _setup(tmp_path, configured, approved_manifest, manifest_now):
     record = {"runs": "x", "place": "y"}
     if approved_manifest is not None:
         record["manifest_tools"] = approved_manifest
-    approvals.write_text(json.dumps({"garage": record}), encoding="utf-8")
+    approvals.write_text(json.dumps({"garage": record}), encoding="utf-8", newline="")
     return home, config, approvals
 
 
