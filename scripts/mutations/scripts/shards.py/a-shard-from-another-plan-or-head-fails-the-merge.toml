@@ -1,0 +1,5 @@
+[[rule]]
+name = "a shard from another plan or head fails the merge"
+file = "scripts/shards.py"
+find = '^\s*if \(sent\.get\("digest"\), sent\.get\("head"\), sent\.get\("index"\)\) != .*:$'
+replace = 'if False:'

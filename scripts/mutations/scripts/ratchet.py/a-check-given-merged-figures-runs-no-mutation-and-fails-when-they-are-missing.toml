@@ -1,0 +1,5 @@
+[[rule]]
+name = "a check given merged figures runs no mutation and fails when they are missing"
+file = "scripts/ratchet.py"
+find = '^\s*if not isinstance\(found, dict\):$'
+replace = 'if False:'

@@ -1,0 +1,5 @@
+[[rule]]
+name = "any survivor in any shard fails the merge"
+file = "scripts/shards.py"
+find = '^\s*if row\["status"\] != "KILLED":$'
+replace = 'if False:'

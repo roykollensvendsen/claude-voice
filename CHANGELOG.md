@@ -124,6 +124,10 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The quality check runs its selected mutation rows in six parallel shards (#676). A plan job
+  selects the rows once and deals them out. Each shard runs only its own rows, on the plan's
+  commit. The merge, still in the job named `quality`, fails unless every shard came back
+  complete with every row killed by its own test. The ratchet then reads the merged figures.
 - When the session hook asks about an issue command, its reason names the fix. With
   `$` or `~` in the command, it says to write the title without them and paths in full.
   With no repository given, it says to add `--repo owner/name`. Both still ask.
