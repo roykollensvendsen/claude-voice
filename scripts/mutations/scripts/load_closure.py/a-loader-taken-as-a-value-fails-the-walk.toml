@@ -1,0 +1,5 @@
+[[rule]]
+name = "a loader taken as a value fails the walk"
+file = "scripts/load_closure.py"
+find = '^\s*if taken:$'
+replace = 'if False:'
