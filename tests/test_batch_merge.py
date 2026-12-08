@@ -28,7 +28,7 @@ def git(where, *args):
 
 
 def commit(where, name, text):
-    (where / name).write_text(text, encoding="utf-8")
+    (where / name).write_text(text, encoding="utf-8", newline="")
     git(where, "add", name)
     git(where, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", f"add {name}")
     return git(where, "rev-parse", "HEAD")
@@ -74,7 +74,7 @@ class Batch:
         self.body = batch.render_body(batch.Recorded(BRANCH, self.base, entries), [], {})
         kept = batch.local_record(self.state, BRANCH)
         kept.parent.mkdir(parents=True, exist_ok=True)
-        kept.write_text(json.dumps({"tiers": {"4": "low", "9": "low"}}), encoding="utf-8")
+        kept.write_text(json.dumps({"tiers": {"4": "low", "9": "low"}}), encoding="utf-8", newline="")
         for number, head, patch in ((4, HEAD_4, self.patch_4), (9, HEAD_9, self.patch_9)):
             self.stamp(number, head, patch)
 
@@ -90,7 +90,9 @@ class Batch:
             "ratchet_exceptions": [],
             "pr": number,
         }
-        (self.reviews / f"claude-voice-{number}.quality.json").write_text(json.dumps(body), encoding="utf-8")
+        (self.reviews / f"claude-voice-{number}.quality.json").write_text(
+            json.dumps(body), encoding="utf-8", newline=""
+        )
 
     def gh(self, args):
         if args[:2] == ["api", f"repos/{REPO}/commits/main"]:

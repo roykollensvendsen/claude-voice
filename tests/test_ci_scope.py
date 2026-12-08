@@ -51,7 +51,7 @@ def git(repo, *args):
 def test_a_moved_file_counts_under_its_old_path_as_well_as_its_new_one(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     git(tmp_path, "init", "-q", "-b", "main")
-    (tmp_path / "safe_git.py").write_text("x = 1\n" * 20, encoding="utf-8")
+    (tmp_path / "safe_git.py").write_text("x = 1\n" * 20, encoding="utf-8", newline="")
     git(tmp_path, "add", ".")
     git(tmp_path, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "one")
     git(tmp_path, "mv", "safe_git.py", "moved.py")
@@ -126,7 +126,7 @@ def test_a_member_run_leaves_every_slower_job_to_its_batch(tmp_path, monkeypatch
     assert "kind=member\n" in written
     for job in ("windows", "python313", "template", "quality"):
         assert f"{job}=false\n" in written, job
-    out.write_text("", encoding="utf-8")
+    out.write_text("", encoding="utf-8", newline="")
     scope_env(monkeypatch, out, HEAD_REF="integration/2026-12-03")
     ci_scope.main(["ci_scope.py", "scope"])
     written = out.read_text(encoding="utf-8")

@@ -32,7 +32,9 @@ def counted(minutes: Minutes) -> dict[str, int]:
 
 def test_a_line_that_is_not_json_or_has_no_time_is_passed_over(tmp_path):
     path = tmp_path / "t.jsonl"
-    path.write_text("not json\n" + json.dumps({**use(T0, "c1"), "timestamp": "soon"}) + "\n", encoding="utf-8")
+    path.write_text(
+        "not json\n" + json.dumps({**use(T0, "c1"), "timestamp": "soon"}) + "\n", encoding="utf-8", newline=""
+    )
     write(path, use(T0, "c2", name="Read", msg="m2"))
     live, minutes = fresh()
     read_transcript(path, live, minutes, since=0)
@@ -58,13 +60,13 @@ def test_a_line_still_being_written_waits_for_the_next_look(tmp_path):
     path = tmp_path / "t.jsonl"
     write(path, use(T0, "c1", msg="m1"))
     line = json.dumps(use(T0 + 1, "c2", msg="m2"))
-    with path.open("a", encoding="utf-8") as f:
+    with path.open("a", encoding="utf-8", newline="") as f:
         f.write(line[:40])
     live, minutes = fresh()
     live.offsets[str(path)] = (path.stat().st_ino, 0)
     read_transcript(path, live, minutes, since=0)
     assert list(live.calls) == ["c1"]
-    with path.open("a", encoding="utf-8") as f:
+    with path.open("a", encoding="utf-8", newline="") as f:
         f.write(line[40:] + "\n")
     read_transcript(path, live, minutes, since=0)
     assert list(live.calls) == ["c1", "c2"]
@@ -110,7 +112,7 @@ def test_the_kernel_is_asked_for_its_clock_rate_and_page_size_at_the_first_look(
 
 
 def proc(tmp_path: Path) -> ProcTree:
-    (tmp_path / "uptime").write_text("100.0 0\n", encoding="utf-8")
+    (tmp_path / "uptime").write_text("100.0 0\n", encoding="utf-8", newline="")
     return ProcTree(tmp_path, hz=100, page_kb=4)
 
 
@@ -118,7 +120,7 @@ def stat(tmp_path: Path, pid: int, cpu: int = 0) -> Path:
     folder = tmp_path / str(pid)
     folder.mkdir()
     fields = ["S", 1, *([0] * 9), cpu, 0, 0, 0, 20, 0, 1, 0, 0, 0, 256]
-    (folder / "stat").write_text(f"{pid} (claude) " + " ".join(map(str, fields)) + "\n", encoding="utf-8")
+    (folder / "stat").write_text(f"{pid} (claude) " + " ".join(map(str, fields)) + "\n", encoding="utf-8", newline="")
     return folder
 
 
@@ -139,7 +141,7 @@ def test_a_children_list_that_cannot_be_read_is_passed_over(tmp_path):
     folder = stat(tmp_path, 4000)
     for thread, said in (("4000", "not a pid"), ("4001", "4100 ")):
         (folder / "task" / thread).mkdir(parents=True)
-        (folder / "task" / thread / "children").write_text(said, encoding="utf-8")
+        (folder / "task" / thread / "children").write_text(said, encoding="utf-8", newline="")
     assert tree._listed(4000) == [4100]
 
 

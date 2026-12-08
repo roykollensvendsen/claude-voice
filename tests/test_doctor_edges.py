@@ -43,10 +43,10 @@ def test_a_folder_is_trusted_only_when_claude_code_s_own_file_says_so(tmp_path, 
     folder = tmp_path / "work"
     folder.mkdir()
     assert doctor.RealHost().trusted(folder) is False
-    (tmp_path / ".claude.json").write_text("not json", encoding="utf-8")
+    (tmp_path / ".claude.json").write_text("not json", encoding="utf-8", newline="")
     assert doctor.RealHost().trusted(folder) is False
     trusted = {"projects": {str(folder.resolve()): {"hasTrustDialogAccepted": True}}}
-    (tmp_path / ".claude.json").write_text(json.dumps(trusted), encoding="utf-8")
+    (tmp_path / ".claude.json").write_text(json.dumps(trusted), encoding="utf-8", newline="")
     assert doctor.RealHost().trusted(folder) is True
 
 

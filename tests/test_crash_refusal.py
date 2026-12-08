@@ -109,9 +109,11 @@ def _plugins_loaded(conftest: Path) -> list[str]:
 
 def test_a_hook_test_outside_the_tests_folder_is_found(tmp_path):
     (tmp_path / "tests").mkdir()
-    (tmp_path / "tests" / "test_inside.py").write_text("from claude_voice import guard\n", encoding="utf-8")
+    (tmp_path / "tests" / "test_inside.py").write_text("from claude_voice import guard\n", encoding="utf-8", newline="")
     for folder in ("plugins/x", ".venv/lib", "node_modules/y"):
         (tmp_path / folder).mkdir(parents=True)
-        (tmp_path / folder / "test_hook.py").write_text("import claude_voice.hook_entry\n", encoding="utf-8")
-    (tmp_path / "plugins" / "x" / "test_other.py").write_text("import json\n", encoding="utf-8")
+        (tmp_path / folder / "test_hook.py").write_text(
+            "import claude_voice.hook_entry\n", encoding="utf-8", newline=""
+        )
+    (tmp_path / "plugins" / "x" / "test_other.py").write_text("import json\n", encoding="utf-8", newline="")
     assert hook_tests_outside(tmp_path, tmp_path / "tests") == [Path("plugins/x/test_hook.py")]
