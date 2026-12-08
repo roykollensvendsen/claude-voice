@@ -26,6 +26,7 @@ Run: python -m claude_voice.updater --repo <clone> --log <file> [--port 8811]
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import math
 import os
@@ -182,22 +183,85 @@ def running(path: Path = LOG) -> bool:
     return bool(body.get("running")) and procs.alive(int(body.get("pid") or 0))
 
 
-#: What the session hook's start file loads beside it: its four helpers and the crash line.
-HOOK_BESIDE = ("session_hook.py", "safe_git.py", "shell_text.py", "steering.py", "crash_line.py")
 #: The modes git gives a plain file; a link (120000) or a folder (040000) cannot be loaded.
 PLAIN = ("100644", "100755")
+#: The package the hooks' own imports name.
+PACKAGE = "claude_voice"
+#: Calls that load a bridge module by its dotted name.
+BY_NAME = frozenset({"import_module", "__import__"})
+
+
+def hook_files(read: Callable[[str], str | None], present: set[str], start: str) -> list[str]:
+    """Every bridge module the start file loads, followed all the way down through the code that
+    `read` gives for each, so a file a hook starts to load is checked with no list kept by hand.
+    The package's own start is always counted. A name a from-import takes is a module only when
+    `present` holds it; every other load is counted whether or not its file is there."""
+    seen: list[str] = []
+    todo = ["__init__", start]
+    while todo:
+        name = todo.pop()
+        if name not in seen:
+            seen.append(name)
+            # RULE: an update checks a file a hook starts to load in the new version
+            todo += _named_loads(read(name) or "", present)
+    return seen
+
+
+def _named_loads(text: str, present: set[str]) -> list[str]:
+    """The bridge modules one file's code names as loads: its imports of the package, a module
+    named in writing to an importer, and a file named beside it."""
+    try:
+        tree = ast.parse(text)
+    except (SyntaxError, ValueError):
+        return []
+    return [name for node in ast.walk(tree) for name in _loaded(node, present)]
+
+
+def _loaded(node: ast.AST, present: set[str]) -> list[str]:
+    if isinstance(node, ast.ImportFrom):
+        ours = node.level == 1 or (node.level == 0 and (node.module or "").split(".")[0] == PACKAGE)
+        base = (node.module or "") if node.level else (node.module or "").removeprefix(PACKAGE).lstrip(".")
+        if not ours:
+            return []
+        return [base] if base else [a.name for a in node.names if a.name in present]
+    if isinstance(node, ast.Import):
+        return [a.name.removeprefix(f"{PACKAGE}.") for a in node.names if a.name.startswith(f"{PACKAGE}.")]
+    if not (isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.Constant)):
+        return []
+    called, word = getattr(node.func, "attr", getattr(node.func, "id", "")), str(node.args[0].value)
+    if called in BY_NAME and word.startswith(f"{PACKAGE}."):
+        return [word.removeprefix(f"{PACKAGE}.")]
+    if called == "with_name" and word.endswith(".py"):
+        return [word.removesuffix(".py")]
+    return [word] if called == "_beside" else []
 
 
 def _not_plain(repo: Path, target: str, start: str) -> list[str]:
-    """Which of the start file and the files it loads are no plain file in `target`, read from
-    the tree without opening any of them. A path the new version lacks counts too."""
-    folder = start.rpartition("/")[0]
-    wanted = [start, *(f"{folder}/{name}" if folder else name for name in HOOK_BESIDE)]
-    ok, out = _git(repo, "ls-tree", target, "--", *wanted)
+    """Which of the start file and the files it loads, all the way down in the new version's own
+    code, are no plain file in `target`. A path the new version lacks counts too."""
+    folder, _, start_name = start.rpartition("/")
+    prefix = f"{folder}/" if folder else ""
+    ok, out = _git(repo, "ls-tree", target, "--", prefix or ".")
     modes = {}  # each line is "<mode> <type> <object>\t<path>"
     for line in out.splitlines() if ok else ():
         meta, _, path = line.partition("\t")
         modes[path] = meta.split(" ", 1)[0]
+
+    stem = start_name.removesuffix(".py")
+    paths = {stem: start}
+
+    def path_of(name: str) -> str:
+        return paths.get(name) or f"{prefix}{name.replace('.', '/')}.py"
+
+    def read(name: str) -> str | None:
+        path = path_of(name)
+        if modes.get(path) not in PLAIN:
+            return None  # a link or a folder is reported, never read
+        shown, text = _git(repo, "show", f"{target}:{path}")
+        return text if shown else None
+
+    present = {path.removeprefix(prefix).removesuffix(".py") for path in modes if path.endswith(".py")}
+    wanted = [path_of(name) for name in hook_files(read, present, stem)]
     return [path for path in wanted if modes.get(path) not in PLAIN]
 
 
@@ -281,7 +345,7 @@ def start_file_place(repo: Path, target: str) -> tuple[str, str] | None:
     bad = _not_plain(repo, target, inside)
     # RULE: an update stops before the merge when a hook file in the new version is not a plain file
     if bad:
-        return "mode", f"in the new version {', '.join(bad)} is not a plain file the session hook can load"
+        return "mode", f"in the new version {', '.join(bad)} is not a plain file the hooks can load"
     return None
 
 
