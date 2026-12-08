@@ -32,7 +32,7 @@ TANGLED = "def f(x):\n" + "".join(f"    if x == {i}:\n        return {i}\n" for 
 def source(tmp_path: pathlib.Path, body: str = "def f():\n    return 1\n") -> pathlib.Path:
     package = tmp_path / "src" / "claude_voice"
     package.mkdir(parents=True)
-    (package / "a.py").write_text(body, encoding="utf-8")
+    (package / "a.py").write_text(body, encoding="utf-8", newline="")
     return tmp_path / "src"
 
 

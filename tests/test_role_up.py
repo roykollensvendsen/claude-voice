@@ -75,7 +75,7 @@ def guard(folder):
     rules = permissions.for_folder(permissions.load(), Path(folder), home=_home())
     (Path(folder) / ".claude").mkdir(exist_ok=True)
     (Path(folder) / permissions.SETTINGS).write_text(
-        json.dumps({"permissions": {"deny": rules.deny}}), encoding="utf-8"
+        json.dumps({"permissions": {"deny": rules.deny}}), encoding="utf-8", newline=""
     )
 
 
@@ -83,7 +83,7 @@ def converse(folder, conversation=ID, cwd=None):
     path = transcript_files.transcript_path(_home() / ".claude" / "projects", folder, conversation)
     path.parent.mkdir(parents=True, exist_ok=True)
     lines = [{"type": "summary"}, {"type": "user", "cwd": cwd or folder, "sessionId": conversation}]
-    path.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+    path.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8", newline="")
 
 
 @pytest.fixture
@@ -230,7 +230,7 @@ def test_a_changed_role_definition_is_not_woken(place):
     own.parent.mkdir(parents=True)
 
     def spec(text):
-        own.write_text(text, encoding="utf-8")
+        own.write_text(text, encoding="utf-8", newline="")
         return {"folder": place, "settings": str(own), "settings_sha256": hashlib.sha256(text.encode()).hexdigest()}
 
     keep(place, spec=spec('{"permissions": {"deny": ["Bash(a:*)"]}}'))
@@ -247,7 +247,9 @@ def test_cv_up_resumes_only_in_the_role_s_own_folder(place):
 
 
 def test_cv_up_refuses_while_the_role_s_folder_lacks_the_rules_on_the_bridge_s_records(place):
-    (Path(place) / permissions.SETTINGS).write_text(json.dumps({"permissions": {"deny": []}}), encoding="utf-8")
+    (Path(place) / permissions.SETTINGS).write_text(
+        json.dumps({"permissions": {"deny": []}}), encoding="utf-8", newline=""
+    )
     assert "claude-voice permissions" in refused(place)
 
 
@@ -357,7 +359,7 @@ builder = true
 def test_cv_up_wakes_a_role_that_does_not_build_even_at_the_cap_by_a_real_org_file(tmp_path):
     repo = tmp_path / "acme"
     (repo / ".claude").mkdir(parents=True)
-    (repo / ".claude" / "org.toml").write_text(MADE_UP_ORG, encoding="utf-8")
+    (repo / ".claude" / "org.toml").write_text(MADE_UP_ORG, encoding="utf-8", newline="")
     rows = [{"pid": 11, "name": "b7"}, {"pid": 12, "sessionId": "s12"}]
     at_cap = cv.capped(2, lambda: [11, 12], lambda: rows, builds=cv.builds_in([repo]))
     assert at_cap(role_up.Record("acme-manager", ID, str(repo))) is None
@@ -526,7 +528,7 @@ def test_the_role_s_start_lock_is_never_opened_through_a_link(place):
     lock = _lock(_home(), "builder")
     lock.parent.mkdir(parents=True, exist_ok=True)
     elsewhere = _home() / "elsewhere.lock"
-    elsewhere.write_text("", encoding="utf-8")
+    elsewhere.write_text("", encoding="utf-8", newline="")
     lock.symlink_to(elsewhere)
     said = refused(place)
     assert "start lock of builder could not be taken" in said

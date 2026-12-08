@@ -23,7 +23,7 @@ NOWHERE = CHECKOUT / ".claude-voice-guard-probe-that-never-exists"  # in the che
 @pytest.mark.parametrize(
     "write",
     [
-        lambda: PROBE.write_text("x", encoding="utf-8"),
+        lambda: PROBE.write_text("x", encoding="utf-8", newline=""),
         lambda: open(PROBE, "ab"),  # noqa: SIM115
         lambda: os.open(PROBE, os.O_WRONLY | os.O_CREAT),
         lambda: PROBE.unlink(),
@@ -56,7 +56,7 @@ def test_the_owners_own_files_in_the_checkout_are_never_written(no_writes_to_the
 
 def test_reading_the_owners_home_and_writing_in_the_checkout_or_temp_still_work(tmp_path):
     assert Path(__file__).read_text(encoding="utf-8")  # the checkout lives under the home here
-    (tmp_path / "f").write_text("x", encoding="utf-8")
+    (tmp_path / "f").write_text("x", encoding="utf-8", newline="")
 
 
 def test_python_may_write_its_own_compiled_files_where_it_is_installed():
@@ -86,7 +86,7 @@ def test_a_name_removed_inside_an_open_folder_is_read_against_that_folder(tmp_pa
     import shutil
 
     (tmp_path / "tree").mkdir()
-    (tmp_path / "tree" / "CLAUDE.local.md").write_text("a worktree's own notes\n", encoding="utf-8")
+    (tmp_path / "tree" / "CLAUDE.local.md").write_text("a worktree's own notes\n", encoding="utf-8", newline="")
     monkeypatch.chdir(CHECKOUT)
     shutil.rmtree(tmp_path / "tree")
     assert not (tmp_path / "tree").exists()
