@@ -43,7 +43,7 @@ def git(repo, *args):
 def put(repo, rule):
     path = repo / "scripts/mutations" / mutate.row_path(rule)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(toml(rule), encoding="utf-8")
+    path.write_text(toml(rule), encoding="utf-8", newline="")
 
 
 def test_only_rows_added_or_changed_are_new():
@@ -77,7 +77,7 @@ def test_reading_the_changed_rows_starts_no_file_monitor_the_repository_names(tm
     repo, started = tmp_path / "repo", tmp_path / "started"
     committed_rows(repo)
     monitor = tmp_path / "monitor.sh"
-    monitor.write_text(f"#!/bin/sh\ntouch '{started}'\n", encoding="utf-8")
+    monitor.write_text(f"#!/bin/sh\ntouch '{started}'\n", encoding="utf-8", newline="")
     monitor.chmod(0o755)
     git(repo, "config", "core.fsmonitor", str(monitor))
     mutate.changed_since("HEAD", root=repo)

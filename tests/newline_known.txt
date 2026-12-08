@@ -38,17 +38,6 @@ tests/test_hook_records.py 4
 tests/test_hook_trust.py 1
 tests/test_install.py 11
 tests/test_install_no_ask.py 4
-tests/test_mutate_changed_since.py 2
-tests/test_mutate_own_rules.py 7
-tests/test_mutate_selection.py 7
-tests/test_mutation_issues.py 1
-tests/test_mutation_temp_files.py 7
-tests/test_nested_worktrees.py 4
-tests/test_numbers.py 1
-tests/test_org.py 10
-tests/test_org_bridge.py 4
-tests/test_org_rules.py 10
-tests/test_org_skill.py 1
 tests/test_owners_home_guard.py 3
 tests/test_peer_hook.py 5
 tests/test_permissions.py 10
