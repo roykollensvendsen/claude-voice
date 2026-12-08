@@ -925,6 +925,13 @@ PUSH_REFUSED = (
     "a push that deletes or forces a branch on the remote; a branch is deleted only on the owner's yes, "
     "asked through the manager"
 )
+ISSUE_EXPANDS = (
+    "an issue command with $ or ~ in it is asked about, since the shell may change that text;"
+    " write the title without $ or ~, and write paths in full, without ~"
+)
+ISSUE_NO_REPO = "an issue runs unasked only in its own repository; name the repository with --repo owner/name"
+#: The repository flag, given as a word of its own or with its value after "=".
+REPO_GIVEN = re.compile(r"(?:^|\s)(?:--repo[\s=]|-R\s)")
 PAGE_SECRET_REFUSED = "the phone page's secret is made only by the owner, typing `claude-voice page-secret new`"
 OPENCODE_REFUSED = (
     "OpenCode, which signs in with the owner's stored login; only the bridge runs it, from its own process"
@@ -993,6 +1000,17 @@ def _safe_deny_reason(command: str) -> str:
         return REASONS[DENY]
 
 
+def _asked_reason(command: str) -> str:
+    """Why an issue command was asked about, naming the fix where one change would let it through."""
+    # RULE: an issue asked for dollar or tilde says how to write it
+    if set("$~") & set(command):
+        return ISSUE_EXPANDS
+    # RULE: an issue asked for no repository says to name it
+    if not REPO_GIVEN.search(command):
+        return ISSUE_NO_REPO
+    return NOTE_ASKED if NOTE.search(command) else REASONS[ASK]
+
+
 def _said(said: str, reason: str) -> dict[str, Any]:
     return {
         "hookSpecificOutput": {
@@ -1011,8 +1029,8 @@ def _judged(hook_input: dict[str, Any], *, tmp_root: Path, repos: Sequence[str],
     if said is None:
         return {}
     reason = _safe_deny_reason(command) if said == DENY else REASONS[said]
-    if said == ASK and NOTE.search(command):
-        reason = NOTE_ASKED
+    if said == ASK and ISSUE.search(command) and not removes_a_tree(command):
+        reason = _asked_reason(command)
     return _said(said, reason)
 
 
