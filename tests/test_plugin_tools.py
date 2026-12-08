@@ -44,6 +44,7 @@ def _setup(tmp_path, configured, approved_manifest, manifest_now):
         '# the owner\'s note\n[plugins.garage]\ncommand = "garage-door-mcp"\nargs = ["--simulated"]\n'
         f'cwd = "~/garage-door"\ntools = [{listed}]\n',
         encoding="utf-8",
+        newline="",
     )
     approvals = home / ".config" / "claude-voice" / "plugins-approved.json"
     record = {"runs": "x", "place": "y"}
