@@ -455,6 +455,7 @@ def test_a_missing_or_broken_crash_writer_costs_the_line_never_the_refusal(tmp_p
 
 def test_a_hook_crash_line_is_written_to_the_box_log(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))  # where Windows finds ~
     try:
         raise KeyError("a secret the line never shows")
     except KeyError as failed:
