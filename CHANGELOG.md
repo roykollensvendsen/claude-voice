@@ -161,6 +161,8 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A phone page secret file written by hand in a Windows editor, ending in "\r\n", now matches.
+  Its one line end is taken off whole, as a bare "\n" already was (#669).
 - `phone-hook install` no longer refuses a clean Windows clone whose hook is checked out
   with CRLF line endings. It compares the hook's bytes with the committed ones, and a
   carriage return just before a line's end is not a change. Any other change is still
