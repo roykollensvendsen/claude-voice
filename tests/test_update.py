@@ -195,6 +195,20 @@ def test_an_update_whose_settings_name_no_session_hook_goes_ahead(tmp_path):
     assert outcome["result"] == "updated" and git(clone, "rev-parse", "HEAD") == new
 
 
+def test_an_update_stops_before_the_merge_when_it_finds_no_start_file_its_session_hook_names(tmp_path, monkeypatch):
+    """The bridge's own session hook is there, yet no start file can be read from it; going
+    ahead would leave that hook unchecked, so the update stops and gives the fix."""
+    origin, clone = _with_start_file(tmp_path)
+    _hook_starts(clone, clone / START)
+    monkeypatch.setattr(hook_entry, "start_path", lambda command, kind: None)
+    before = git(clone, "rev-parse", "HEAD")
+    commit(origin, "b")
+    service = Service()
+    outcome, steps = run(clone, tmp_path, service)
+    _stopped_untouched(clone, before, outcome, steps, "unknown")
+    assert "claude-voice permissions" in outcome["detail"] and service.restarts == 0
+
+
 @pytest.mark.parametrize(
     ("check", "written", "fix"),
     [
