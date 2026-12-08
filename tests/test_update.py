@@ -375,6 +375,19 @@ def test_an_update_merges_exactly_the_commit_it_checked(tmp_path):
     assert git(clone, "rev-parse", "HEAD") == checked_one
 
 
+def test_an_update_whose_branch_has_no_project_branch_to_follow_stops_and_says_so(tmp_path):
+    """With no upstream there is nothing to check, so the start file's checks are never asked."""
+    _, clone = _with_start_file(tmp_path)
+    git(clone, "branch", "--unset-upstream")
+    before = git(clone, "rev-parse", "HEAD")
+    asked = []
+    log = updater.Log(tmp_path / "update.json")
+    stopped = updater._merge(clone, log, lambda repo, target: asked.append(target))
+    assert stopped is not None and stopped["result"] == "stopped"
+    assert "follows no branch of the project's" in stopped["detail"]
+    assert asked == [] and git(clone, "rev-parse", "HEAD") == before
+
+
 def test_local_changes_stop_the_update_before_anything_is_touched(install, tmp_path):
     origin, clone = install
     commit(origin, "b")
