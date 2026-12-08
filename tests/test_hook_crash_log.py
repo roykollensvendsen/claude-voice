@@ -115,6 +115,20 @@ def test_each_crash_is_counted_for_the_hook_its_line_names(tmp_path):
     assert found == {"push guard": 2, "session hook": 2}
 
 
+def test_a_line_whose_time_cannot_be_compared_is_skipped(tmp_path):
+    """A time with no zone can't be compared with the window's start; that line alone is left out."""
+    log = tmp_path / "boxes.jsonl"
+    now = datetime.now(UTC)
+    lines = [
+        {"at": now.replace(tzinfo=None).isoformat(timespec="seconds"), "cause": "hook-crash", "hook": "push guard"},
+        {"at": now.isoformat(timespec="seconds"), "cause": "hook-crash", "hook": "session hook"},
+    ]
+    log.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+    assert boxes.crashed_hooks(log, now - timedelta(hours=1)) == {"session hook": 1}
+    said = "the safety hooks failed and refused 1 commands in the last hour (session hook 1)"
+    assert doctor.hook_crashes(tmp_path)["detail"] == said
+
+
 def test_the_doctor_names_each_safety_hook_that_failed(tmp_path):
     _named_crashes(tmp_path / "boxes.jsonl")
     found = doctor.hook_crashes(tmp_path)

@@ -1,5 +1,5 @@
 [[rule]]
 name = "only hook crashes in the window are counted"
 file = "src/claude_voice/boxes.py"
-find = '^        if line\.get\("cause"\) == crash_line\.CRASH_CAUSE and when >= since:$'
+find = '^        if line\.get\("cause"\) == crash_line\.CRASH_CAUSE and in_window:$'
 replace = 'if True:'
