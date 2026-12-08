@@ -383,7 +383,11 @@ def start_file_place(repo: Path, target: str) -> tuple[str, str] | None:
 def _merge(repo: Path, log: Log, place: Callable[[Path, str], tuple[str, str] | None]) -> dict[str, Any] | None:
     """Merge the project's branch once the start file's checks pass; how the update ended when
     a check or the merge stops it, and None when the merge went ahead."""
-    _, target = _git(repo, "rev-parse", "@{upstream}")
+    found, target = _git(repo, "rev-parse", "@{upstream}")
+    # RULE: an update whose branch has no project branch to follow stops and says so
+    if not found:
+        log.step("upstream", False, target or "git rev-parse @{upstream} failed")
+        return log.finish("stopped", "The update changed nothing: this branch follows no branch of the project's.")
     failed = place(repo, target)
     if failed:
         check, why = failed
