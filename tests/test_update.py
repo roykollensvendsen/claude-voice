@@ -264,25 +264,27 @@ def test_a_path_in_a_list_or_after_an_equals_sign_is_read_on_its_own(tmp_path, m
 
 
 @pytest.mark.parametrize(
-    ("written", "ours"),
-    [("python3 $TOOLS/run.py session", False), ("python3 `pwd`/x/hook_entry.py session", True)],
-    ids=["other-variable", "backtick-to-hook-file"],
+    "written",
+    [
+        "python3 $TOOLS/run.py session",
+        "python3 $CLAUDE_PROJECT_DIR/tools/run.py session",
+        "python3 ${CLAUDE_PROJECT_DIR}/tools/run.py session",
+        "python3 `pwd`/tools/run.py session",
+        "python3 /opt/${TOOLS}/run.py session",
+    ],
+    ids=["other-variable", "project-dir", "braced-project-dir", "backtick", "variable-inside-a-full-path"],
 )
-def test_a_path_behind_another_variable_is_the_bridge_s_own_only_when_it_ends_in_one_of_its_hook_files(
-    tmp_path, monkeypatch, written, ours
-):
-    """The update cannot know what another variable holds when the hook runs, so it does not
-    guess from its own surroundings; only the file the path ends in can say it is ours."""
+def test_a_path_behind_any_variable_but_home_is_the_bridge_s_own(tmp_path, monkeypatch, written):
+    """The update cannot know what a variable holds when the hook runs; Claude Code points
+    CLAUDE_PROJECT_DIR at this checkout. Going ahead on a guess is wrong, so it stops."""
     origin, clone = _with_start_file(tmp_path)
-    monkeypatch.setenv("TOOLS", str(clone / "tools"))
+    monkeypatch.setenv("TOOLS", str(tmp_path / "elsewhere"))
+    monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
     _hook_written(clone, written)
     before = git(clone, "rev-parse", "HEAD")
-    new = commit(origin, "b")
+    commit(origin, "b")
     outcome, steps = run(clone, tmp_path, Service())
-    if ours:
-        _stopped_untouched(clone, before, outcome, steps, "unknown")
-    else:
-        assert outcome["result"] == "updated" and git(clone, "rev-parse", "HEAD") == new
+    _stopped_untouched(clone, before, outcome, steps, "unknown")
 
 
 def _turn_into(path, kind):

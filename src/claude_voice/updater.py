@@ -220,13 +220,14 @@ def _reaches(part: str, repo: Path) -> bool:
     """Whether a piece that looks like a path lands inside this checkout, once ~, $HOME and any
     link on the way are followed; a relative path is read from the checkout, where sessions run.
     Another variable or a backtick holds what the hook's own run gives it, which the update
-    cannot know, so such a path is ours only when it ends in one of the bridge's hook files."""
+    cannot know; Claude Code even points CLAUDE_PROJECT_DIR at this checkout. Such a path counts
+    as ours, so the update stops rather than go ahead on a guess."""
     if "/" not in part:
         return False
     part = HOME_VARIABLE.sub(lambda _: os.path.expanduser("~"), part)
-    # RULE: a path behind another variable is the bridge's own only when it ends in one of its hook files
+    # RULE: a path behind any variable but home is the bridge's own
     if "$" in part or "`" in part:
-        return part.endswith(OWN_HOOK_FILES)
+        return True
     place = os.path.realpath(Path(repo, os.path.expanduser(part)))
     return Path(place).is_relative_to(os.path.realpath(repo))
 
