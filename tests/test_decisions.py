@@ -295,7 +295,7 @@ def state(tmp_path):
 
 
 def write_lines(path, rows):
-    path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8", newline="")
 
 
 @pytest.fixture

@@ -61,7 +61,7 @@ def systemctl(tmp_path, monkeypatch, body):
     folder.chmod(0o700)
     monkeypatch.setattr(phone_hook, "RUN_USER", tmp_path / "run")
     script = tmp_path / "systemctl"
-    script.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+    script.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8", newline="")
     script.chmod(0o755)
     monkeypatch.setattr(phone_hook, "SYSTEMCTL", str(script))
     return folder

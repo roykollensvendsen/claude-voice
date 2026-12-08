@@ -38,6 +38,7 @@ class Target:
         self.file.write_text(
             json.dumps({"pid": PID, "sessionId": "sid-1", "cwd": self.cwd, "name": self.name, "status": status}),
             encoding="utf-8",
+            newline="",
         )
 
     def says(self, text):
@@ -68,7 +69,7 @@ def continued(tmp_path, cwd, sid, new_sid):
         {"type": "assistant", "message": {"content": [{"type": "text", "text": "last words"}]}},
         {"type": "continued-in", "sessionId": sid, "continuedInSessionId": new_sid},
     ]
-    path.write_text("".join(json.dumps(x) + "\n" for x in lines), encoding="utf-8")
+    path.write_text("".join(json.dumps(x) + "\n" for x in lines), encoding="utf-8", newline="")
 
 
 @pytest.fixture
@@ -339,7 +340,7 @@ def open_question(tmp_path, cwd, sid, answered=False):
         lines.append({"type": "user", "message": {"content": [result]}})
     path = tmp_path / "projects" / project_key_for_directory(cwd) / f"{sid}.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("".join(json.dumps(x) + "\n" for x in lines), encoding="utf-8")
+    path.write_text("".join(json.dumps(x) + "\n" for x in lines), encoding="utf-8", newline="")
 
 
 async def test_a_session_waiting_on_a_question_is_not_sent_anything_and_the_question_comes_back(tmp_path, root, live):

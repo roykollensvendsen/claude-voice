@@ -55,7 +55,7 @@ class World:
     def commit(self, name, text, message, also=None):
         for each, words in {name: text, **(also or {})}.items():
             (self.seed / each).parent.mkdir(parents=True, exist_ok=True)
-            (self.seed / each).write_text(words, encoding="utf-8")
+            (self.seed / each).write_text(words, encoding="utf-8", newline="")
             git(self.seed, "add", each)
         git(self.seed, "commit", "--quiet", "-m", message)
 
@@ -90,7 +90,9 @@ class World:
                 "red_first": red_first,
                 "pr": number,
             }
-            (self.reviews / f"claude-voice-{number}.quality.json").write_text(json.dumps(verdict), encoding="utf-8")
+            (self.reviews / f"claude-voice-{number}.quality.json").write_text(
+                json.dumps(verdict), encoding="utf-8", newline=""
+            )
         return head
 
     def where(self):
@@ -134,7 +136,7 @@ def test_build_applies_the_cleared_pull_requests_in_order_and_leaves_out_the_res
     world.pull_request(13, "thirteen.txt", "13\n")
     moved = json.loads((world.reviews / "claude-voice-13.quality.json").read_text(encoding="utf-8"))
     moved["patch_id"] = "0" * 40
-    (world.reviews / "claude-voice-13.quality.json").write_text(json.dumps(moved), encoding="utf-8")
+    (world.reviews / "claude-voice-13.quality.json").write_text(json.dumps(moved), encoding="utf-8", newline="")
     world.pull_request(14, "fourteen.txt", "14\n", stamped=False)
     commands = build(world, FakeGh(world))
     record = batch.parse_body((world.root / "body.md").read_text(encoding="utf-8"))
@@ -260,7 +262,7 @@ def risky(world):
     other = {"by": "voice-architect", "verdict": "approve", "head": head, "tier": "risky", "at": AT, "pr": 4}
     stamp = json.loads((world.reviews / "claude-voice-4.quality.json").read_text(encoding="utf-8"))
     other["patch_id"], other["ratchet_exceptions"] = stamp["patch_id"], []
-    (world.reviews / "claude-voice-4.voice-architect.json").write_text(json.dumps(other), encoding="utf-8")
+    (world.reviews / "claude-voice-4.voice-architect.json").write_text(json.dumps(other), encoding="utf-8", newline="")
     return head
 
 
@@ -275,7 +277,7 @@ def test_build_takes_the_owners_yes_from_an_accepted_check_in_the_log(world):
         "result": "accepted",
     }
     lines = ["{not json", "[1, 2]", json.dumps(accepted)]
-    (world.root / "state" / "decision-checks.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (world.root / "state" / "decision-checks.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="")
     build(world, FakeGh(world))
     assert [e.number for e in batch.parse_body((world.root / "body.md").read_text(encoding="utf-8")).members] == [4]
 
@@ -296,7 +298,9 @@ def second_stamp(world, number, tier="low"):
     """The architect's stamp beside quality's, at the same head and patch."""
     stamp = json.loads((world.reviews / f"claude-voice-{number}.quality.json").read_text(encoding="utf-8"))
     other = {**stamp, "by": "voice-architect", "tier": tier}
-    (world.reviews / f"claude-voice-{number}.voice-architect.json").write_text(json.dumps(other), encoding="utf-8")
+    (world.reviews / f"claude-voice-{number}.voice-architect.json").write_text(
+        json.dumps(other), encoding="utf-8", newline=""
+    )
 
 
 def tiers(world):
@@ -342,7 +346,7 @@ def test_a_batch_step_runs_only_from_a_checkout_at_main(world):
 
 def test_a_batch_step_runs_only_from_a_checkout_with_no_local_changes(world):
     main = git(world.seed, "rev-parse", "HEAD")
-    (world.seed / "base.txt").write_text("changed here\n", encoding="utf-8")
+    (world.seed / "base.txt").write_text("changed here\n", encoding="utf-8", newline="")
     with pytest.raises(batch.Stop, match="has local changes: run this from a clean checkout of main"):
         TRUSTED(world.seed, main)
 
@@ -427,7 +431,7 @@ def merge_list(world, body, record):
 def test_a_member_the_local_record_marks_risky_stays_risky_at_the_merge_list(world):
     body, record = built(world)
     kept = batch.local_record(world.where().state, record.branch)
-    kept.write_text(json.dumps({"tiers": {"4": "risky", "9": "low"}}), encoding="utf-8")
+    kept.write_text(json.dumps({"tiers": {"4": "risky", "9": "low"}}), encoding="utf-8", newline="")
     with pytest.raises(batch.Stop, match="risky, and voice-architect has not stamped its head"):
         merge_list(world, body, record)
 
@@ -440,7 +444,7 @@ def test_a_member_the_local_record_does_not_call_low_is_risky_at_the_merge_list(
     if kept is None:
         path.unlink()
     else:
-        path.write_text(kept, encoding="utf-8")
+        path.write_text(kept, encoding="utf-8", newline="")
     with pytest.raises(batch.Stop, match="#4 is no longer cleared: risky, and voice-architect has not stamped"):
         merge_list(world, body, record)
 
