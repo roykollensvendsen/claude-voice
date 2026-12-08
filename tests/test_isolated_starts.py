@@ -22,7 +22,7 @@ posix_only = pytest.mark.skipif(sys.platform == "win32", reason="runs a shell co
 
 def imports_from_its_folder(argv: list[str], folder: Path, hook: str | None = None) -> bool:
     """Whether `argv`, run in `folder`, would take claude_voice from that folder. A safety hook's
-    command, `hook` naming its kind, is read as hook-check and the doctor read it."""
+    command, `hook` naming its kind, is read as `permissions --check` and the doctor read it."""
     planted = folder / "claude_voice"
     planted.mkdir()
     (planted / "__init__.py").write_text("raise SystemExit('planted')\n", encoding="utf-8", newline="")
