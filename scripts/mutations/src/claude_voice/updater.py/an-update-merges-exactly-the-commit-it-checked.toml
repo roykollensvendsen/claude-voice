@@ -1,0 +1,5 @@
+[[rule]]
+name = "an update merges exactly the commit it checked"
+file = "src/claude_voice/updater.py"
+find = '^    ok, out = _git\(repo, "merge", "--ff-only", target\)$'
+replace = '    ok, out = _git(repo, "merge", "--ff-only", "@{upstream}")'
