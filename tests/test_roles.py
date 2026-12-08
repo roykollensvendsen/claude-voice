@@ -96,6 +96,7 @@ def test_the_built_in_contribute_role_is_there_and_a_users_file_can_change_or_ad
     mine.write_text(
         '[roles.contribute]\nname = "my-contributor"\n\n[roles.review]\ntitle = "Review"\nfolder = "/x"\n',
         encoding="utf-8",
+        newline="",
     )
     merged = roles.load(mine)
     assert merged["contribute"]["name"] == "my-contributor" and merged["contribute"]["upstream"] == UPSTREAM
@@ -114,6 +115,7 @@ class Starter:
                 {"pid": PID, "sessionId": f"sid-{name}", "cwd": cwd, "name": name, "kind": "bg", "status": "busy"}
             ),
             encoding="utf-8",
+            newline="",
         )
 
 
@@ -138,7 +140,7 @@ def world(tmp_path):
     live.mkdir()
     table = tmp_path / "roles.toml"
     table.write_text(
-        f"[roles.contribute]\nfolder = '{clone}'\n", encoding="utf-8"
+        f"[roles.contribute]\nfolder = '{clone}'\n", encoding="utf-8", newline=""
     )  # a literal string: Windows paths have backslashes
     return home, clone, live, table
 
@@ -216,7 +218,7 @@ async def test_a_roles_own_settings_file_reaches_its_session(tmp_path, world):
     folder = Path.home() / ".local/state/claude-voice/roles"
     folder.mkdir(parents=True)
     (folder / "builder.json").write_text(
-        json.dumps({"permissions": {"deny": ["Bash(gh pr merge:*)"]}}), encoding="utf-8"
+        json.dumps({"permissions": {"deny": ["Bash(gh pr merge:*)"]}}), encoding="utf-8", newline=""
     )
     pin = hashlib.sha256((folder / "builder.json").read_bytes()).hexdigest()
     _, clone, live, table = world
@@ -224,6 +226,7 @@ async def test_a_roles_own_settings_file_reaches_its_session(tmp_path, world):
         f"[roles.builder]\nfolder = '{clone}'\nguard = false\nsettings = '{folder / 'builder.json'}'\n"
         f"settings_sha256 = '{pin}'\n",
         encoding="utf-8",
+        newline="",
     )
     ready_clone(world)
     starter = Starter(live)
@@ -237,7 +240,7 @@ async def test_a_roles_own_settings_file_reaches_its_session(tmp_path, world):
 
 async def test_the_retired_approver_role_never_starts(tmp_path, world):
     _, clone, live, table = world
-    table.write_text(f"[roles.approver]\nfolder = '{clone}'\nguard = false\n", encoding="utf-8")
+    table.write_text(f"[roles.approver]\nfolder = '{clone}'\nguard = false\n", encoding="utf-8", newline="")
     starter = Starter(live)
     async with Client(bridge(tmp_path, world, starter)) as c:
         out = await c.call_tool("start_role", {"role": "approver"})
@@ -247,7 +250,9 @@ async def test_the_retired_approver_role_never_starts(tmp_path, world):
 
 async def test_a_role_set_to_dont_ask_starts_in_that_mode(tmp_path, world):
     _, clone, live, table = world
-    table.write_text(f"[roles.contribute]\nfolder = '{clone}'\npermission_mode = 'dontAsk'\n", encoding="utf-8")
+    table.write_text(
+        f"[roles.contribute]\nfolder = '{clone}'\npermission_mode = 'dontAsk'\n", encoding="utf-8", newline=""
+    )
     ready_clone(world)
     starter = Starter(live)
     async with Client(bridge(tmp_path, world, starter)) as c:
@@ -259,7 +264,7 @@ async def test_a_role_set_to_dont_ask_starts_in_that_mode(tmp_path, world):
 async def test_a_role_permission_mode_other_than_dont_ask_refuses_the_start(tmp_path, world, mode):
     _, clone, live, table = world
     table.write_text(
-        f"[roles.contribute]\nfolder = '{clone}'\npermission_mode = {json.dumps(mode)}\n", encoding="utf-8"
+        f"[roles.contribute]\nfolder = '{clone}'\npermission_mode = {json.dumps(mode)}\n", encoding="utf-8", newline=""
     )
     ready_clone(world)
     starter = Starter(live)
@@ -279,18 +284,18 @@ async def test_a_role_without_a_permission_mode_starts_as_before(tmp_path, world
 
 def test_a_permission_mode_is_honoured_only_from_the_owners_own_roles_file(tmp_path, monkeypatch):
     shipped = tmp_path / "built-in.toml"
-    shipped.write_text("[roles.contribute]\nguard = true\npermission_mode = 'dontAsk'\n", encoding="utf-8")
+    shipped.write_text("[roles.contribute]\nguard = true\npermission_mode = 'dontAsk'\n", encoding="utf-8", newline="")
     monkeypatch.setattr(roles, "BUILT_IN", shipped)
     assert "permission_mode" not in roles.load(None)["contribute"]
     mine = tmp_path / "roles.toml"
-    mine.write_text("[roles.contribute]\npermission_mode = 'dontAsk'\n", encoding="utf-8")
+    mine.write_text("[roles.contribute]\npermission_mode = 'dontAsk'\n", encoding="utf-8", newline="")
     assert roles.load(mine)["contribute"]["permission_mode"] == "dontAsk"
 
 
 async def test_a_role_whose_settings_file_is_missing_does_not_start(tmp_path, world):
     _, clone, live, table = world
     gone = Path.home() / ".local/state/claude-voice/roles/gone.json"
-    table.write_text(f"[roles.builder]\nfolder = '{clone}'\nsettings = '{gone}'\n", encoding="utf-8")
+    table.write_text(f"[roles.builder]\nfolder = '{clone}'\nsettings = '{gone}'\n", encoding="utf-8", newline="")
     starter = Starter(live)
     async with Client(bridge(tmp_path, world, starter)) as c:
         out = await c.call_tool("start_role", {"role": "builder"})
@@ -311,7 +316,7 @@ async def test_a_role_folder_behind_a_link_is_recorded_as_the_real_folder(tmp_pa
     ready_clone(world)
     link = tmp_path / "linked"
     link.symlink_to(world[1], target_is_directory=True)
-    world[3].write_text(f"[roles.contribute]\nfolder = '{link}'\n", encoding="utf-8")
+    world[3].write_text(f"[roles.contribute]\nfolder = '{link}'\n", encoding="utf-8", newline="")
     async with Client(bridge(tmp_path, world, Starter(world[2]))) as c:
         await c.call_tool("start_role", {"role": "contribute"})
     assert Store(tmp_path / "b.db").get_setting("role:contribute")["folder"] == str(world[1].resolve())
@@ -383,12 +388,14 @@ async def test_the_contribute_session_works_where_the_settings_say_and_sends_to_
     from claude_voice import config
 
     home, _, live, table = world
-    table.write_text("", encoding="utf-8")  # no folder in the roles file: the settings decide
+    table.write_text("", encoding="utf-8", newline="")  # no folder in the roles file: the settings decide
     mine = tmp_path / "elsewhere" / "cv"
     (mine / ".git").mkdir(parents=True)
     settings = tmp_path / "config.toml"
     settings.write_text(
-        f"[repos]\nclaude_voice = 'someone/claude-voice'\n[paths]\ncontribute = '{mine}'\n", encoding="utf-8"
+        f"[repos]\nclaude_voice = 'someone/claude-voice'\n[paths]\ncontribute = '{mine}'\n",
+        encoding="utf-8",
+        newline="",
     )
     starter = Starter(live)
     store = Store(tmp_path / "b.db")

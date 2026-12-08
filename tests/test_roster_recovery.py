@@ -113,9 +113,9 @@ def test_a_new_process_with_the_same_pid_starts_its_own_binding():
 
 
 def test_the_live_file_read_is_the_one_named_after_the_pid(tmp_path):
-    (tmp_path / "101.json").write_text('{"pid": 101, "sessionId": "a"}', encoding="utf-8")
-    (tmp_path / "planted.json").write_text('{"pid": 102, "sessionId": "b"}', encoding="utf-8")
-    (tmp_path / "103.json").write_text('{"pid": 104, "sessionId": "c"}', encoding="utf-8")
+    (tmp_path / "101.json").write_text('{"pid": 101, "sessionId": "a"}', encoding="utf-8", newline="")
+    (tmp_path / "planted.json").write_text('{"pid": 102, "sessionId": "b"}', encoding="utf-8", newline="")
+    (tmp_path / "103.json").write_text('{"pid": 104, "sessionId": "c"}', encoding="utf-8", newline="")
     kernel = roster._Kernel(tmp_path)
     assert (kernel.own(101), kernel.own(102), kernel.own(104), kernel.own(103)) == ("a", None, None, None)
 
@@ -138,6 +138,7 @@ def test_an_old_file_without_the_new_fields_still_reads(tmp_path):
         '[[session]]\norganisation = "solo"\nrole = "shop"\nfolder = "/w"\nconversation = "c"\n'
         'tmux = ""\nlast_seen = "x"\n',
         encoding="utf-8",
+        newline="",
     )
     (row,) = roster.read(path)
     assert (row.role, row.state, row.checked) == ("shop", "", "")
@@ -182,7 +183,7 @@ class Proc:
 def place(tmp_path):
     versions = tmp_path / "share" / "claude" / "versions"
     versions.mkdir(parents=True)
-    (versions / "2.1.337").write_text("", encoding="utf-8")
+    (versions / "2.1.337").write_text("", encoding="utf-8", newline="")
     repo = tmp_path / "repo"
     repo.mkdir()
     return versions, str(repo.resolve())
@@ -256,7 +257,7 @@ def test_a_copied_program_named_claude_is_not_checked(place, tmp_path):
     versions, repo = place
     copy = tmp_path / "bin" / "claude"
     copy.parent.mkdir()
-    copy.write_text("", encoding="utf-8")
+    copy.write_text("", encoding="utf-8", newline="")
     assert roster.exe_outside(str(copy), versions) == "its program is not Claude Code"
 
 
@@ -264,27 +265,27 @@ def test_a_sibling_folder_sharing_the_name_s_start_is_not_checked(place):
     versions, _ = place
     sibling = versions.parent / "versions-x"
     sibling.mkdir()
-    (sibling / "claude").write_text("", encoding="utf-8")
+    (sibling / "claude").write_text("", encoding="utf-8", newline="")
     assert roster.exe_outside(str(sibling / "claude"), versions) == "its program is not Claude Code"
 
 
 def test_an_exe_path_that_leaves_the_folder_by_dotdot_is_not_checked(place, tmp_path):
     versions, _ = place
-    (tmp_path / "claude").write_text("", encoding="utf-8")
+    (tmp_path / "claude").write_text("", encoding="utf-8", newline="")
     climbing = f"{versions}/../../../claude"
     assert roster.exe_outside(climbing, versions) == "its program is not Claude Code"
 
 
 def test_an_exe_link_that_leads_out_of_the_folder_is_not_checked(place, tmp_path):
     versions, _ = place
-    (tmp_path / "claude").write_text("", encoding="utf-8")
+    (tmp_path / "claude").write_text("", encoding="utf-8", newline="")
     (versions / "9.9.9").symlink_to(tmp_path / "claude")
     assert roster.exe_outside(str(versions / "9.9.9"), versions) == "its program is not Claude Code"
 
 
 def test_an_older_version_left_behind_by_an_update_is_still_checked(place):
     versions, _ = place
-    (versions / "2.1.300").write_text("", encoding="utf-8")
+    (versions / "2.1.300").write_text("", encoding="utf-8", newline="")
     assert roster.exe_outside(str(versions / "2.1.300"), versions) == ""
 
 
