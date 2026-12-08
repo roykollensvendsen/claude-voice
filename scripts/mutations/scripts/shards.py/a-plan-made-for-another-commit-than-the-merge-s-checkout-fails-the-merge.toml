@@ -1,0 +1,5 @@
+[[rule]]
+name = "a plan made for another commit than the merge's checkout fails the merge"
+file = "scripts/shards.py"
+find = '^\s*if planned\.get\("head"\) != head:$'
+replace = 'if False:'

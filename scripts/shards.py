@@ -105,13 +105,34 @@ def shard_file(planned: dict[str, Any], index: int, rows: list[dict[str, Any]]) 
     }
 
 
-def merge_problems(planned: dict[str, Any], shards: dict[int, Any], needs: dict[str, Any]) -> list[str]:
-    """Everything that keeps the merge from passing; an empty list is a pass."""
+def merge_problems(planned: dict[str, Any], shards: dict[int, Any], needs: dict[str, Any], head: str) -> list[str]:
+    """Everything that keeps the merge from passing on the checkout at `head`; an empty list is a pass."""
+    found = _plan_problems(planned, head)
+    if found:
+        return found
     found = _jobs_problems(planned, needs) + _cover_problems(planned)
     strays = sorted(set(shards) - set(range(planned["shards"])))
     found += [f"shard {index} is not one of the plan's" for index in strays]
     for index in range(planned["shards"]) if planned["count"] else []:
         found += _shard_problems(planned, index, shards.get(index))
+    return found
+
+
+def _plan_problems(planned: dict[str, Any], head: str) -> list[str]:
+    """The plan holds by itself: made for this checkout, and its fingerprint and count match its rows.
+
+    Nothing the workflow passes in is taken on trust; the merge reads it all from the plan file."""
+    found = []
+    # RULE: a plan made for another commit than the merge's checkout fails the merge
+    if planned.get("head") != head:
+        found.append(f"the plan is for {str(planned.get('head'))[:12]}, but this checkout is {head[:12]}")
+    try:
+        again = digest(planned["base"], planned["head"], planned["shards"], planned["run_id"], planned["rows"])
+    except (KeyError, TypeError, AttributeError):
+        again = None
+    # RULE: a plan whose fingerprint or count does not match its own rows fails the merge
+    if again != planned.get("digest") or planned.get("count") != len(planned.get("rows") or []):
+        found.append("the plan file does not match its own fingerprint or row count")
     return found
 
 
