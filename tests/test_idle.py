@@ -44,17 +44,17 @@ class Clock:
 @pytest.fixture
 def world(tmp_path):
     (tmp_path / "acme" / ".claude").mkdir(parents=True)
-    (tmp_path / "acme" / ".claude" / "org.toml").write_text(ORG, encoding="utf-8")
+    (tmp_path / "acme" / ".claude" / "org.toml").write_text(ORG, encoding="utf-8", newline="")
     state = tmp_path / "state"
     state.mkdir()
-    (state / "queue.md").write_text(QUEUE, encoding="utf-8")
+    (state / "queue.md").write_text(QUEUE, encoding="utf-8", newline="")
     clock = Clock()
     watch = idle.Watch(state, clock=clock, hour=lambda t: clock.hour)
     return tmp_path, state, clock, watch
 
 
 def chart(home, text=ORG):
-    (home / "acme" / ".claude" / "org.toml").write_text(text, encoding="utf-8")
+    (home / "acme" / ".claude" / "org.toml").write_text(text, encoding="utf-8", newline="")
     return org.load([home / "acme"])
 
 
@@ -104,7 +104,7 @@ def test_a_builder_waiting_on_a_prompt_is_not_idle(world):
 def test_nothing_is_flagged_when_every_item_is_taken_done_or_blocked(world):
     _, state, clock, _ = world
     (state / "queue.md").write_text(
-        "1. one\n   lane1: taken 10:00\n2. two\n   done: it\n3. three\n   blocked: why\n", encoding="utf-8"
+        "1. one\n   lane1: taken 10:00\n2. two\n   done: it\n3. three\n   blocked: why\n", encoding="utf-8", newline=""
     )
     rows = [session("lane-a", since=idle_since(clock, 30)), session("lane-b", since=idle_since(clock, 30))]
     assert look(world, rows) == ([], [])
@@ -118,7 +118,7 @@ def test_a_programme_with_no_backlog_is_never_flagged(world):
 
 def test_a_backlog_outside_the_state_folder_is_never_read(world):
     home, _, clock, _ = world
-    (home / "outside.md").write_text(QUEUE, encoding="utf-8")
+    (home / "outside.md").write_text(QUEUE, encoding="utf-8", newline="")
     rows = [session("lane-a", since=idle_since(clock, 30)), session("lane-b", since=idle_since(clock, 30))]
     assert look(world, rows, ORG.replace("queue.md", "../outside.md")) == ([], [])
 
@@ -143,10 +143,10 @@ def test_an_episode_ends_when_a_builder_works_or_nothing_waits(world):
     rows = [rows[0], session("lane-b", since=idle_since(clock, 16))]
     assert len(look(world, rows)[0]) == 1
     clock.now += MIN
-    (state / "queue.md").write_text("1. one\n   done: it\n", encoding="utf-8")
+    (state / "queue.md").write_text("1. one\n   done: it\n", encoding="utf-8", newline="")
     assert look(world, rows) == ([], [])
     clock.now += MIN
-    (state / "queue.md").write_text(QUEUE, encoding="utf-8")
+    (state / "queue.md").write_text(QUEUE, encoding="utf-8", newline="")
     assert len(look(world, rows)[0]) == 1
 
 

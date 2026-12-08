@@ -24,7 +24,7 @@ def imports_from_its_folder(argv: list[str], folder: Path) -> bool:
     """Whether `argv`, run in `folder`, would take claude_voice from that folder."""
     planted = folder / "claude_voice"
     planted.mkdir()
-    (planted / "__init__.py").write_text("raise SystemExit('planted')\n", encoding="utf-8")
+    (planted / "__init__.py").write_text("raise SystemExit('planted')\n", encoding="utf-8", newline="")
     flags = argv[: argv.index("-m")]
     script = f"import {argv[argv.index('-m') + 1]}"  # the real module still imports with these flags
     out = subprocess.run([*flags, "-c", script], cwd=folder, capture_output=True, text=True, timeout=30, check=False)
@@ -41,8 +41,10 @@ def test_the_phone_hook_runs_isolated_from_the_sessions_folder(tmp_path):
     for n, event in enumerate(entries.values()):  # the question hook and the permission hook
         folder = tmp_path / str(n)
         (folder / "claude_voice").mkdir(parents=True)
-        (folder / "claude_voice" / "__init__.py").write_text("raise SystemExit('planted')\n", encoding="utf-8")
-        (folder / "json.py").write_text("raise SystemExit('planted')\n", encoding="utf-8")
+        (folder / "claude_voice" / "__init__.py").write_text(
+            "raise SystemExit('planted')\n", encoding="utf-8", newline=""
+        )
+        (folder / "json.py").write_text("raise SystemExit('planted')\n", encoding="utf-8", newline="")
         argv = shlex.split(event[0]["hooks"][0]["command"])
         assert argv[1:3] == ["-I", "-S"]
         out = subprocess.run(argv, cwd=folder, input="", capture_output=True, text=True, timeout=30, check=False)

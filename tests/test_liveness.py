@@ -37,10 +37,10 @@ def test_checking_whether_a_session_is_alive_never_signals_it(tmp_path, monkeypa
     live = tmp_path / "live"
     live.mkdir()
     (live / "me.json").write_text(
-        json.dumps({"pid": os.getpid(), "sessionId": "s-me", "cwd": str(tmp_path)}), encoding="utf-8"
+        json.dumps({"pid": os.getpid(), "sessionId": "s-me", "cwd": str(tmp_path)}), encoding="utf-8", newline=""
     )
     (live / "gone.json").write_text(
-        json.dumps({"pid": gone_pid(), "sessionId": "s-gone", "cwd": str(tmp_path)}), encoding="utf-8"
+        json.dumps({"pid": gone_pid(), "sessionId": "s-gone", "cwd": str(tmp_path)}), encoding="utf-8", newline=""
     )
 
     assert [d["sessionId"] for d in events.read_live(live)] == ["s-me"]
