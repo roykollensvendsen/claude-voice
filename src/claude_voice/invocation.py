@@ -6,6 +6,7 @@ path finds the program. Where the bridge runs from its own folder, the hint name
 
 from __future__ import annotations
 
+import shlex
 import shutil
 import sys
 from pathlib import Path
@@ -31,3 +32,17 @@ def command(argv0: str | None = None, prefix: str | None = None, home: Path | No
         return NAME
     home = home or Path.home()
     return f"~/{program.relative_to(home).as_posix()}" if program.is_relative_to(home) else str(program)
+
+
+def off_path(argv0: str | None = None, prefix: str | None = None) -> tuple[str, str] | None:
+    """Why typing the bare name in a shell would not run this program, and the link that fixes it.
+    None when it would, or when this process was not started as the program at all."""
+    program = _running(argv0 or sys.argv[0], prefix or sys.prefix)
+    if program is None:
+        return None
+    found = shutil.which(NAME)
+    if found and Path(found).resolve() == program.resolve():
+        return None
+    detail = f"{NAME} on the search path is {found}, not {program}" if found else f"{NAME} is not on the search path"
+    link = f"ln -sf {shlex.quote(str(program))} ~/.local/bin/{NAME}"
+    return detail, f"Link it with `{link}`, and keep ~/.local/bin early on the search path"

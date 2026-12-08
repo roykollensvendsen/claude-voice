@@ -83,6 +83,9 @@ def _bridge(found: list[dict[str, Any]]) -> list[Step]:
     ]
     if login is not None:
         steps.append(_yours("signed_in", login["ok"], login["detail"], login["fix"]))
+    linked = next((c for c in found if c["name"] == "on_path"), None)
+    if linked is not None:
+        steps.append(_have("on_path", linked["ok"], linked["detail"], linked["fix"], optional=True))
     return steps
 
 
