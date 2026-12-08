@@ -41,7 +41,7 @@ def _copy(tmp_path: Path, hook: str, broken: str | None = None, missing: str | N
         if name != missing:
             shutil.copy(SOURCE / name, folder / name)
     if broken:
-        (folder / broken).write_text("def broken(:\n", encoding="utf-8")
+        (folder / broken).write_text("def broken(:\n", encoding="utf-8", newline="")
     return folder / "hook_entry.py"
 
 
@@ -112,7 +112,7 @@ def test_the_guard_package_path_is_written_in_full_and_holds_no_link(tmp_path):
 
 def test_the_guard_package_never_comes_from_a_linked_worktree(tmp_path):
     entry = _copy(tmp_path, "guard")
-    (tmp_path / ".git").write_text("gitdir: /elsewhere/.git/worktrees/w\n", encoding="utf-8")
+    (tmp_path / ".git").write_text("gitdir: /elsewhere/.git/worktrees/w\n", encoding="utf-8", newline="")
     out, _ = _run(entry, "guard", tmp_path)
     _denied(out, f"(linked worktree at {tmp_path})")
 
@@ -134,7 +134,7 @@ def test_a_session_hook_start_file_in_a_bad_place_loads_nothing_beside_it(tmp_pa
     a marker. The same copy reached by its real path answers as before, and does run it."""
     entry = _copy(tmp_path, "session")
     marker = tmp_path / "loaded"
-    with (entry.parent / "session_hook.py").open("a", encoding="utf-8") as out:
+    with (entry.parent / "session_hook.py").open("a", encoding="utf-8", newline="") as out:
         out.write(f"\nopen({str(marker)!r}, 'w', encoding='utf-8').close()\n")
     (tmp_path / "linked").symlink_to(tmp_path / "copy", target_is_directory=True)
     out, _ = _run(tmp_path / "linked" / "claude_voice" / "hook_entry.py", "session", tmp_path)
@@ -157,7 +157,7 @@ def test_the_fix_for_a_start_file_in_a_bad_place_follows_its_cause(tmp_path):
 
 def _marks_on_import(package: Path, marker: Path) -> None:
     """Make every import of this package's start leave a marker file, so a test can see a load."""
-    with (package / "__init__.py").open("a", encoding="utf-8") as out:
+    with (package / "__init__.py").open("a", encoding="utf-8", newline="") as out:
         out.write(f"\nopen({str(marker)!r}, 'w', encoding='utf-8').close()\n")
 
 
@@ -218,7 +218,7 @@ def test_the_session_hook_loads_its_helpers_by_path_and_registers_none(tmp_path)
     marker = tmp_path / "stale-loaded"
     _marks_on_import(stale, marker)
     probe = tmp_path / "probe.py"
-    probe.write_text(PROBE.format(stale=str(stale.parent), entry=str(entry)), encoding="utf-8")
+    probe.write_text(PROBE.format(stale=str(stale.parent), entry=str(entry)), encoding="utf-8", newline="")
     out = subprocess.run(
         [sys.executable, "-I", str(probe)],
         capture_output=True,
@@ -256,7 +256,7 @@ def _quoted(path: Path) -> str:
 def _written(clone: Path, command: str) -> None:
     (clone / ".claude").mkdir(parents=True)
     settings = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": command}]}]}}
-    (clone / permissions.SETTINGS).write_text(json.dumps(settings), encoding="utf-8")
+    (clone / permissions.SETTINGS).write_text(json.dumps(settings), encoding="utf-8", newline="")
 
 
 def test_a_start_file_under_a_link_or_a_linked_worktree_is_named_with_the_fix(tmp_path, capsys):
@@ -322,7 +322,7 @@ def test_the_doctor_names_clone_settings_it_cannot_read_as_what_they_are(tmp_pat
     clone = tmp_path / "clone"
     settings = clone / permissions.SETTINGS
     settings.parent.mkdir(parents=True)
-    settings.write_text("{not json", encoding="utf-8")
+    settings.write_text("{not json", encoding="utf-8", newline="")
     found = doctor.start_file_place(clone)
     assert found["ok"] is False
     assert found["detail"].startswith(f"{clone}'s settings can't be read, so no session hook is known there: ")
@@ -431,7 +431,7 @@ def test_a_hook_that_fails_after_loading_still_refuses(tmp_path, monkeypatch, ca
 @pytest.mark.crash_path
 def test_a_start_file_line_that_cannot_be_written_never_undoes_the_refusal(tmp_path, monkeypatch, capsys):
     home = tmp_path / "home"
-    home.write_text("a file where the home folder should be", encoding="utf-8")
+    home.write_text("a file where the home folder should be", encoding="utf-8", newline="")
     point_home(monkeypatch, home)
     monkeypatch.setitem(hook_entry.LOADERS, "session", lambda: (_ for _ in ()).throw(SyntaxError("bad")))
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(SAMPLE)))
@@ -499,7 +499,9 @@ def test_a_missing_or_broken_crash_writer_costs_the_line_never_the_refusal(tmp_p
     """The hook's own refusal still comes, naming its own failure, and exits 0; only the line is lost."""
     entry = _copy(tmp_path, hook, missing="crash_line.py" if writer == "missing" else None)
     if writer == "raising":
-        entry.with_name("crash_line.py").write_text("raise RuntimeError('a broken writer')\n", encoding="utf-8")
+        entry.with_name("crash_line.py").write_text(
+            "raise RuntimeError('a broken writer')\n", encoding="utf-8", newline=""
+        )
     out, lines = _run(entry, hook, tmp_path, JUDGE_FAILS)
     _denied(out, "failed (AttributeError)")
     assert lines == []
@@ -526,7 +528,7 @@ def test_a_hook_crash_line_is_written_to_the_box_log(tmp_path, monkeypatch):
 
 def test_the_crash_writer_never_raises_when_the_log_folder_cannot_be_written(tmp_path, monkeypatch):
     home = tmp_path / "home"
-    home.write_text("a file where the home folder should be", encoding="utf-8")
+    home.write_text("a file where the home folder should be", encoding="utf-8", newline="")
     point_home(monkeypatch, home)
     crash_line.write(RuntimeError("no trace"), "push guard", "s1")  # returns, and writes nothing
     assert crash_line.where(RuntimeError("no trace")) == ""
