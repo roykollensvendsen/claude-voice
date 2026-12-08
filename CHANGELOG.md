@@ -124,6 +124,10 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- When the session hook asks about an issue command, its reason names the fix. With
+  `$` or `~` in the command, it says to write the title without them and paths in full.
+  With no repository given, it says to add `--repo owner/name`. Both still ask.
+
 - Every tmux command the bridge runs is built in one place, which names the tmux server
   for each call. Nothing changes yet: every call still goes to tmux's own default server.
   A test fails on any tmux command built anywhere else (#627).

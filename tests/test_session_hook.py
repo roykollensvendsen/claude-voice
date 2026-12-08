@@ -956,11 +956,54 @@ def test_a_body_file_under_the_config_folder_is_asked_about(tmp_root, terms, tmp
     assert decide(f'gh issue create -R acme/garage -t "Door" -F {config / "notes.md"}', tmp_root, terms) == "ask"
 
 
-def test_an_asked_comment_or_close_says_what_passes(tmp_root):
-    hook_input = {"tool_name": "Bash", "session_id": SID, "cwd": "/", "tool_input": {"command": "gh issue close x"}}
+def test_an_asked_comment_or_close_says_what_passes(tmp_root, monkeypatch, tmp_path):
+    reason = asked_reason("gh issue close x --repo acme/garage", tmp_root, monkeypatch, tmp_path)
+    assert reason == session_hook.NOTE_ASKED
+
+
+def asked_reason(command: str, tmp_root: Path, monkeypatch, tmp_path: Path) -> str:
+    """The reason the hook gives for asking, checked to be a real ask and not a crash refusal."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))  # where Windows looks for `~`
+    hook_input = {"tool_name": "Bash", "session_id": SID, "cwd": "/", "tool_input": {"command": command}}
     said = session_hook.answer(hook_input, tmp_root=tmp_root, repos=OWN, terms=None)["hookSpecificOutput"]
     assert said["permissionDecision"] == "ask"
-    assert said["permissionDecisionReason"] == session_hook.NOTE_ASKED
+    assert not (tmp_path / ".local" / "state" / "claude-voice" / "boxes.jsonl").exists()
+    return said["permissionDecisionReason"]
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        'gh issue create --repo acme/garage --title "A ~ folder" --body "Seen."',
+        'gh issue create --repo acme/garage --title "Costs $5" --body "Seen."',
+        "gh issue comment 5 --body-file ~/x.md --repo acme/garage",
+    ],
+)
+def test_an_issue_asked_for_dollar_or_tilde_says_how_to_write_it(tmp_root, monkeypatch, tmp_path, command):
+    reason = asked_reason(command, tmp_root, monkeypatch, tmp_path)
+    assert reason == (
+        "an issue command with $ or ~ in it is asked about, since the shell may change that text;"
+        " write the title without $ or ~, and write paths in full, without ~"
+    )
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        'gh issue create --title "Door" --body "Seen."',
+        "gh issue comment 5 --body-file x.md",
+        "gh issue close 5",
+    ],
+)
+def test_an_issue_asked_for_no_repository_says_to_name_it(tmp_root, monkeypatch, tmp_path, command):
+    reason = asked_reason(command, tmp_root, monkeypatch, tmp_path)
+    assert reason == "an issue runs unasked only in its own repository; name the repository with --repo owner/name"
+
+
+def test_an_issue_in_another_repository_keeps_the_general_reason(tmp_root, monkeypatch, tmp_path):
+    command = 'gh issue create --repo other/place --title "Door" --body "Seen."'
+    assert asked_reason(command, tmp_root, monkeypatch, tmp_path) == session_hook.REASONS[session_hook.ASK]
 
 
 def test_the_hooks_secret_files_are_the_rules_secret_files():
