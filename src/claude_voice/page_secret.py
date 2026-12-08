@@ -108,6 +108,10 @@ class PageSecret:
                 return
             raw = file.read()
         text = raw.decode("utf-8", errors="replace")
+        # A file written by hand on Windows ends in "\r\n"; that is the one newline too.
+        # RULE: a page secret written with a windows line end matches without it
+        if text.endswith("\r\n"):
+            text = text[:-2] + "\n"
         # RULE: only one trailing newline is taken off the page secret
         secret = text[:-1] if text.endswith("\n") else text
         if not secret:
@@ -162,7 +166,7 @@ def new(path: Path, *, typed: bool, out: TextIO) -> str:
     # RULE: a new page secret is for the owner alone from its first byte
     fd, temporary = tempfile.mkstemp(dir=path.parent, prefix=".page-secret-")
     try:
-        # newline="" keeps the bare newline on Windows too; the reader takes off only "\n".
+        # newline="" keeps the bare newline on Windows too; the reader takes off one "\n" or "\r\n".
         with os.fdopen(fd, "w", encoding="utf-8", newline="") as file:
             file.write(made + "\n")
             file.flush()
