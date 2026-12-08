@@ -69,8 +69,8 @@ def test_setup_check_reports_every_step_in_order(tmp_path, monkeypatch, capsys):
     code, out, _ = run(["setup", "--check", "--json"], env, capsys)
     names = list(by_name(out))
     assert names[:4] == ["uv", "node", "claude_code", "bridge"]
-    assert names[4:10] == ["config", "bridge_check", "signed_in", "service", "ui_build", "phone_route"]
-    assert names[10:] == ["repo:claude-voice", "repo:claude-voice-ui", "repo:claude-voice-mobile"]
+    assert names[4:11] == ["config", "bridge_check", "signed_in", "on_path", "service", "ui_build", "phone_route"]
+    assert names[11:] == ["repo:claude-voice", "repo:claude-voice-ui", "repo:claude-voice-mobile"]
     assert code == 1
 
 
