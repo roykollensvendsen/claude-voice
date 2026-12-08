@@ -1,0 +1,5 @@
+[[rule]]
+name = "a guard crash line with no home folder is skipped"
+file = "src/claude_voice/guard.py"
+find = '^\s*if not os\.path\.isabs\(path\):$'
+replace = 'if False:'

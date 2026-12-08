@@ -951,6 +951,9 @@ def _note_crash(kind: str, hook_input: dict[str, Any]) -> None:
     # RULE: a guard crash line that cannot be written never undoes the refusal
     with contextlib.suppress(Exception):
         path = os.path.expanduser(BOX_LOG)
+        # RULE: a guard crash line with no home folder is skipped
+        if not os.path.isabs(path):
+            return
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600), "a", encoding="utf-8") as out:
             out.write(json.dumps(line) + "\n")

@@ -62,6 +62,23 @@ def test_a_guard_crash_line_that_cannot_be_written_never_undoes_the_refusal(tmp_
     assert said["permissionDecision"] == "deny"
 
 
+def test_a_guard_crash_line_with_no_home_folder_is_skipped(no_home_folder, tmp_path, monkeypatch):
+    monkeypatch.setattr(guard, "decide", _boom)
+    said = guard.answer(_hook_input(tmp_path), UPSTREAM)["hookSpecificOutput"]
+    assert said["permissionDecision"] == "deny"
+    assert said["permissionDecisionReason"] == guard.CRASH_REFUSED.format(kind="RuntimeError")
+    assert not (tmp_path / "~").exists()
+
+
+def test_a_session_hook_crash_line_with_no_home_folder_is_skipped(no_home_folder, tmp_path, monkeypatch):
+    monkeypatch.setattr(session_hook, "decision", _boom)
+    call = {"tool_name": "Bash", "session_id": "s1", "cwd": str(tmp_path), "tool_input": {"command": "ls"}}
+    said = session_hook.answer(call, tmp_root=tmp_path, repos=[], terms=None)["hookSpecificOutput"]
+    assert said["permissionDecision"] == "deny"
+    assert said["permissionDecisionReason"] == session_hook.CRASH_REFUSED.format(kind="RuntimeError")
+    assert not (tmp_path / "~").exists()
+
+
 def test_the_guard_writes_the_line_the_session_hook_writes_to_the_log_the_bridge_reads():
     assert Path(guard.BOX_LOG) == boxes.LOG
     assert guard.CRASH_CAUSE == session_hook.CRASH_CAUSE

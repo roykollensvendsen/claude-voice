@@ -290,6 +290,16 @@ def test_a_start_file_line_that_cannot_be_written_never_undoes_the_refusal(tmp_p
     assert json.loads(capsys.readouterr().out)["hookSpecificOutput"]["permissionDecision"] == "deny"
 
 
+def test_a_start_file_line_with_no_home_folder_is_skipped(no_home_folder, tmp_path, monkeypatch, capsys):
+    monkeypatch.setitem(hook_entry.LOADERS, "session", lambda: (_ for _ in ()).throw(SyntaxError("bad")))
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(SAMPLE)))
+    assert hook_entry.main(["session"]) == 0
+    said = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
+    assert said["permissionDecision"] == "deny"
+    assert said["permissionDecisionReason"] == hook_entry.START_REFUSED.format(name="session hook", kind="SyntaxError")
+    assert not (tmp_path / "~").exists()
+
+
 def test_the_start_file_writes_where_the_doctor_reads_and_counts():
     assert Path(hook_entry.BOX_LOG) == boxes.LOG == session_hook.BOX_LOG
     assert hook_entry.CRASH_CAUSE == session_hook.CRASH_CAUSE == guard.CRASH_CAUSE
