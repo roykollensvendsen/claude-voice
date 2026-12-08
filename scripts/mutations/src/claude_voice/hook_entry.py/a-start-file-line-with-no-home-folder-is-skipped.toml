@@ -1,0 +1,5 @@
+[[rule]]
+name = "a start file line with no home folder is skipped"
+file = "src/claude_voice/hook_entry.py"
+find = '^\s*if not os\.path\.isabs\(path\):$'
+replace = 'if False:'
