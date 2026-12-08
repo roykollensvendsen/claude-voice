@@ -61,7 +61,7 @@ def test_closing_a_prompt_on_a_bridge_that_is_gone_is_no_error():
 def test_the_token_in_the_environment_wins(monkeypatch, tmp_path):
     monkeypatch.setenv("CLAUDE_VOICE_TOKEN", "from-env")
     env_file = tmp_path / "env"
-    env_file.write_text("CLAUDE_VOICE_TOKEN=from-file\n", encoding="utf-8")
+    env_file.write_text("CLAUDE_VOICE_TOKEN=from-file\n", encoding="utf-8", newline="")
     monkeypatch.setattr(phone_hook, "ENV_FILE", env_file)
     assert phone_hook._token() == "from-env"
 
@@ -69,7 +69,7 @@ def test_the_token_in_the_environment_wins(monkeypatch, tmp_path):
 def test_without_one_in_the_environment_the_token_comes_from_the_env_file(monkeypatch, tmp_path):
     monkeypatch.delenv("CLAUDE_VOICE_TOKEN", raising=False)
     env_file = tmp_path / "env"
-    env_file.write_text("OTHER=1\nCLAUDE_VOICE_TOKEN= from-file \n", encoding="utf-8")
+    env_file.write_text("OTHER=1\nCLAUDE_VOICE_TOKEN= from-file \n", encoding="utf-8", newline="")
     monkeypatch.setattr(phone_hook, "ENV_FILE", env_file)
     assert phone_hook._token() == "from-file"
 
@@ -77,14 +77,14 @@ def test_without_one_in_the_environment_the_token_comes_from_the_env_file(monkey
 def test_an_env_file_without_the_token_gives_none(monkeypatch, tmp_path):
     monkeypatch.delenv("CLAUDE_VOICE_TOKEN", raising=False)
     env_file = tmp_path / "env"
-    env_file.write_text("OTHER=1\n", encoding="utf-8")
+    env_file.write_text("OTHER=1\n", encoding="utf-8", newline="")
     monkeypatch.setattr(phone_hook, "ENV_FILE", env_file)
     assert phone_hook._token() == ""
 
 
 def test_installing_into_settings_that_are_not_json_stops_and_changes_nothing(tmp_path):
     settings = tmp_path / "settings.json"
-    settings.write_text("{not json", encoding="utf-8")
+    settings.write_text("{not json", encoding="utf-8", newline="")
     with pytest.raises(SystemExit, match="is not valid JSON; fix it first"):
         phone_hook.install(settings, "python3")
     assert settings.read_text(encoding="utf-8") == "{not json"
