@@ -71,7 +71,7 @@ async def test_one_watch_pass_announces_a_session_that_wrote_a_new_turn(world, m
         # A turn is only news once a look has seen the conversation's size before it.
         if second_look.is_set() and not written:
             turn = {"type": "assistant", "message": {"content": [{"type": "text", "text": "done"}]}}
-            with path.open("a", encoding="utf-8") as f:
+            with path.open("a", encoding="utf-8", newline="") as f:
                 f.write(json.dumps(turn) + "\n")
             written.append(True)
         while not events.empty():

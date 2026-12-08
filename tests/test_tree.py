@@ -56,6 +56,7 @@ class World:
         (self.live / f"{name}.json").write_text(
             json.dumps({"pid": pid, "sessionId": sid, "cwd": str(cwd), "name": name, "kind": kind, "status": status}),
             encoding="utf-8",
+            newline="",
         )
         return sid, cwd
 
@@ -63,7 +64,7 @@ class World:
         key = project_key_for_directory(cwd)
         path = self.projects / key / f"{sid}.jsonl"
         path.parent.mkdir(exist_ok=True)
-        with path.open("a" if append else "w", encoding="utf-8") as f:
+        with path.open("a" if append else "w", encoding="utf-8", newline="") as f:
             for e in entries:
                 f.write(json.dumps(e) + "\n")
 
@@ -123,6 +124,7 @@ def test_sessions_outside_the_root_are_left_out(world, tmp_path):
     (world.live / "x.json").write_text(
         json.dumps({"pid": PID, "sessionId": "sid-x", "cwd": str(tmp_path), "name": "x", "kind": "interactive"}),
         encoding="utf-8",
+        newline="",
     )
     assert "sid-x" not in by_id(world.tree().build())
 
@@ -188,7 +190,7 @@ def test_new_lines_in_a_transcript_are_picked_up(world):
 def subagent_file(world, sid, cwd, agent, minutes_ago):
     path = world.projects / project_key_for_directory(cwd) / sid / "subagents" / f"agent-{agent}.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("{}\n", encoding="utf-8")
+    path.write_text("{}\n", encoding="utf-8", newline="")
     when = NOW.timestamp() - minutes_ago * 60
     os.utime(path, (when, when))
 
@@ -273,6 +275,7 @@ def test_a_courier_with_a_friendly_name_is_still_the_bridge(world, tmp_path):
     (world.live / "courier.json").write_text(
         json.dumps({"pid": 4242, "sessionId": "sid-c", "cwd": str(courier_dir), "name": "Owner via stemmen"}),
         encoding="utf-8",
+        newline="",
     )
     b, b_cwd = world.session("beta")
     world.transcript(b, b_cwd, [peer_message("Owner via stemmen", "uds:/run/user/1000/cc-socks/4242.sock")])
@@ -300,6 +303,7 @@ def test_a_courier_counts_as_the_bridge_even_after_its_process_ended(world, tmp_
     (world.live / "courier.json").write_text(
         json.dumps({"pid": 4242, "sessionId": "sid-c", "cwd": str(courier_dir), "name": "Owner via stemmen"}),
         encoding="utf-8",
+        newline="",
     )
     b, b_cwd = world.session("beta")
     world.transcript(b, b_cwd, [peer_message("Owner via stemmen", "uds:/run/user/1000/cc-socks/4242.sock")])
@@ -402,7 +406,7 @@ class RecordedReads:
         self.sizes = []
 
     def open(self, mode):
-        real = self.path.open(mode)  # no encoding: the reader opens it in binary mode
+        real = self.path.open(mode)  # no encoding: the reader opens it in binary mode  # newline: so it takes none
         sizes = self.sizes
 
         class File:
@@ -425,7 +429,7 @@ class RecordedReads:
 def test_a_large_transcript_is_read_a_bounded_chunk_at_a_time(tmp_path, monkeypatch):
     monkeypatch.setattr(tree_module, "CHUNK", 256)
     path = tmp_path / "t.jsonl"
-    path.write_text("".join(json.dumps(send(f"peer-{i}")) + "\n" for i in range(20)), encoding="utf-8")
+    path.write_text("".join(json.dumps(send(f"peer-{i}")) + "\n" for i in range(20)), encoding="utf-8", newline="")
     recorded = RecordedReads(path)
     transcript = _Transcript(recorded)
     transcript.update()

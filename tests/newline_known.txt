@@ -74,15 +74,5 @@ tests/test_rules_have_evidence.py 10
 tests/test_session_hook.py 16
 tests/test_setup.py 7
 tests/test_steering_locks.py 1
-tests/test_text_encoding.py 1
-tests/test_tracker_sync.py 5
-tests/test_tracker_verdicts.py 3
-tests/test_tree.py 8
 tests/test_update.py 12
 tests/test_update_status.py 5
-tests/test_usage.py 3
-tests/test_voice_instructions.py 3
-tests/test_voice_settings.py 1
-tests/test_watch_passes.py 1
-tests/test_work.py 2
-tests/test_worker_start.py 6
