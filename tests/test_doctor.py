@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from homes import point_home
 
 from claude_voice import doctor, permissions
 
@@ -171,7 +172,7 @@ def test_tools_in_the_users_own_folders_are_found_when_the_service_path_leaves_t
     tool = home / ".local" / "bin" / "uv"
     tool.write_text("#!/bin/sh\necho uv 1.0\n", encoding="utf-8")
     tool.chmod(0o755)
-    monkeypatch.setenv("HOME", str(home))
+    point_home(monkeypatch, home)
     monkeypatch.setenv("PATH", "/usr/bin:/bin")  # as a systemd user service gets it
     if os.name == "nt":
         pytest.skip("Windows finds tools by extension; the user folders are a Unix habit")

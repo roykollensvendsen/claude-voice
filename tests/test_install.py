@@ -13,6 +13,7 @@ import sys
 import tomllib
 
 import pytest
+from homes import point_home
 from mcp.client import Client
 from mcp.server.mcpserver import MCPServer
 
@@ -107,7 +108,7 @@ def home(tmp_path, monkeypatch):
     in tmp_path."""
     folder = tmp_path / "home"
     folder.mkdir()
-    monkeypatch.setenv("HOME", str(folder))
+    point_home(monkeypatch, folder)
     monkeypatch.setattr(cli, "_terminal", lambda env: True)
     monkeypatch.setattr(plugins, "APPROVALS", folder / ".config/claude-voice/plugins-approved.json")
     monkeypatch.setattr(plugins, "CLIENT", lambda params: Client(stand_in()))

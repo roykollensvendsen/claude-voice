@@ -9,6 +9,7 @@ import sys
 import time
 
 import pytest
+from homes import point_home
 
 from claude_voice import hook_entry, updater
 
@@ -236,8 +237,7 @@ def test_an_update_stops_before_the_merge_when_the_session_slot_reaches_the_brid
     checkout by any spelling; only a command with neither is another tool's hook."""
     origin, clone = _with_start_file(tmp_path)
     (tmp_path / "link").symlink_to(clone)
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("USERPROFILE", str(tmp_path))  # where Windows finds ~
+    point_home(monkeypatch, tmp_path)
     _hook_written(clone, written.format(link=tmp_path / "link"))
     before = git(clone, "rev-parse", "HEAD")
     commit(origin, "b")
@@ -254,8 +254,7 @@ def test_a_path_in_a_list_or_after_an_equals_sign_is_read_on_its_own(tmp_path, m
     """A search path or an option's value can carry a path into this checkout after a ":" or
     an "="; each piece is a path of its own, and ${HOME} reads the same as $HOME."""
     origin, clone = _with_start_file(tmp_path)
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("USERPROFILE", str(tmp_path))  # where Windows finds ~
+    point_home(monkeypatch, tmp_path)
     _hook_written(clone, written)
     before = git(clone, "rev-parse", "HEAD")
     commit(origin, "b")

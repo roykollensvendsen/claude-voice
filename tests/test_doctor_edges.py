@@ -6,6 +6,7 @@ import subprocess
 import sys
 
 import pytest
+from homes import point_home
 
 from claude_voice import doctor, procs
 
@@ -38,8 +39,7 @@ def test_a_program_that_cannot_be_started_is_a_failure_with_no_output(monkeypatc
 
 
 def test_a_folder_is_trusted_only_when_claude_code_s_own_file_says_so(tmp_path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    point_home(monkeypatch, tmp_path)
     folder = tmp_path / "work"
     folder.mkdir()
     assert doctor.RealHost().trusted(folder) is False
