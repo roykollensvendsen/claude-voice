@@ -102,7 +102,7 @@ def test_the_floor_is_written_in_the_bridges_private_folder_one_file_per_session
 
 def test_writing_again_replaces_the_file_whole(tmp_path):
     first = opencode_floor.write(tmp_path, "ses_abc123", HOME)
-    first.write_text("{ broken", encoding="utf-8")
+    first.write_text("{ broken", encoding="utf-8", newline="")
     again = opencode_floor.write(tmp_path, "ses_abc123", HOME)
     assert again == first
     assert json.loads(again.read_text(encoding="utf-8")) == opencode_floor.floor(HOME)
