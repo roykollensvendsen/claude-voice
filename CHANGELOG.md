@@ -157,6 +157,8 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A box log line whose time has no time zone is skipped by the doctor's crash count, like any
+  other unreadable line, instead of stopping the count (#667).
 - The doctor's crash check names each safety hook that failed, with its count, instead of
   blaming the session hook for every crash. The day's report says a safety hook failed (#666).
 - A settings file that is not valid TOML now stops the bridge and every command that reads it
