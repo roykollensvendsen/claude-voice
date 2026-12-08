@@ -355,7 +355,7 @@ def test_the_session_hook_loads_exactly_its_three_helpers_and_they_use_the_stand
 def _package(folder: Path, files: dict[str, str]) -> Path:
     for name, text in {"__init__.py": "", **files}.items():
         (folder / name).parent.mkdir(parents=True, exist_ok=True)
-        (folder / name).write_text(text, encoding="utf-8")
+        (folder / name).write_text(text, encoding="utf-8", newline="")
     return folder
 
 
