@@ -47,7 +47,7 @@ def test_a_folder_with_no_lock_is_removed_only_once_it_is_old(tmp_path):
     old, new = tmp_path / f"{PREFIX}old", tmp_path / f"{PREFIX}new"
     for place in (old, new):
         place.mkdir()
-        (place / (held_folder.LOCK + "-starting")).write_text("", encoding="utf-8")
+        (place / (held_folder.LOCK + "-starting")).write_text("", encoding="utf-8", newline="")
     os.utime(old, (AN_HOUR_AGO, AN_HOUR_AGO))
     held_folder.sweep(tmp_path, PREFIX)
     assert (old.exists(), new.exists()) == (False, True)
@@ -57,7 +57,7 @@ def test_the_sweep_leaves_links_and_other_names_alone(tmp_path):
     other, outside = tmp_path / "pytest-of-someone", tmp_path / "outside"
     other.mkdir()
     outside.mkdir()
-    (outside / "kept.txt").write_text("x", encoding="utf-8")
+    (outside / "kept.txt").write_text("x", encoding="utf-8", newline="")
     (tmp_path / f"{PREFIX}link").symlink_to(outside)
     for place in (other, outside):
         os.utime(place, (AN_HOUR_AGO, AN_HOUR_AGO))
@@ -68,7 +68,7 @@ def test_the_sweep_leaves_links_and_other_names_alone(tmp_path):
 def test_a_part_its_holder_shut_is_removed_too(tmp_path):
     left = let_go(held_folder.HeldFolder(PREFIX, dir=tmp_path))
     (left / "shut").mkdir()
-    (left / "shut" / "inside.txt").write_text("x", encoding="utf-8")
+    (left / "shut" / "inside.txt").write_text("x", encoding="utf-8", newline="")
     os.chmod(left / "shut", 0)
     held_folder.sweep(tmp_path, PREFIX)
     assert not left.exists()
