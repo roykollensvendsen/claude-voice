@@ -239,7 +239,7 @@ ALLOWED = {
         "noticed_by": NOTICED,
     },
     ("session_hook", "self_check"): {
-        "at": "session_hook.py:1019",
+        "at": "session_hook.py:1037",
         "form": "a child process, its command passed in",
         "target": "src/claude_voice/hook_entry.py",
         "why": "the doctor runs the written session hook once, whose start file is a start of this walk",
