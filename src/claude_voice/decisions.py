@@ -262,5 +262,5 @@ def log(
         "result": "refused" if why else "accepted",
         "why": why,
     }
-    with path.open("a", encoding="utf-8") as f:
+    with path.open("a", encoding="utf-8", newline="") as f:
         f.write(json.dumps(row) + "\n")

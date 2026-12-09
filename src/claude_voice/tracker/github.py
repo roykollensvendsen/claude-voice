@@ -399,7 +399,7 @@ def _write_whole(path: Path, text: str) -> None:
     part = path.with_name(path.name + ".part")
     try:
         # RULE: the board sync writes its note in one step
-        part.write_text(text, encoding="utf-8")
+        part.write_text(text, encoding="utf-8", newline="")
         os.replace(part, path)
     finally:
         part.unlink(missing_ok=True)

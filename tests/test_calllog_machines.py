@@ -14,7 +14,7 @@ from claude_voice.store import Store
 
 def bridge(tmp_path, settings_text):
     settings = tmp_path / "settings.toml"
-    settings.write_text(settings_text, encoding="utf-8")
+    settings.write_text(settings_text, encoding="utf-8", newline="")
     (tmp_path / "live").mkdir()
     m = SessionManager(Store(tmp_path / "b.db"), project_root=tmp_path, client_factory=FakeClaude())
     return build_server(

@@ -260,7 +260,7 @@ async def test_a_machine_that_turns_away_the_hub_s_key_is_said_to_need_pairing_a
     assert "tap 'Show a pairing code', then run `claude-voice machines approve laptop-a`" in said
     assert "did not answer" not in said and pinged == []
     settings = home / "settings.toml"
-    settings.write_text('[machines.laptop-a]\naddress = "100.64.0.2"\n', encoding="utf-8")
+    settings.write_text('[machines.laptop-a]\naddress = "100.64.0.2"\n', encoding="utf-8", newline="")
     env = {"HOME": str(home), "CLAUDE_VOICE_CONFIG": str(settings)}
     assert main(["machines"], env=env) == 0
     assert "laptop-a refused this hub's key" in capsys.readouterr().out
@@ -297,7 +297,7 @@ def test_the_ping_of_a_device_has_a_short_time_limit(monkeypatch):
 
 def test_a_machine_is_named_in_the_settings_with_its_tailnet_address(tmp_path):
     f = tmp_path / "settings.toml"
-    f.write_text('[machines.laptop-a]\naddress = "100.64.0.2"\n', encoding="utf-8")
+    f.write_text('[machines.laptop-a]\naddress = "100.64.0.2"\n', encoding="utf-8", newline="")
     assert load(f, env={"HOME": str(tmp_path)}).machines == [SPEC]
 
 
@@ -306,7 +306,7 @@ def test_a_machine_is_named_in_the_settings_with_its_tailnet_address(tmp_path):
 )
 def test_a_machine_without_a_tailnet_address_is_refused(tmp_path, body):
     f = tmp_path / "settings.toml"
-    f.write_text(f"[machines.laptop-a]\n{body}\n", encoding="utf-8")
+    f.write_text(f"[machines.laptop-a]\n{body}\n", encoding="utf-8", newline="")
     with pytest.raises(ConfigError, match="tailnet"):
         load(f, env={"HOME": str(tmp_path)})
 
@@ -332,7 +332,7 @@ async def test_machines_list_says_which_are_approved(laptop, tmp_path, capsys, m
     home = tmp_path / "home"
     (home / ".config/claude-voice").mkdir(parents=True)
     settings = home / "settings.toml"
-    settings.write_text('[machines.laptop-a]\naddress = "100.64.0.2"\n', encoding="utf-8")
+    settings.write_text('[machines.laptop-a]\naddress = "100.64.0.2"\n', encoding="utf-8", newline="")
     env = {"HOME": str(home), "CLAUDE_VOICE_CONFIG": str(settings)}
     assert main(["machines"], env=env) == 0
     assert "not approved; run: claude-voice machines approve laptop-a" in capsys.readouterr().out

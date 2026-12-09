@@ -546,7 +546,7 @@ def repair() -> None:
     kept = json.loads(RECOVERY.read_text(encoding="utf-8"))
     path = ROOT / kept["file"]
     if path.read_text(encoding="utf-8") == kept["mutated"]:
-        path.write_text(kept["original"], encoding="utf-8")
+        path.write_text(kept["original"], encoding="utf-8", newline="")
         print(f"repaired {kept['file']}, left mutated by a run that was killed")  # noqa: T201
     else:
         print(f"{kept['file']} was left mutated and has since changed; not touching it")  # noqa: T201
@@ -560,7 +560,7 @@ def restore(path: pathlib.Path, original: str, mutated: str) -> bool:
         # which is a silent way to lose somebody's work.
         # RULE: a file changed during the run is never restored over
         return False
-    path.write_text(original, encoding="utf-8")
+    path.write_text(original, encoding="utf-8", newline="")
     return True
 
 
@@ -798,7 +798,7 @@ def main() -> int:
     results, bad_rows, lost = _run_rules(rules)
     failing = _tally(results, bad_rows, lost)
     if args.write:
-        args.write.write_text(report(results, *_weak(results)), encoding="utf-8")
+        args.write.write_text(report(results, *_weak(results)), encoding="utf-8", newline="")
     publish(args.json, results)
     return 1 if failing else 0
 
@@ -848,10 +848,10 @@ def _plan(split: Any, args: argparse.Namespace) -> int:
     rows = split.keyed([(str(row_path(rule)), rule) for rule in chosen])
     run = f"{os.environ.get('GITHUB_RUN_ID', 'local')}.{os.environ.get('GITHUB_RUN_ATTEMPT', '1')}"
     planned = split.plan(rows, since, _head(), args.shards, run, SELF)
-    args.plan.write_text(json.dumps(planned, indent=2) + "\n", encoding="utf-8")
+    args.plan.write_text(json.dumps(planned, indent=2) + "\n", encoding="utf-8", newline="")
     out = os.environ.get("GITHUB_OUTPUT")
     if out:
-        with pathlib.Path(out).open("a", encoding="utf-8") as page:
+        with pathlib.Path(out).open("a", encoding="utf-8", newline="") as page:
             page.write("".join(f"{line}\n" for line in split.outputs(planned)))
     print(f"planned {planned['count']} rows in {args.shards} shards")  # noqa: T201
     return 0
@@ -871,7 +871,9 @@ def _shard(split: Any, args: argparse.Namespace) -> int:
     results, bad_rows, lost = _run_rules(rules)
     failing = _tally(results, bad_rows, lost)
     rows = _statuses(planned["lists"][index], rules, results, bad_rows, lost)
-    args.json.write_text(json.dumps(split.shard_file(planned, index, rows), indent=2) + "\n", encoding="utf-8")
+    args.json.write_text(
+        json.dumps(split.shard_file(planned, index, rows), indent=2) + "\n", encoding="utf-8", newline=""
+    )
     return 1 if failing else 0
 
 
@@ -952,9 +954,9 @@ def _run_rules(rules: list[dict]) -> tuple[list[Result], list[str], list[str]]:
                 print(f"BROKEN   {rule['name']}: {fault}")  # noqa: T201
                 continue
             RECOVERY.write_text(
-                json.dumps({"file": rule["file"], "original": text, "mutated": mutated}), encoding="utf-8"
+                json.dumps({"file": rule["file"], "original": text, "mutated": mutated}), encoding="utf-8", newline=""
             )
-            path.write_text(mutated, encoding="utf-8")
+            path.write_text(mutated, encoding="utf-8", newline="")
             standing = (path, text, mutated)
             # Only the files holding the rule's own test: the suite once per rule outgrew
             # the time the check has. A rule with no test of its own runs the whole suite.
@@ -1034,10 +1036,10 @@ def figures(results: list[Result]) -> dict[str, Any]:
 def publish(to: pathlib.Path | None, results: list[Result]) -> None:
     """Give the run to the checks: its figures to `to`, its table to the run's summary page."""
     if to:
-        to.write_text(json.dumps(figures(results), indent=2) + "\n", encoding="utf-8")
+        to.write_text(json.dumps(figures(results), indent=2) + "\n", encoding="utf-8", newline="")
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
-        with pathlib.Path(summary).open("a", encoding="utf-8") as page:
+        with pathlib.Path(summary).open("a", encoding="utf-8", newline="") as page:
             page.write(report(results, *_weak(results)))
 
 

@@ -223,10 +223,10 @@ def test_the_settings_are_this_machine_the_hub_key_and_the_night_hours(tmp_path)
     hub = Hub()
     import base64
 
-    (tmp_path / "machine").write_text(MACHINE + "\n", encoding="utf-8")
-    (tmp_path / "hub.pub").write_text(base64.b64encode(hub.public).decode() + "\n", encoding="utf-8")
+    (tmp_path / "machine").write_text(MACHINE + "\n", encoding="utf-8", newline="")
+    (tmp_path / "hub.pub").write_text(base64.b64encode(hub.public).decode() + "\n", encoding="utf-8", newline="")
     assert server.read_settings(tmp_path) == (MACHINE, hub.public, (23, 7))
-    (tmp_path / "config.toml").write_text("night_start = 22\nnight_end = 6\n", encoding="utf-8")
+    (tmp_path / "config.toml").write_text("night_start = 22\nnight_end = 6\n", encoding="utf-8", newline="")
     assert server.read_settings(tmp_path)[2] == (22, 6)
 
 

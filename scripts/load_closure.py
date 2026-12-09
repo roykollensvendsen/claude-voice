@@ -35,6 +35,11 @@ LOOKED_UP_IN = frozenset({"subprocess", "os", "importlib", "runpy", "builtins"})
 LOADER_NAMES = PROCESS_CALLS | IMPORTERS | {"run_path", "exec_module"}
 #: Calls that add a folder Python imports from, on sys.path or through site.
 PATH_ADDERS = frozenset({"insert", "append", "extend"})
+#: Every load the walk knows by the name it is called by; it must be called by that name, directly.
+CALLED_LOADERS = IMPORTERS | frozenset(FILE_LOADERS) | CODE_RUNNERS
+#: Modules and loaders that load code from places the walk never reads; any use of one fails it.
+UNREAD_MODULES = frozenset({"zipimport", "pkgutil", "pickle", "marshal", "shelve", "imp"})
+UNREAD_LOADERS = frozenset({"zipimporter", "SourcelessFileLoader", "ExtensionFileLoader"})
 
 
 @dataclass
@@ -49,6 +54,8 @@ class Walk:
     used: dict[tuple[str, str], int] = field(default_factory=dict)
     #: Each child-process call whose command was read in full, so it is not judged again.
     read: set[int] = field(default_factory=set)
+    #: Each node the file being read calls, so a loader named anywhere else is taken as a value.
+    called: set[int] = field(default_factory=set)
 
 
 def module_of(folder: Path, name: str) -> str | None:
@@ -79,8 +86,10 @@ def closure(folder: Path, starts: list[str], allowed: Mapping[tuple[str, str], o
 def _loads(walk: Walk, name: str) -> list[str]:
     tree = ast.parse((walk.folder / f"{name.replace('.', '/')}.py").read_text(encoding="utf-8"))
     found: list[str] = []
+    walk.called = {id(node.func) for node in ast.walk(tree) if isinstance(node, ast.Call)}
     for node, function in _nodes(tree):
         for target in _targets(walk, name, node, function):
+            _unread(walk, name, node, [target])
             module = module_of(walk.folder, target)
             # RULE: a load naming no bridge file fails the walk
             if module is None and target.split(".")[0] in ("", PACKAGE):
@@ -111,6 +120,8 @@ def _targets(walk: Walk, name: str, node: ast.AST, function: str) -> list[str]:
     """The dotted names one node loads; a load it cannot read is noted as a problem."""
     if isinstance(node, (ast.Import, ast.ImportFrom)):
         _renamed_process(walk, name, node)
+        _renamed_loader(walk, name, node)
+        _unread(walk, name, node, _import_words(node))
         named = _imported(name, node)
         if isinstance(node, ast.ImportFrom):
             # An imported name is a module only when such a file exists; otherwise it is a plain name.
@@ -122,6 +133,8 @@ def _targets(walk: Walk, name: str, node: ast.AST, function: str) -> list[str]:
         return _py_names(walk, name, node, function)
     if isinstance(node, ast.Attribute) and _is_process(node) and id(node) not in walk.read:
         return _process(walk, name, node, function)
+    if isinstance(node, (ast.Name, ast.Attribute)) and isinstance(node.ctx, ast.Load):
+        _loader_as_value(walk, name, node)
     if isinstance(node, ast.Subscript):
         _looked_up(walk, name, node, _dict_of(node.value), node.slice)
     if isinstance(node, ast.Call):
@@ -199,6 +212,41 @@ def _renamed_process(walk: Walk, name: str, node: ast.Import | ast.ImportFrom) -
     # RULE: a process call imported under another name fails the walk
     if renamed:
         walk.problems.append(f"{name}.py:{node.lineno}: {', '.join(renamed)} imported under another name")
+
+
+def _renamed_loader(walk: Walk, name: str, node: ast.Import | ast.ImportFrom) -> None:
+    """A load is known by the name it is called by, so an import that gives one another name fails."""
+    loaders = [a.name for a in node.names if a.name in CALLED_LOADERS and a.asname not in (None, a.name)]
+    # RULE: a loader imported under another name fails the walk
+    if loaders:
+        walk.problems.append(f"{name}.py:{node.lineno}: {', '.join(loaders)} imported under another name")
+
+
+def _loader_as_value(walk: Walk, name: str, node: ast.Name | ast.Attribute) -> None:
+    """A loader named anywhere but as the thing called, such as set to a variable or passed on."""
+    word = node.id if isinstance(node, ast.Name) else node.attr
+    if word in UNREAD_LOADERS:
+        _unread(walk, name, node, [word])
+    taken = word in CALLED_LOADERS and id(node) not in walk.called and not _on(node, "re")
+    # RULE: a loader taken as a value fails the walk
+    if taken:
+        walk.problems.append(f"{name}.py:{getattr(node, 'lineno', 0)}: {word} taken as a value, not called")
+
+
+def _import_words(node: ast.Import | ast.ImportFrom) -> list[str]:
+    """The modules an import names, and for a from-import each name it takes too."""
+    if isinstance(node, ast.Import):
+        return [a.name for a in node.names]
+    return [node.module or "", *(a.name for a in node.names)] if not node.level else []
+
+
+def _unread(walk: Walk, name: str, node: ast.AST, words: list[str]) -> None:
+    """A module or loader that loads code from a place the walk never reads."""
+    unread = [w for w in words if w.split(".")[0] in UNREAD_MODULES or w in UNREAD_LOADERS]
+    # RULE: a loader the walk never reads fails the walk
+    if unread:
+        where = f"{name}.py:{getattr(node, 'lineno', 0)}"
+        walk.problems.append(f"{where}: {', '.join(unread)} loads code the walk cannot read")
 
 
 def _called(walk: Walk, name: str, node: ast.Call, function: str) -> list[str]:

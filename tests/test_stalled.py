@@ -170,7 +170,7 @@ def test_a_question_is_said_after_5_minutes_unless_the_settings_say_otherwise(tm
     default = config.load(tmp_path / "none.toml", env={"HOME": str(tmp_path)}).stalled_prompt
     assert (default.enabled, default.after_min) == (True, 5)
     f = tmp_path / "c.toml"
-    f.write_text("[stalled_prompt]\nenabled = false\nafter_min = 10\n", encoding="utf-8")
+    f.write_text("[stalled_prompt]\nenabled = false\nafter_min = 10\n", encoding="utf-8", newline="")
     chosen = config.load(f, env={"HOME": str(tmp_path)}).stalled_prompt
     assert (chosen.enabled, chosen.after_min) == (False, 10)
 
@@ -178,7 +178,7 @@ def test_a_question_is_said_after_5_minutes_unless_the_settings_say_otherwise(tm
 def test_a_wait_for_a_stalled_prompt_that_is_not_a_positive_number_is_refused(tmp_path):
     f = tmp_path / "c.toml"
     for body in ('after_min = "soon"', "after_min = 0", 'enabled = "yes"'):
-        f.write_text(f"[stalled_prompt]\n{body}\n", encoding="utf-8")
+        f.write_text(f"[stalled_prompt]\n{body}\n", encoding="utf-8", newline="")
         with pytest.raises(config.ConfigError, match="stalled_prompt"):
             config.load(f, env={"HOME": str(tmp_path)})
 
@@ -186,10 +186,10 @@ def test_a_wait_for_a_stalled_prompt_that_is_not_a_positive_number_is_refused(tm
 def test_a_programme_lets_the_voice_hear_the_question_only_when_it_says_so(tmp_path):
     (tmp_path / "a" / ".claude").mkdir(parents=True)
     (tmp_path / "a" / ".claude" / "org.toml").write_text(
-        '[programme]\ncode = "a"\nstalled_prompt_text = true\n', encoding="utf-8"
+        '[programme]\ncode = "a"\nstalled_prompt_text = true\n', encoding="utf-8", newline=""
     )
     (tmp_path / "b" / ".claude").mkdir(parents=True)
-    (tmp_path / "b" / ".claude" / "org.toml").write_text('[programme]\ncode = "b"\n', encoding="utf-8")
+    (tmp_path / "b" / ".claude" / "org.toml").write_text('[programme]\ncode = "b"\n', encoding="utf-8", newline="")
     chart = org.load([tmp_path / "a", tmp_path / "b"])
     assert [p.stalled_prompt_text for p in chart.programmes] == [True, False]
 

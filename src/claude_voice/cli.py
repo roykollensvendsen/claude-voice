@@ -40,6 +40,7 @@ COMMANDS: tuple[str, ...] = (
     "decisions",
     "boxes",
     "phone-hook",
+    "page-secret",
 )
 
 SIGN_IN = (
@@ -325,7 +326,7 @@ def page_secret_command(action: str, env: Mapping[str, str], terminal: str | Non
         sys.stdout.write((problem or "the page secret is in place") + "\n")
         return 1 if problem else 0
     try:
-        out = open(terminal or TERMINAL, "w", encoding="utf-8")  # noqa: SIM115 - closed below
+        out = open(terminal or TERMINAL, "w", encoding="utf-8")  # noqa: SIM115 - closed below  # newline: a terminal
     except OSError:
         sys.stderr.write(f"claude-voice: `{page_secret.NEW}` runs only in a terminal the owner types in\n")
         return 1
@@ -1073,7 +1074,10 @@ def _read_from_terminal(prompt: str) -> str:
     """One line typed at the terminal itself, never from a pipe into stdin. A terminal can't
     seek, and a file opened "r+" in text mode needs to, so it is opened once each way."""
     # RULE: the typed answer is read from a real terminal
-    with open(TERMINAL, "w", encoding="utf-8") as out, open(TERMINAL, encoding="utf-8") as typed:
+    with (
+        open(TERMINAL, "w", encoding="utf-8") as out,  # newline: a terminal, the platform's endings are wanted
+        open(TERMINAL, encoding="utf-8") as typed,
+    ):
         out.write(prompt)
         out.flush()
         return typed.readline()

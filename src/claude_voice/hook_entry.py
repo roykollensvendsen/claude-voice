@@ -74,7 +74,7 @@ def unsafe_place(given: str) -> str | None:
     """Why a start file named by this path may not load a hook, naming the first part of the
     path at fault; None when it may. The path must be written in full, every part of it must read
     the same with links followed, and its checkout must not be a linked worktree, which a session
-    may change. Both hooks, `claude-voice hook-check`, the doctor and an update ask this one function."""
+    may change. Both hooks, `claude-voice permissions --check`, the doctor and an update ask this one function."""
     if not os.path.isabs(given):
         return f"a path not written in full: {given}"
     lexical = Path(os.path.normpath(given))
@@ -139,7 +139,7 @@ def _note_crash(kind: str, hook: str, session: str) -> None:
         if not os.path.isabs(path):
             return
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with os.fdopen(os.open(path, LOG_FLAGS, 0o600), "a", encoding="utf-8") as out:
+        with os.fdopen(os.open(path, LOG_FLAGS, 0o600), "a", encoding="utf-8", newline="") as out:
             out.write(json.dumps(line) + "\n")
 
 

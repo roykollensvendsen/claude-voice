@@ -1,8 +1,10 @@
 import json
 import os
+import re
 import select
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
@@ -41,7 +43,51 @@ def test_the_command_has_these_verbs_in_this_order():
         "decisions",
         "boxes",
         "phone-hook",
+        "page-secret",
     )
+
+
+def test_every_verb_with_a_parser_is_in_the_command_list(capsys):
+    """A verb missing from COMMANDS is taken for serve's arguments, and serve refuses it."""
+    with pytest.raises(SystemExit):
+        main(["--help"], env={}, serve=Recorder(), login=signed_in)
+    usage = capsys.readouterr().out
+    parsed = set(usage[usage.index("{") + 1 : usage.index("}")].split(","))
+    assert parsed == set(COMMANDS)
+
+
+def test_each_verb_answers_help_with_its_own_usage(capsys):
+    """Every verb the help lists, so one missing from COMMANDS shows as serve's usage."""
+    with pytest.raises(SystemExit):
+        main(["--help"], env={}, serve=Recorder(), login=signed_in)
+    usage = capsys.readouterr().out
+    wrong = []
+    for verb in usage[usage.index("{") + 1 : usage.index("}")].split(","):
+        with pytest.raises(SystemExit) as done:
+            main([verb, "-h"], env={}, serve=Recorder(), login=signed_in)
+        out = capsys.readouterr().out
+        if done.value.code != 0 or not out.startswith(f"usage: claude-voice {verb} "):
+            wrong.append(f"{verb}: {out.splitlines()[0] if out else done.value.code}")
+    assert wrong == []
+
+
+def test_page_secret_reaches_its_own_verb_and_never_serve(tmp_path, capsys):
+    serve = Recorder()
+    code = main(["page-secret", "status"], env={"HOME": str(tmp_path)}, serve=serve, login=signed_in)
+    assert serve.configs == [] and code in (0, 1)
+    assert "page" in capsys.readouterr().out.lower()
+
+
+def test_every_command_a_text_names_exists():
+    """A fix text, docstring or doc that names `claude-voice <verb>` names one the command has."""
+    root = Path(__file__).resolve().parent.parent
+    files = [*sorted((root / "src/claude_voice").rglob("*.py")), *sorted((root / "docs").glob("*.md"))]
+    named = set()
+    for path in [*files, root / "README.md", root / "CHANGELOG.md"]:
+        for verb in re.findall(r"`claude-voice ([a-z][a-z-]*)", path.read_text(encoding="utf-8")):
+            named.add((verb, path.relative_to(root).as_posix()))
+    planned = {"new-plugin"}  # write-a-plugin.md says it will exist, and how to copy the template until then
+    assert sorted(pair for pair in named if pair[0] not in {*COMMANDS, *planned}) == []
 
 
 def test_the_nightly_report_is_one_command(tmp_path, monkeypatch, capsys):
@@ -82,7 +128,7 @@ def test_a_restart_systemctl_refuses_says_where_to_look(tmp_path, monkeypatch, c
 
 def test_a_restart_that_cannot_note_why_still_restarts(tmp_path, monkeypatch, capsys):
     blocked = tmp_path / "a-file"
-    blocked.write_text("", encoding="utf-8")
+    blocked.write_text("", encoding="utf-8", newline="")
     monkeypatch.setattr(cli, "STATE_DIR", blocked)
     systemctl = Systemctl(tmp_path)
     assert main(["restart"], env=env(tmp_path), systemctl=systemctl) == 0
@@ -99,7 +145,7 @@ def test_a_dry_run_restart_touches_nothing(tmp_path, monkeypatch, capsys):
 
 def org_file(tmp_path, text):
     (tmp_path / "acme" / ".claude").mkdir(parents=True)
-    (tmp_path / "acme" / ".claude" / "org.toml").write_text(text, encoding="utf-8")
+    (tmp_path / "acme" / ".claude" / "org.toml").write_text(text, encoding="utf-8", newline="")
 
 
 ACME = '[programme]\ncode = "acme"\nname = "Acme"\n[roles.manager]\nsessions = ["acme"]\nsend_here = ["facts"]\n'
@@ -120,7 +166,7 @@ def test_org_check_never_reads_the_programme_file_of_the_checkout_the_suite_runs
     checkout = tmp_path / "checkout"
     (checkout / ".git").mkdir(parents=True)
     (checkout / ".claude").mkdir()
-    (checkout / ".claude" / "org.toml").write_text("this is not toml [", encoding="utf-8")
+    (checkout / ".claude" / "org.toml").write_text("this is not toml [", encoding="utf-8", newline="")
     monkeypatch.setattr(roles, "__file__", str(checkout / "src" / "claude_voice" / "roles.py"))
     projects = tmp_path / "projects"
     org_file(projects, ACME)

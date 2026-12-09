@@ -17,7 +17,7 @@ import pytest
 from test_permissions import apply, decision, read
 
 import claude_voice
-from claude_voice import permissions, role_up
+from claude_voice import permissions, role_up, updater
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "scripts"))
 
@@ -239,7 +239,7 @@ ALLOWED = {
         "noticed_by": NOTICED,
     },
     ("session_hook", "self_check"): {
-        "at": "session_hook.py:1037",
+        "at": "session_hook.py:1071",
         "form": "a child process, its command passed in",
         "target": "src/claude_voice/hook_entry.py",
         "why": "the doctor runs the written session hook once, whose start file is a start of this walk",
@@ -303,6 +303,31 @@ def test_each_allowance_names_its_line_and_covers_only_a_program_or_an_owner_run
 def test_the_start_file_reaches_both_hooks_and_what_they_load():
     """Without this the walk could miss the hooks the start file loads by name, and pass on nothing."""
     assert {"session_hook", "guard", "home_repo", "safe_git", "__init__"} <= loaded_by(PACKAGE, "hook_entry")
+
+
+def _read_real(name: str) -> str:
+    return (PACKAGE / f"{name.replace('.', '/')}.py").read_text(encoding="utf-8")
+
+
+def test_the_update_checks_the_same_files_the_walk_finds_from_the_start_file():
+    """The update reads its list of hook files from the new version's code with a smaller reader;
+    on the bridge's own code it must find what the full walk finds, both hooks' files included."""
+    present = {path.stem for path in PACKAGE.glob("*.py")}
+    found = updater.hook_files(_read_real, present, "hook_entry")
+    assert sorted(found) == sorted(loaded_by(PACKAGE, "hook_entry"))
+    assert {"session_hook", "guard", "home_repo", "crash_line", "__init__"} <= set(found)
+
+
+def test_the_update_s_list_picks_up_a_file_a_hook_starts_to_load():
+    """A load added to any file on the way is followed, with nothing else to change."""
+    present = {path.stem for path in PACKAGE.glob("*.py")} | {"added", "deeper"}
+    added = {
+        "guard": _read_real("guard") + "\nfrom claude_voice import added\n",
+        "added": "from . import deeper\n",
+        "deeper": "",
+    }
+    found = updater.hook_files(lambda name: added[name] if name in added else _read_real(name), present, "hook_entry")
+    assert {"added", "deeper"} <= set(found)
 
 
 #: Everything the session hook loads, besides the package start the walk always counts: its three
@@ -464,6 +489,38 @@ def test_a_load_naming_no_bridge_file_fails_the_walk(tmp_path, text):
 )
 def test_a_process_call_imported_under_another_name_fails_the_walk(tmp_path, text):
     assert [p for p in _problems(tmp_path, text) if "imported under another name" in p]
+
+
+@pytest.mark.parametrize("loader", sorted(load_closure.CALLED_LOADERS))
+def test_a_loader_imported_under_another_name_fails_the_walk(tmp_path, loader):
+    problems = _problems(tmp_path, f"from somewhere import {loader} as other\n")
+    assert f"hook.py:1: {loader} imported under another name" in problems
+
+
+@pytest.mark.parametrize("loader", sorted(load_closure.CALLED_LOADERS))
+@pytest.mark.parametrize("form", ["other = {}\n", "other = somewhere.{}\n", "partial({}, 'x')\n", "[{}][0]('x')\n"])
+def test_a_loader_taken_as_a_value_fails_the_walk(tmp_path, loader, form):
+    problems = _problems(tmp_path, form.format(loader))
+    assert f"hook.py:1: {loader} taken as a value, not called" in problems
+
+
+def test_a_loader_called_by_its_own_name_or_imported_as_itself_is_not_taken_as_a_value(tmp_path):
+    text = "from importlib import import_module as import_module\nimport_module('claude_voice.helper')\n"
+    assert _problems(tmp_path, text + "pattern = re.compile\n") == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        *(f"import {module}\n" for module in sorted(load_closure.UNREAD_MODULES)),
+        *(f"from {module} import x\n" for module in sorted(load_closure.UNREAD_MODULES)),
+        *(f"importlib.import_module('{module}')\n" for module in sorted(load_closure.UNREAD_MODULES)),
+        *(f"from somewhere import {loader}\n" for loader in sorted(load_closure.UNREAD_LOADERS)),
+        *(f"somewhere.{loader}('x')\n" for loader in sorted(load_closure.UNREAD_LOADERS)),
+    ],
+)
+def test_a_loader_the_walk_never_reads_fails_the_walk(tmp_path, text):
+    assert [p for p in _problems(tmp_path, text) if p.startswith("hook.py:1: ") and "cannot read" in p]
 
 
 @pytest.mark.parametrize(

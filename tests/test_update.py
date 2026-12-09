@@ -10,6 +10,7 @@ import time
 
 import pytest
 from homes import point_home
+from test_runs_as_owner import PACKAGE, loaded_by
 
 from claude_voice import hook_entry, updater
 
@@ -91,22 +92,27 @@ def test_a_newer_version_is_pulled_tested_and_started(install, tmp_path):
 
 
 START = "src/claude_voice/hook_entry.py"
-#: What the start file loads beside it when the session hook runs: its four helpers and the crash line.
-BESIDE = [
-    f"src/claude_voice/{name}.py" for name in ("session_hook", "safe_git", "shell_text", "steering", "crash_line")
-]
+#: Every file both hooks load from the start file, as the full walk over the bridge's code finds
+#: them: the session hook and its helpers, the push guard and what it imports, the package's start.
+LOADED = sorted(f"src/claude_voice/{name}.py" for name in loaded_by(PACKAGE, "hook_entry") - {"hook_entry"})
 
 
-def _with_start_file(tmp_path):
-    """A project whose start file and the files it loads are committed, and a real clone whose
-    settings start it."""
+def _with_start_file(tmp_path, checkout=()):
+    """A project holding the bridge's own start file and every file it loads, and a real clone
+    whose settings start it. `checkout` is given to git for the clone alone, as a system setting
+    would be: the update's own git never sees it."""
     origin, clone = (os.path.realpath(tmp_path) / pathlib.Path(name) for name in ("origin", "clone"))
     origin.mkdir()
     git(origin, "init", "-q", "-b", "main")
     (origin / START).parent.mkdir(parents=True)
-    for name in (START, *BESIDE):
-        commit(origin, name)
-    subprocess.run(["git", "clone", "-q", str(origin), str(clone)], check=True)
+    for path in (START, *LOADED):
+        (origin / path).write_bytes((PACKAGE / pathlib.Path(path).name).read_bytes())
+    # The copies hold real lines. Kept as bytes, they check out the same under any line-ending
+    # setting, so a clone made with one the update's git leaves out still reads as clean.
+    (origin / ".gitattributes").write_bytes(b"* -text\n")
+    git(origin, "add", "-A")
+    git(origin, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "Add the hook files")
+    subprocess.run(["git", *checkout, "clone", "-q", str(origin), str(clone)], check=True)
     return origin, clone
 
 
@@ -312,10 +318,10 @@ def _turn_into(path, kind):
 
 @pytest.mark.skipif(sys.platform == "win32", reason="a committed link needs extra rights on Windows")
 @pytest.mark.parametrize("kind", ["link", "folder"])
-@pytest.mark.parametrize("name", [START, BESIDE[0], BESIDE[-1]])
+@pytest.mark.parametrize("name", [START, *LOADED])
 def test_an_update_stops_before_the_merge_when_a_hook_file_in_the_new_version_is_not_a_plain_file(tmp_path, name, kind):
     """Presence alone would pass a link or a folder; after the merge every shell command would
-    be refused, since the session hook could not load it."""
+    be refused, since a hook could not load it. Each file either hook loads is checked."""
     origin, clone = _with_start_file(tmp_path)
     _hook_starts(clone, clone / START)
     before = git(clone, "rev-parse", "HEAD")
@@ -328,8 +334,36 @@ def test_an_update_stops_before_the_merge_when_a_hook_file_in_the_new_version_is
     assert name in outcome["detail"] and service.restarts == 0
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="a committed link needs extra rights on Windows")
+def test_an_update_checks_a_file_a_hook_starts_to_load_in_the_new_version(tmp_path):
+    """A file the new version's guard starts to import is found from the code itself, and checked."""
+    origin, clone = _with_start_file(tmp_path)
+    _hook_starts(clone, clone / START)
+    before = git(clone, "rev-parse", "HEAD")
+    guard = origin / "src/claude_voice/guard.py"
+    guard.write_text(guard.read_text(encoding="utf-8") + "\nfrom claude_voice import added\n", encoding="utf-8")
+    (origin / "src/claude_voice/added.py").symlink_to("elsewhere.py")
+    git(origin, "add", "-A")
+    git(origin, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "Load a new file")
+    outcome, steps = run(clone, tmp_path, Service())
+    _stopped_untouched(clone, before, outcome, steps, "mode")
+    assert "src/claude_voice/added.py" in outcome["detail"]
+
+
 def test_an_update_whose_start_file_stays_in_a_real_place_goes_ahead(tmp_path):
     origin, clone = _with_start_file(tmp_path)
+    _hook_starts(clone, clone / START)
+    new = commit(origin, "b")
+    outcome, steps = run(clone, tmp_path, Service())
+    assert outcome["result"] == "updated" and git(clone, "rev-parse", "HEAD") == new
+    assert "start file" in steps
+
+
+def test_a_clone_checked_out_with_crlf_endings_is_not_taken_for_local_changes(tmp_path):
+    """Git for Windows turns on CRLF endings in its system settings, which the update's own git
+    leaves out. The test project keeps its files' bytes as they are, so its clone reads as clean
+    under that setting. This proves the test project, not a real clone of the bridge."""
+    origin, clone = _with_start_file(tmp_path, checkout=("-c", "core.autocrlf=true"))
     _hook_starts(clone, clone / START)
     new = commit(origin, "b")
     outcome, steps = run(clone, tmp_path, Service())

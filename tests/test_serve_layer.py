@@ -54,5 +54,5 @@ def test_the_check_sees_each_way_of_importing_server(tmp_path):
     ]
     for text in spellings:
         module = tmp_path / "m.py"
-        module.write_text(text + "\n", encoding="utf-8")
+        module.write_text(text + "\n", encoding="utf-8", newline="")
         assert "server" in _package_imports(module), text
