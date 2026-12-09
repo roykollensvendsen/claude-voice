@@ -97,18 +97,22 @@ START = "src/claude_voice/hook_entry.py"
 LOADED = sorted(f"src/claude_voice/{name}.py" for name in loaded_by(PACKAGE, "hook_entry") - {"hook_entry"})
 
 
-def _with_start_file(tmp_path):
+def _with_start_file(tmp_path, checkout=()):
     """A project holding the bridge's own start file and every file it loads, and a real clone
-    whose settings start it."""
+    whose settings start it. `checkout` is given to git for the clone alone, as a system setting
+    would be: the update's own git never sees it."""
     origin, clone = (os.path.realpath(tmp_path) / pathlib.Path(name) for name in ("origin", "clone"))
     origin.mkdir()
     git(origin, "init", "-q", "-b", "main")
     (origin / START).parent.mkdir(parents=True)
     for path in (START, *LOADED):
         (origin / path).write_bytes((PACKAGE / pathlib.Path(path).name).read_bytes())
+    # The copies hold real lines. Kept as bytes, they check out the same under any line-ending
+    # setting, so a clone made with one the update's git leaves out still reads as clean.
+    (origin / ".gitattributes").write_bytes(b"* -text\n")
     git(origin, "add", "-A")
     git(origin, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "Add the hook files")
-    subprocess.run(["git", "clone", "-q", str(origin), str(clone)], check=True)
+    subprocess.run(["git", *checkout, "clone", "-q", str(origin), str(clone)], check=True)
     return origin, clone
 
 
@@ -348,6 +352,17 @@ def test_an_update_checks_a_file_a_hook_starts_to_load_in_the_new_version(tmp_pa
 
 def test_an_update_whose_start_file_stays_in_a_real_place_goes_ahead(tmp_path):
     origin, clone = _with_start_file(tmp_path)
+    _hook_starts(clone, clone / START)
+    new = commit(origin, "b")
+    outcome, steps = run(clone, tmp_path, Service())
+    assert outcome["result"] == "updated" and git(clone, "rev-parse", "HEAD") == new
+    assert "start file" in steps
+
+
+def test_a_clone_checked_out_with_crlf_endings_is_not_taken_for_local_changes(tmp_path):
+    """Git for Windows turns on CRLF endings in its system settings, which the update's own git
+    leaves out. A clone checked out that way must still read as clean, or every update stops."""
+    origin, clone = _with_start_file(tmp_path, checkout=("-c", "core.autocrlf=true"))
     _hook_starts(clone, clone / START)
     new = commit(origin, "b")
     outcome, steps = run(clone, tmp_path, Service())
