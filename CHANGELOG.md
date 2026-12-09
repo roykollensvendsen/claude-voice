@@ -174,6 +174,9 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A clone checked out with CRLF line endings, as Git for Windows does by default, no longer
+  reads to an update as full of local changes. Every text file now checks out with LF, set in
+  the repository's own `.gitattributes` (#691).
 - An update on a branch that follows no project branch now stops and says so. Before, it went on
   to the start file's checks with no version to check, and stopped naming the wrong cause (#687).
 - The quality job's merge of the mutation shards checks the plan by itself. The plan must be

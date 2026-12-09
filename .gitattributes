@@ -1,3 +1,10 @@
+# Every text file is checked out with LF line endings, whatever git's own settings say. Git
+# for Windows turns on CRLF endings in its system settings, which the update's git leaves
+# out, so a CRLF checkout would read to it as local changes. Pinned here, the endings depend
+# on nothing a session or a user can change. Git's own guess decides what is text; no file in
+# the tree is binary, and none must keep CRLF.
+* text=auto eol=lf
+
 # The agent protocol schemas are held to their bytes once frozen, so git must never
 # change their line endings on checkout.
 docs/agent-protocol/** -text
