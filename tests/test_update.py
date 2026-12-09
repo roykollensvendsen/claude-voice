@@ -361,7 +361,8 @@ def test_an_update_whose_start_file_stays_in_a_real_place_goes_ahead(tmp_path):
 
 def test_a_clone_checked_out_with_crlf_endings_is_not_taken_for_local_changes(tmp_path):
     """Git for Windows turns on CRLF endings in its system settings, which the update's own git
-    leaves out. A clone checked out that way must still read as clean, or every update stops."""
+    leaves out. The test project keeps its files' bytes as they are, so its clone reads as clean
+    under that setting. This proves the test project, not a real clone of the bridge."""
     origin, clone = _with_start_file(tmp_path, checkout=("-c", "core.autocrlf=true"))
     _hook_starts(clone, clone / START)
     new = commit(origin, "b")
