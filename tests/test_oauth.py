@@ -2,6 +2,7 @@ import asyncio
 import base64
 import contextlib
 import hashlib
+import logging
 import secrets
 import socket
 import time
@@ -11,6 +12,7 @@ import httpx
 import pytest
 import uvicorn
 from fakes import FakeClaude
+from mcp.shared.auth import OAuthClientInformationFull
 
 from claude_voice.oauth import OAuthProvider
 from claude_voice.server import build_app, build_server
@@ -389,8 +391,6 @@ async def test_a_refresh_token_stays_usable_for_a_minute_after_it_is_spent(bridg
 
 
 async def test_every_token_refresh_is_logged_with_its_outcome(bridge, caplog, clock):
-    import logging
-
     client_id, tokens = await login(bridge)
     form = dict(grant_type="refresh_token", client_id=client_id)
     with caplog.at_level(logging.INFO, logger="claude_voice.oauth"):
@@ -426,6 +426,41 @@ async def test_the_static_token_still_works_for_local_tools(tmp_path, clock):
     oauth = OAuthProvider(store, SECRET, "http://127.0.0.1:1", clock=clock, static_token="x" * 40)
     assert (await oauth.load_access_token("x" * 40)) is not None
     assert (await oauth.load_access_token("y" * 40)) is None
+
+
+def _app(client_id, name, redirect):
+    return OAuthClientInformationFull(client_id=client_id, client_name=name, redirect_uris=[redirect])
+
+
+def _sign_ups(caplog):
+    return [r for r in caplog.records if r.name == "claude_voice.oauth" and "sign-up" in r.getMessage()]
+
+
+async def test_a_new_app_that_registers_while_another_is_signed_in_is_logged(tmp_path, clock, caplog):
+    """#624 in report mode: the app still registers, and the log names it and where it returns."""
+    oauth = OAuthProvider(Store(tmp_path / "b.db", clock=clock), SECRET, "http://127.0.0.1:1", clock=clock)
+    await oauth.register_client(_app("owner-app", "Claude", "https://claude.example/callback"))
+    await oauth.issue_tokens("owner-app", ["claude"], resource=None)
+    with caplog.at_level(logging.WARNING, logger="claude_voice.oauth"):
+        await oauth.register_client(_app("stranger", "Odd\nname", "https://stranger.example/back?x=1"))
+    assert [(r.levelno, r.getMessage()) for r in _sign_ups(caplog)] == [
+        (
+            logging.WARNING,
+            "oauth sign-up while 1 app(s) are signed in: 'Odd\\nname', returning to stranger.example",
+        )
+    ]
+    assert await oauth.get_client("stranger") is not None
+
+
+async def test_an_app_registers_without_a_warning_when_none_is_signed_in(tmp_path, clock, caplog):
+    """Both the very first app and one after every sign-in has expired."""
+    oauth = OAuthProvider(Store(tmp_path / "b.db", clock=clock), SECRET, "http://127.0.0.1:1", clock=clock)
+    with caplog.at_level(logging.WARNING, logger="claude_voice.oauth"):
+        await oauth.register_client(_app("owner-app", "Claude", "https://claude.example/callback"))
+        await oauth.issue_tokens("owner-app", ["claude"], resource=None)
+        clock.t += 100 * 24 * 3600  # past the refresh token's 90 days
+        await oauth.register_client(_app("again", "Claude", "https://claude.example/callback"))
+    assert _sign_ups(caplog) == []
 
 
 async def test_tokens_survive_restart_and_are_stored_hashed(tmp_path, clock):
