@@ -143,6 +143,15 @@ def test_terms_are_counted_never_shown(repo, tmp_path, terms):
     assert "plommeby" not in text
 
 
+def test_terms_are_counted_with_no_grep_on_the_path(tmp_path, monkeypatch):
+    # PowerShell on Windows has no grep, and the count failed there.
+    monkeypatch.setenv("PATH", "")
+    terms = tmp_path / "terms"
+    terms.write_text("Plommeby\n\nkelda\n", encoding="utf-8")
+    text = "a PLOMMEBY line\nnothing here\nkelda and plommeby\n"
+    assert review_prep.count_terms(text, terms) == 2  # a blank line in the file matches nothing
+
+
 def test_the_owner_word_is_counted_with_its_context(repo, tmp_path, terms):
     facts, _ = prep(repo, tmp_path, terms)
     second = facts["commits"][1]
