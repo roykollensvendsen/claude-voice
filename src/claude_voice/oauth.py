@@ -86,6 +86,9 @@ FORGET_UNUSED = (
     f"DELETE FROM oauth_clients WHERE {UNUSED} AND COALESCE(json_extract(info, '$.client_id_issued_at'), 0) < ?"
 )
 COUNT_UNUSED = f"SELECT COUNT(*) FROM oauth_clients WHERE {UNUSED}"
+COUNT_SIGNED_IN = "SELECT COUNT(DISTINCT client_id) FROM oauth_tokens WHERE expires_at > ?"
+# An app names itself, so its name is logged quoted and cut short, never as it came.
+NAME_KEPT = 60
 
 
 def _hash(token: str) -> str:
@@ -146,11 +149,26 @@ class OAuthProvider:
             raise RegistrationError(
                 "invalid_client_metadata", "Too many apps are waiting to sign in; try again in an hour."
             )
+        signed_in = self._signed_in_apps()
+        # RULE: a new app that registers while another is signed in is logged
+        if signed_in:
+            # Report mode for #624: nothing is refused yet, so a sign-up the owner did not
+            # start shows here before the bridge ever turns one away.
+            log.warning(
+                "oauth sign-up while %d app(s) are signed in: %r, returning to %s",
+                signed_in,
+                (client_info.client_name or "")[:NAME_KEPT],
+                ", ".join(sorted({urlparse(str(uri)).netloc for uri in client_info.redirect_uris or []})),
+            )
         with self.db:
             self.db.execute(
                 "INSERT OR REPLACE INTO oauth_clients VALUES(?,?)",
                 (client_info.client_id, client_info.model_dump_json()),
             )
+
+    def _signed_in_apps(self) -> int:
+        """How many apps hold a sign-in that has not expired."""
+        return int(self.db.execute(COUNT_SIGNED_IN, (self.clock(),)).fetchone()[0])
 
     def _forget_unused_clients(self) -> int:
         """Forget the clients that never signed in within the hour; count those still waiting."""
