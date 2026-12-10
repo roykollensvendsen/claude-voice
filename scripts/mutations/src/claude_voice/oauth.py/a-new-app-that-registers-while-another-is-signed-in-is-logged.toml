@@ -1,0 +1,5 @@
+[[rule]]
+name = "a new app that registers while another is signed in is logged"
+file = "src/claude_voice/oauth.py"
+find = 'if signed_in:'
+replace = 'if False:'
