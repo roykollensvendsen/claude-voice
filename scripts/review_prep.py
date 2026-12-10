@@ -9,8 +9,8 @@ folder, only the head and base are fetched from GitHub, and the folder is remove
 it as ``.patch``. A head already prepared is never written again, so nothing is overwritten.
 
 It runs locally, never in CI: it counts personal terms from a private file
-(``~/.config/personal-terms``). That file is read only by ``grep -F -f``, and only counts
-come back, never the text that matched.
+(``~/.config/personal-terms``). That file is read only to count the lines holding a term, and
+only counts come back, never the text that matched.
 """
 
 from __future__ import annotations
@@ -85,13 +85,13 @@ class Clone:
 
 
 def count_terms(text: str, terms: pathlib.Path) -> int | None:
-    """How many lines hold a personal term; None without the terms file. Never what matched."""
+    """How many lines hold a personal term, whatever its case; None without the terms file. Never
+    what matched. Counted here rather than by grep, which a Windows shell may not have. A blank
+    line in the file is no term."""
     if not terms.is_file():
         return None
-    done = subprocess.run(
-        ["grep", "-c", "-i", "-F", "-f", str(terms)], input=text, capture_output=True, text=True, check=False
-    )
-    return int(done.stdout.strip() or 0) if done.returncode in (0, 1) else None
+    words = [w.casefold() for w in terms.read_text(encoding="utf-8", errors="replace").splitlines() if w.strip()]
+    return sum(any(w in line.casefold() for w in words) for line in text.splitlines())
 
 
 def owner_contexts(text: str) -> list[str]:
