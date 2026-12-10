@@ -8,6 +8,9 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- When a new app signs up to the bridge while another app is still signed in, the log says so.
+  It names the app and where its sign-in returns. Nothing is refused yet: this is the report
+  step before the bridge closes sign-up once the owner's app is in (#624).
 - Both safety hooks now start through one small start file that loads the hook inside a try.
   A hook whose own file cannot be loaded refuses every command, says to tell the manager, and
   leaves a box log line the doctor counts. Run `claude-voice permissions` once to write the
