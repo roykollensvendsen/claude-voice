@@ -10,6 +10,8 @@ from pathlib import Path
 import pytest
 from homes import point_home
 
+from claude_voice.guard import HARMLESS_GIT
+
 #: crash_guard makes a safety hook's failure fail a test (pinned in tests/test_crash_refusal.py);
 #: pytester runs a suite of its own there, to show what that plugin does to a test.
 pytest_plugins = ["crash_guard", "pytester"]
@@ -39,6 +41,14 @@ GIT_REPOSITORY_VARIABLES = (
 )
 for _name in GIT_REPOSITORY_VARIABLES:
     os.environ.pop(_name, None)
+
+#: Any other git variable in the caller's shell, such as GIT_ASKPASS from an editor's terminal,
+#: makes the guard refuse every push as not plain (its rule "a git variable in the hook environment
+#: fails the plain shape"), so its tests failed in such a shell whatever the change.
+#: Only those the guard counts harmless stay. Its test is
+#: test_the_suite_judges_a_push_the_same_whatever_git_variables_the_shell_holds.
+for _name in [n for n in os.environ if n.startswith("GIT_") and n not in HARMLESS_GIT]:
+    os.environ.pop(_name)
 
 #: The owner's real home, read before any test can move it. Only the checkout the suite runs in and
 #: the machine's temporary folder may be written under it.

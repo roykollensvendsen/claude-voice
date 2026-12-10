@@ -32,6 +32,38 @@ def test_it_makes_repositories_of_its_own(tmp_path):
 """
 
 
+#: What the guard's tests check: a plain push to the user's own fork is let through.
+JUDGES_A_PUSH = """
+from claude_voice import guard
+
+def test_a_push_to_the_users_own_fork_is_let_through():
+    urls = {"fork": "https://github.com/someone/claude-voice"}
+    assert guard.refusal("git push fork feature", "upstream/claude-voice", urls.get, lambda: "fork") is None
+"""
+
+
+def test_the_suite_judges_a_push_the_same_whatever_git_variables_the_shell_holds(tmp_path):
+    # An editor's terminal sets GIT_ASKPASS; the guard then refused every push as not plain, and
+    # 45 of its tests failed in such a shell whatever the change.
+    suite = tmp_path / "suite"
+    suite.mkdir()
+    (suite / "test_judges_a_push.py").write_text(JUDGES_A_PUSH)
+    env = {**os.environ, "GIT_ASKPASS": str(tmp_path / "askpass.exe"), "PYTHONPATH": str(ROOT / "tests")}
+    command = [
+        sys.executable,
+        "-m",
+        "pytest",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "-p",
+        "conftest",
+        "test_judges_a_push.py",
+    ]
+    run = subprocess.run(command, cwd=suite, env=env, capture_output=True, text=True, check=False)
+    assert run.returncode == 0, run.stdout[-2000:]
+
+
 def _git(where: Path, *args: str) -> str:
     out = subprocess.run(["git", *args], cwd=where, check=True, capture_output=True, text=True)
     return out.stdout.strip()
