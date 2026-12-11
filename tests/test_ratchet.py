@@ -230,7 +230,7 @@ def test_a_cycle_through_a_sub_package_is_counted(tmp_path):
 def test_a_tracker_or_workflow_module_that_imports_server_is_a_breach(tmp_path):
     """The sub-package entries sit low, so none of them lets a module reach up to server."""
     pkg = tmp_path / "claude_voice"
-    for folder in (pkg, pkg / "tracker", pkg / "workflow", pkg / "workflow" / "core"):
+    for folder in (pkg, pkg / "tracker", pkg / "workflow", pkg / "workflow" / "core", pkg / "harness"):
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "__init__.py").write_text("", encoding="utf-8")
     (pkg / "server.py").write_text("", encoding="utf-8")

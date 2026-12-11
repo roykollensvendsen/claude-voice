@@ -100,6 +100,7 @@ from . import (
 )
 from .approvals import ApprovalBroker, ApprovalNotFound
 from .grants import Grants
+from .harness.claude_code import ClaudeCode
 from .metrics import METRICS
 from .oauth import ACCESS_TTL, MIN_ACCESS_TTL, SCOPE, OAuthProvider, PublicClientMetadata
 from .presence import Presence
@@ -882,6 +883,17 @@ def build_server(
         def read_transcript(sid: str, directory: str | None) -> list[Any]:
             return transcripts.read_raw_transcript(sid, directory or "", projects_dir)
 
+    # Claude Code, behind the harness contract: every tool below reaches it through this adapter.
+    claude = ClaudeCode(
+        live_dir=live_dir,
+        start_background=start_background,
+        stop_background=stop_background,
+        stop_window=stop_window,
+        deliver=deliver,
+        read_transcript=read_transcript,
+    )
+    deliver = claude.send
+    read_transcript = claude.transcript
     watcher = events.LiveWatcher(manager.store, live_dir, manager.root, clock=manager.clock)
     replies = mailbox.Mailbox(manager.store.db, clock=manager.clock)
     temp_watch = _temp_watch(temp_watch)
@@ -955,7 +967,7 @@ def build_server(
 
     def question_is_news(prompt: dict[str, Any]) -> None:
         """Tell whats_new about a question a hook now waits on, so the voice can read it out."""
-        item = answers.news(prompt, events.read_live(live_dir))
+        item = answers.news(prompt, claude.rows())
         if not item:
             return
 
@@ -1221,7 +1233,7 @@ def build_server(
         try:
             sent = await manager.send(session_id, prompt)
             claude_id = store.get_session(session_id).get("claude_session_id")
-            row = next((d for d in events.read_live(live_dir) if claude_id and d.get("sessionId") == claude_id), None)
+            row = next((d for d in claude.rows() if claude_id and d.get("sessionId") == claude_id), None)
             return {**sent, **answers.queued_behind(row, prompt_book, projects_dir)}
         except (SessionBusy, SessionClosed, ValueError) as exc:
             msg = str(exc) if not isinstance(exc, SessionClosed) else "That session is closed."
@@ -1716,9 +1728,9 @@ def build_server(
         how, started_in, where_note = how_to_start(str(path), wanted, start_in, remote_control)
         try:
             if model or effort:
-                await start_background(str(path), wanted, model=model, effort=effort, **how)
+                await claude.start(str(path), wanted, model=model, effort=effort, **how)
             else:
-                await start_background(str(path), wanted, **how)
+                await claude.start(str(path), wanted, **how)
         except Exception as exc:
             raise ToolError(f"Claude Code could not start a session: {exc}") from None
         return started_in, where_note
@@ -1883,7 +1895,7 @@ def build_server(
         mode = start.mode  # checked with the rest of the start: only dontAsk, or none
         how, _, _ = how_to_start(str(folder), name, None, None)
         try:
-            await start_background(
+            await claude.start(
                 str(folder),
                 name,
                 # RULE: a launched role starts on the bridge model
@@ -2208,10 +2220,7 @@ def build_server(
         if not store.was_started(sid):
             return {"name": name, "status": "not_started_here"}
         try:
-            if target.get("kind") == "bg":
-                await stop_background(sid)
-            else:  # a window the bridge opened: ending its Claude Code closes it
-                stop_window(int(target.get("pid") or 0))
+            await claude.stop(target)
         except Exception as exc:
             raise ToolError(f"Claude Code could not stop {name}: {exc}") from None
         deadline = time.monotonic() + start_seconds
@@ -2240,7 +2249,7 @@ def build_server(
             return None
 
     def live_sessions() -> list[dict[str, Any]]:
-        return renamed(events.read_live(live_dir))
+        return renamed(claude.rows())
 
     @tool(annotations=READ_ONLY)
     def list_active_sessions() -> dict[str, Any]:
@@ -2435,7 +2444,7 @@ def build_server(
         if pane[0] == claude_name:
             tmux.rename(claude_name, new)
         for _ in range(25):
-            now = next((x for x in events.read_live(live_dir) if x.get("sessionId") == d.get("sessionId")), {})
+            now = next((x for x in claude.rows() if x.get("sessionId") == d.get("sessionId")), {})
             if now.get("name") == new:
                 return "renamed", "Renamed in Claude Code too."
             await asyncio.sleep(0.2)
@@ -3118,7 +3127,7 @@ def build_server(
         session_name, tool and input, then say it is answered on the screen or the phone page.
         A box with on_screen true shows on the laptop's screen: read it, then its 'say'.
         Never approve or deny a box. session_id narrows every list to one session."""
-        live = events.read_live(live_dir)
+        live = claude.rows()
         questions = answers.waiting(prompt_book, live, session_id)
         boxes = answers.boxes_waiting(prompt_book, live, session_id)
         own = [] if manager.approvals is None else manager.approvals.pending(session_id)
