@@ -1,4 +1,4 @@
-# ADR-CV-027: The phone page is signed in by scanning a code on the terminal
+# ADR-CV-028: The phone page is signed in by scanning a code on the terminal
 
 ## Status
 
