@@ -242,6 +242,20 @@ def test_a_tracker_or_workflow_module_that_imports_server_is_a_breach(tmp_path):
     assert sorted(found) == sorted(f"{n} (layer {ratchet.LAYERS[n]}) imports server (layer {server})" for n in inner)
 
 
+def test_the_harness_contract_sits_below_every_harness_adapter(tmp_path):
+    """An adapter may use the contract, but the contract may never reach up into an adapter."""
+    pkg = tmp_path / "claude_voice"
+    for folder in (pkg, pkg / "harness"):
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "__init__.py").write_text("", encoding="utf-8")
+    (pkg / "harness" / "base.py").write_text("from . import claude_code\n", encoding="utf-8")
+    (pkg / "harness" / "claude_code.py").write_text("from . import base\n", encoding="utf-8")
+    layers = {"harness.base": ratchet.LAYERS["harness.base"], "harness": ratchet.LAYERS["harness"]}
+    assert ratchet.layer_breaches(pkg, layers) == [
+        f"harness.base (layer {layers['harness.base']}) imports harness.claude_code (layer {layers['harness']})"
+    ]
+
+
 def test_each_sub_package_entry_sits_below_every_module_that_loads_it():
     """A new entry may not let a module import higher than today's tree does: each sits
     below the lowest layer of what loads it from outside its sub-package, the command line."""
