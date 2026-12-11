@@ -54,6 +54,7 @@ decision nobody writes down.
 | [ADR-CV-023](ADR-CV-023-the-mutation-run-and-ratchet-run-once-per-batch.md) | The mutation run and the ratchet run once per batch | Proposed |
 | [ADR-CV-025](ADR-CV-025-a-tap-on-the-phone-lets-one-refused-call-run-once.md) | A tap on the phone lets one refused call run once | Proposed |
 | [ADR-CV-026](ADR-CV-026-the-server-builder-is-split-by-moves-one-step-at-a-time.md) | The server builder is split by moves, one step at a time, each proven to change nothing | Proposed |
+| [ADR-CV-027](ADR-CV-027-sign-up-closes-once-the-owners-app-is-in.md) | Sign-up closes once the owner's app is in, and the owner opens it from this computer | Proposed |
 
 What is deliberately left undone, and what would make each worth doing, is
 [`deferred.md`](deferred.md). A thing left undone with no trigger is a thing
