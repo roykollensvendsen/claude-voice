@@ -66,6 +66,28 @@ def read_live(live_dir: Path, alive: Callable[[int], bool] | None = None) -> lis
     return [d for d in read_registry(live_dir) if running(int(d["pid"]))]
 
 
+#: A running session as the watcher keeps it: its status, conversation and project.
+Running = tuple[str | None, str | None, str]
+#: One change: the session, what happened, its status now and its project.
+Change = tuple[str, str, str | None, str | None]
+
+
+def _changes(before: dict[str, tuple[str | None, str | None]], now: dict[str, Running]) -> list[Change]:
+    """What changed between the last look `before` and `now`: starts and status moves in
+    `now`'s order, then each session that is gone."""
+    changes: list[Change] = []
+    for name, (status, _, project) in now.items():
+        if name not in before:
+            changes.append((name, "started", status, project))
+        elif before[name][0] != status:
+            kind = _transition(before[name][0], status)
+            if kind:
+                changes.append((name, kind, status, project))
+    for name in before.keys() - now.keys():
+        changes.append((name, "ended", None, None))
+    return changes
+
+
 class LiveWatcher:
     def __init__(
         self,
@@ -90,27 +112,24 @@ class LiveWatcher:
 
     def check(self) -> list[dict[str, Any]]:
         """Diff the running sessions against the last look; record and return the changes."""
+        now = self._running()
+        before = {r[0]: (r[1], r[2]) for r in self.db.execute("SELECT * FROM live_snapshot").fetchall()}
+        baselined = self.db.execute("SELECT 1 FROM meta WHERE key='baselined'").fetchone()
+        changes = _changes(before, now) if baselined else []
+        seqs = self._save(now, changes)
+        return self.feed_after(min(seqs) - 1) if seqs else []
+
+    def _running(self) -> dict[str, Running]:
+        """The named sessions running now inside the root, by name."""
         now = {}
         for d in read_live(self.live_dir):
             project = self._project(d.get("cwd"))
             if project is not None and d.get("name"):
                 now[d["name"]] = (d.get("status"), d.get("sessionId"), project)
+        return now
 
-        before = {r[0]: (r[1], r[2]) for r in self.db.execute("SELECT * FROM live_snapshot").fetchall()}
-        baselined = self.db.execute("SELECT 1 FROM meta WHERE key='baselined'").fetchone()
-
-        changes: list[tuple[str, str, str | None, str | None]] = []
-        if baselined:
-            for name, (status, _, project) in now.items():
-                if name not in before:
-                    changes.append((name, "started", status, project))
-                elif before[name][0] != status:
-                    kind = _transition(before[name][0], status)
-                    if kind:
-                        changes.append((name, kind, status, project))
-            for name in before.keys() - now.keys():
-                changes.append((name, "ended", None, None))
-
+    def _save(self, now: dict[str, Running], changes: list[Change]) -> list[int]:
+        """Keep `now` as the last look and add one news item per change; their feed numbers."""
         ts = self.clock()
         with self.db:
             self.db.execute("DELETE FROM live_snapshot")
@@ -126,7 +145,7 @@ class LiveWatcher:
                     (ts, name, kind, _live_sentence(name, kind, project), project),
                 )
                 seqs.append(cur.lastrowid or 0)
-        return self.feed_after(min(seqs) - 1) if seqs else []
+        return seqs
 
     def record(self, session: str, kind: str, text: str | None) -> None:
         """Add a news item the watcher did not see itself, e.g. the tree changing shape."""
