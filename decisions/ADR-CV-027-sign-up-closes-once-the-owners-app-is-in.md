@@ -52,8 +52,9 @@ refused (`feat/sign-up-report`).
    - On the phone page, an "Open sign-up for 10 minutes" button. That page answers only this
      computer and the tailnet, behind the page secret. Reconnecting the voice app registers it
      again, so the owner needs this away from the laptop.
-   - The bridge's own door for it answers loopback only. It needs the page secret or that typed
-     step.
+   - Each way has its own door into the bridge. The command's door answers loopback only and
+     needs the typed step. The phone page's door answers only this computer and the tailnet,
+     behind the page secret.
 3. **The window has its own limits.** It closes when the ten minutes are up, or once one new app
    has signed in. At most three apps may register while it is open; more are refused until it
    closes. A sign-in already at the consent page when the window closes still finishes, since the
@@ -75,8 +76,8 @@ refused (`feat/sign-up-report`).
    record before the refusal is switched on.
 8. **The consent page stays public.** The voice app opens it in whatever browser the owner is
    using. A tailnet-only page would make signing in fail on a phone off the tailnet. Its secret
-   and lockout keep guarding it. With sign-up closed, it only answers inside a window the owner
-   opened.
+   and lockout keep guarding it. It serves only apps already signed in and, while a window is
+   open, new ones.
 
 Provider address ranges and plugin hosts, steps 1 and 4 of #624, get records of their own.
 
