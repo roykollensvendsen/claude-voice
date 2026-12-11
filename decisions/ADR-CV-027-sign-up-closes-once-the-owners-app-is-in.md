@@ -34,43 +34,65 @@ refused (`feat/sign-up-report`).
   would need a hand edit of the database.
 - **Ask the owner by voice at each registration.** The voice is often the app that is signing in,
   so it cannot be the one to say yes.
-- **Close sign-up once an app is in, and let the owner open it for a short time from this
-  computer.** Chosen.
+- **Let an app register again when its return host matches a signed-in app's.** Refused. The
+  sign-in's code comes back in the consent page's redirect. Anyone who registers that same return
+  address could read it.
+- **Close sign-up once an app is in, and let the owner open it for a short time, from this
+  computer or the phone page.** Chosen.
 
 ## Decision
 
 1. **Sign-up closes once an app is signed in.** While any app holds a sign-in that has not
    expired, a new registration is refused with a plain reason. The first app, and any app after
    every sign-in has expired, may still register.
-2. **The owner opens sign-up from this computer.** `claude-voice apps open` opens it for ten
-   minutes. It closes again when that time is up, or when one new app has signed in. It cannot
-   be opened from the public address.
-3. **The owner sees and removes apps.** `claude-voice apps` lists each signed-in app: its name,
-   the host its sign-in returns to, and when it last refreshed. `claude-voice apps remove <id>`
-   ends that app's sign-in and forgets it.
-4. **Report first, then refuse.** The log step runs for at least a week of real use before the
-   refusal is switched on. A registration the owner did not start shows there first.
-
-### Open for the architect: the consent page
-
-**Does the consent page stay public?** The voice app opens it in whatever browser the owner is
-using. On a phone away from the tailnet, a private page would make signing in fail there. If it
-stays public, the secret's lockout keeps guarding it, and a closed sign-up means fewer ever reach
-it. If it moves, signing in needs the tailnet, but the secret is never typed on a public page.
-
-The proposal is to keep it public for now. With sign-up closed, the page only answers during a
-window the owner opened.
+2. **The owner opens sign-up for ten minutes, in one of two ways.** Neither is ever on the public
+   address.
+   - On this computer, `claude-voice apps open` asks for a confirmation typed in the terminal
+     itself, never read from a pipe.
+   - On the phone page, an "Open sign-up for 10 minutes" button. That page answers only this
+     computer and the tailnet, behind the page secret. Reconnecting the voice app registers it
+     again, so the owner needs this away from the laptop.
+   - The bridge's own door for it answers loopback only. It needs the page secret or that typed
+     step.
+3. **The window has its own limits.** It closes when the ten minutes are up, or once one new app
+   has signed in. At most three apps may register while it is open; more are refused until it
+   closes. A sign-in already at the consent page when the window closes still finishes, since the
+   secret was typed.
+4. **The owner sees and removes apps.** `claude-voice apps` lists each signed-in app: its name,
+   the host its sign-in returns to, when it last refreshed, and its id.
+   `claude-voice apps remove <id>` ends that app's sign-in and forgets it, after the same typed
+   confirmation.
+5. **Sessions cannot open sign-up or remove apps.** Sessions run on this computer too. The session
+   hook refuses `claude-voice apps open` and `claude-voice apps remove`, as it refuses
+   `page-secret new`.
+6. **Client ids stay off the record.** A client id with the consent redirect is enough to finish a
+   sign-in once the secret is known. So no whole id goes into a log, a report or public text.
+   Today's sign-in logs keep only an id's first 8 characters, too few to finish one. Only
+   `claude-voice apps`, on this computer, shows whole ids.
+7. **Report first, then refuse.** The log step runs for at least a week of real use before the
+   refusal is switched on. A registration the owner did not start shows there first. The week
+   also counts how often a registration came from the owner reconnecting. That count goes in this
+   record before the refusal is switched on.
+8. **The consent page stays public.** The voice app opens it in whatever browser the owner is
+   using. A tailnet-only page would make signing in fail on a phone off the tailnet. Its secret
+   and lockout keep guarding it. With sign-up closed, it only answers inside a window the owner
+   opened.
 
 Provider address ranges and plugin hosts, steps 1 and 4 of #624, get records of their own.
 
 ## Consequences
 
-- Adding an app takes one command on this computer first. Without the computer at hand, a new
-  app cannot be added.
-- A lost sign-in on the owner's only app needs that command too, unless every sign-in has expired.
+- Adding an app, or reconnecting the voice app, takes one step first: the phone page's button or
+  the command on this computer.
+- A lost sign-in on the owner's only app needs that step too, unless every sign-in has expired.
+- One more command the session hook must refuse, and a test that it does.
+- The secret is still typed on a public page. Closing sign-up makes that page rare, not private.
 - Worse: the bridge now holds one more state, open or closed, that a restart must keep right.
   Kept in memory, a restart closes sign-up, which is the safe side.
+- This changes how the owner signs in, so the owner sees this record before the refusing step is
+  built.
 
 ## Related
 
-`src/claude_voice/oauth.py`, `src/claude_voice/cli.py`, ADR-CV-002, README.md (Signing in), #624.
+`src/claude_voice/oauth.py`, `src/claude_voice/cli.py`, `src/claude_voice/api.py`, the session
+hook, ADR-CV-002, README.md (Signing in), #624.
