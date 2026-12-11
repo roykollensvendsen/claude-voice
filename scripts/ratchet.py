@@ -201,6 +201,8 @@ LAYERS = {
     "role_up": 3,  # brings an ended role back through role_start's checks, for the command line
     "quiet": 3,  # the silent-manager look, built on idle's episode memory
     "tree": 3,  # the session tree, which reads the running sessions through events
+    "harness.base": 1,  # the harness contract: what every coding harness's adapter gives
+    "harness": 3,  # every other module in harness/: one coding harness behind the contract
     # the project board's sync, which the command line loads when it runs
     "tracker.verdicts": 1,
     "tracker.flow": 2,
