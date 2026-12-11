@@ -63,14 +63,19 @@ def _typed(entry: dict[str, Any]) -> str | None:
     """What the owner typed in a user entry, or None for tool results and notices."""
     if entry.get("type") != "user" or entry.get("isMeta") or entry.get("isSidechain"):
         return None
-    content = (entry.get("message") or {}).get("content")
-    if isinstance(content, list):
-        if any(b.get("type") == "tool_result" for b in content if isinstance(b, dict)):
-            return None
-        content = " ".join(str(b.get("text", "")) for b in content if isinstance(b, dict) and b.get("type") == "text")
-    text = str(content or "").strip()
+    text = _user_text((entry.get("message") or {}).get("content"))
     # Notices Claude Code writes as user turns (task notifications, commands) start with a tag.
     return text if text and not text.startswith("<") else None
+
+
+def _user_text(content: Any) -> str | None:
+    """The text of a user turn's content, joined from its text parts; None if it carries a tool result."""
+    if isinstance(content, list):
+        parts = [b for b in content if isinstance(b, dict)]
+        if any(b.get("type") == "tool_result" for b in parts):
+            return None
+        content = " ".join(str(b.get("text", "")) for b in parts if b.get("type") == "text")
+    return str(content or "").strip()
 
 
 def _item(at: Any, kind: str, text: str, **extra: Any) -> dict[str, Any]:
