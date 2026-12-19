@@ -2,9 +2,11 @@
 
 ## Status
 
-Proposed 2026-12-11 by voice-architect, on the owner's request of the same
-day. Tier: risky, because it changes how the page signs in. It becomes
-Accepted when both reviewers have agreed it and the first slice merges.
+Accepted 2026-12-19 by the owner, who chose the sign-in link that works
+once over putting the page secret itself in the address. Proposed
+2026-12-11 by voice-architect, on the owner's request of the same day.
+Tier: risky, because it changes how the page signs in, so each slice that
+builds it still needs both reviewers.
 
 ## Context
 
@@ -104,7 +106,7 @@ nothing else.
   come out without a code.
 - Worse: as today, every new secret signs out every phone. A way to make a
   fresh link without a new secret is left for later
-  ([`deferred.md`](deferred.md) gets the row when this is accepted).
+  ([`deferred.md`](deferred.md) holds the row).
 
 ## Related
 
