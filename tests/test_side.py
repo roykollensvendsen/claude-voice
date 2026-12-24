@@ -1,5 +1,6 @@
 """side_question: a quick answer about a busy session, read from what it wrote, never sent into it."""
 
+import asyncio
 import json
 import os
 
@@ -146,3 +147,38 @@ def test_the_suite_never_starts_a_real_claude_for_side_questions():
     from claude_voice import transcripts
 
     assert transcripts.shared_reader().client_factory is not ClaudeSDKClient
+
+
+class SlowReader(ReaderClient):
+    """Answers in order on one stream, as the SDK's client does, a moment after each question."""
+
+    def __init__(self, options):
+        super().__init__(options)
+        self.said = asyncio.Queue()
+        self.queries = 0
+
+    async def query(self, prompt):
+        self.queries += 1
+        text = "" if prompt == "/clear" else prompt.split("Question: ")[1].split("\n")[0]
+        asyncio.get_running_loop().call_later(0.05 * self.queries, self.said.put_nowait, done(text))
+
+    async def receive_response(self):
+        yield await self.said.get()
+
+
+async def test_a_cancelled_side_question_leaves_no_answer_for_the_next_one():
+    """Abandoned halfway, a question left its answer in the helper, so every later one got the answer
+    to the question before it."""
+    made = []
+
+    def factory(options):
+        made.append(SlowReader(options))
+        return made[-1]
+
+    reader = SideReader(client_factory=factory)
+    with pytest.raises(TimeoutError):
+        async with asyncio.timeout(0.01):
+            await reader("Owner: hi", "one")
+    assert [await reader("Owner: hi", q) for q in ("two", "three")] == ["two", "three"]
+    assert made[0].closed and len(made) == 2
+    await reader.close()

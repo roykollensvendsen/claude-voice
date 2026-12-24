@@ -495,13 +495,24 @@ def sweep_helper_folders(temp: Path | None = None) -> list[str]:
 
 async def _close_helper(owner: Courier | SideReader) -> None:
     """Let go of a helper's client, closing it if it will, then remove its folder."""
-    client, owner._client = owner._client, None
+    await _closed(*_let_go(owner))
+
+
+def _let_go(owner: Courier | SideReader) -> tuple[Any, HelperFolder | None]:
+    """Take a helper's client and folder off it, to close them, so the next question or message
+    starts a new one."""
+    held = owner._client, owner._cwd
+    owner._client = owner._cwd = None
+    return held
+
+
+async def _closed(client: Any, folder: HelperFolder | None) -> None:
+    """Close a helper's client, if it will, then remove its folder."""
     if client is not None:
         with contextlib.suppress(Exception):
             await client.__aexit__(None, None, None)
-    if owner._cwd is not None:
-        owner._cwd.cleanup()
-        owner._cwd = None
+    if folder is not None:
+        folder.cleanup()
 
 
 class Courier:
@@ -772,6 +783,7 @@ class SideReader:
         self._client: Any = None
         self._cwd: HelperFolder | None = None
         self._asked = 0
+        self._closing: set[asyncio.Task[None]] = set()
 
     async def _open(self) -> None:
         self._cwd = HelperFolder(HELPER_PREFIX + "side-")
@@ -815,6 +827,14 @@ class SideReader:
                     async for _ in self._client.receive_response():
                         pass
                     return reply
+                except asyncio.CancelledError:
+                    # Its answer is still to come, and the next question would read it as its own. A
+                    # cancelled call can't wait for the close, so that goes on without it.
+                    # RULE: a cancelled side question leaves no answer for the next one
+                    closing = asyncio.create_task(_closed(*_let_go(self)))
+                    self._closing.add(closing)
+                    closing.add_done_callback(self._closing.discard)
+                    raise
                 except Exception:
                     await self.close()
                     if attempt == 2:
