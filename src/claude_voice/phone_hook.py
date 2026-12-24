@@ -425,16 +425,18 @@ def unreached(body: dict[str, Any], why: str) -> None:
 
 
 def _token() -> str:
-    token = os.environ.get("CLAUDE_VOICE_TOKEN", "")
-    if token:
-        return token
+    """The bridge's token, from the file it is kept in, or else from the environment. A session's own
+    environment can hold one from before it was last changed."""
+    kept = ""
     try:
         for line in ENV_FILE.expanduser().read_text(encoding="utf-8").splitlines():
-            if line.startswith("CLAUDE_VOICE_TOKEN="):
-                return line.split("=", 1)[1].strip()
-    except OSError:
+            # The last one counts, as for systemd, which gives the bridge its own from this file.
+            # RULE: the hook takes the bridge's token from its file first
+            if line.lstrip().startswith("CLAUDE_VOICE_TOKEN="):
+                kept = line.split("=", 1)[1].strip().strip("\"'")
+    except (OSError, ValueError):  # not there, or not text
         pass
-    return ""
+    return kept or os.environ.get("CLAUDE_VOICE_TOKEN", "")
 
 
 def settings_entries(python: str = "python3", hook: Path | None = None) -> dict[str, list[dict[str, Any]]]:

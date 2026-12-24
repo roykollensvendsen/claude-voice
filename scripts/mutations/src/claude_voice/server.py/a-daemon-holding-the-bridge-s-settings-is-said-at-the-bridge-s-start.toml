@@ -1,0 +1,5 @@
+[[rule]]
+name = "a daemon holding the bridge's settings is said at the bridge's start"
+file = "src/claude_voice/server.py"
+find = 'if held := transcripts\.daemon_settings\(\):'
+replace = 'if False:'
