@@ -216,6 +216,11 @@ def test_a_log_over_its_size_is_pruned_well_under_it(tmp_path, store, clock, mon
     assert lines(log)[-1]["tool"] == "health"
 
 
+def test_the_bridge_starts_on_a_leap_day(tmp_path, store):
+    leap_day = datetime(2028, 2, 29, 12, tzinfo=UTC).timestamp()
+    calllog.CallLog(tmp_path / "calls.jsonl", store, clock=lambda: leap_day).start_up()
+
+
 def test_the_log_is_pruned_on_write_and_at_start(tmp_path, store, clock):
     log = opened(tmp_path, store, clock, max_lines=2, prune_every=3)
     for _ in range(3):

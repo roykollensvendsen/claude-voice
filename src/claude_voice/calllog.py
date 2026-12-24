@@ -401,7 +401,9 @@ class CallLog:
         now = self.clock()
         self.prune()
         oldest = datetime.fromisoformat(oslo_day(now)).date()
-        self.totals.drop_call_totals_before(oldest.replace(year=oldest.year - TOTALS_YEARS).isoformat())
+        # RULE: the bridge starts on a leap day
+        first_kept = oldest.replace(year=oldest.year - TOTALS_YEARS, day=min(oldest.day, 28))
+        self.totals.drop_call_totals_before(first_kept.isoformat())
         today = oslo_day(now)
         flushed_to = self.totals.call_totals_flushed_to()
         since = oslo_day(_ts(flushed_to)) if flushed_to else today
