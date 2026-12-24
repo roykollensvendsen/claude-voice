@@ -899,8 +899,28 @@ INHERITED = frozenset(
 )
 
 
+#: The bridge's settings that a session, and the commands it runs, still read: where the settings
+#: and env files are, the projects' folder, the page's folder, and the port the phone hook calls.
+#: None of them is a secret.
+SHARED_SETTINGS = frozenset(
+    {"CLAUDE_VOICE_CONFIG", "CLAUDE_VOICE_ENV_FILE", "CLAUDE_VOICE_PORT", "CLAUDE_VOICE_ROOT", "CLAUDE_VOICE_UI_DIR"}
+)
+
+
+def bridge_only(name: str) -> bool:
+    """Whether a variable is for the bridge alone: one of its settings, but the shared ones, or
+    systemd's mark of the bridge's own start."""
+    return (name.startswith("CLAUDE_VOICE_") and name not in SHARED_SETTINGS) or name == "INVOCATION_ID"
+
+
 def clean_env(env: Mapping[str, str]) -> dict[str, str]:
-    """The environment for a new session: everything but the starting session's identity."""
+    """The environment for a new session: everything but the starting session's identity and the
+    bridge's own settings, which are for the bridge alone: a command a session runs, such as a second
+    bridge it tests, would take them for its own. A background session gets its environment from
+    Claude Code's daemon, not from the command that asks for it, so what this drops is what the daemon
+    never gets when that command is the one that starts it (daemon_settings tells)."""
+    # RULE: a started session does not get the bridge's own settings
+    env = {k: v for k, v in env.items() if not bridge_only(k)}
     # RULE: a started session does not inherit the identity of the session that started it
     return {k: v for k, v in env.items() if k not in INHERITED}
 
@@ -994,6 +1014,23 @@ async def start_background(
     out, _ = await asyncio.wait_for(proc.communicate(), 60)
     if proc.returncode:
         raise RuntimeError(out.decode(errors="replace").strip()[-300:] or f"claude --bg exited {proc.returncode}")
+
+
+#: Where Claude Code's background daemon, which `claude --bg` starts, notes its process.
+DAEMON_LOCK = Path.home() / ".claude" / "daemon.lock"
+
+
+def daemon_settings(lock: Path = DAEMON_LOCK, proc: Path = Path("/proc")) -> list[str]:
+    """The names of the bridge's own settings in the environment of Claude Code's daemon, which every
+    background session gets from it: never a value. Empty when it runs without any, isn't running, or
+    can't be looked at, as on Windows."""
+    try:
+        pid = int(json.loads(lock.read_text(encoding="utf-8"))["pid"])
+        given = (proc / str(pid) / "environ").read_bytes().split(b"\0")
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+    names = (e.split(b"=", 1)[0].decode(errors="replace") for e in given)
+    return sorted(n for n in names if n.startswith("CLAUDE_VOICE_") and bridge_only(n))
 
 
 LOGIN_SHELLS = ("bash", "zsh", "sh", "ksh")  # shells that take -l -i -c and "$@"

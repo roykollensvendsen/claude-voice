@@ -1,0 +1,5 @@
+[[rule]]
+name = "a started session does not get the bridge's own settings"
+file = "src/claude_voice/transcripts.py"
+find = 'env = \{k: v for k, v in env\.items\(\) if not bridge_only\(k\)\}'
+replace = 'env = dict(env)'
