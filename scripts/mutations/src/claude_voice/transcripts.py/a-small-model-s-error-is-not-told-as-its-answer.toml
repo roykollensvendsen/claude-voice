@@ -1,0 +1,5 @@
+[[rule]]
+name = "a small model's error is not told as its answer"
+file = "src/claude_voice/transcripts.py"
+find = 'if done\.is_error or not said:'
+replace = 'if False:'
