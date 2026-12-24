@@ -126,6 +126,13 @@ def clip(text: str, max_chars: int) -> str:
     return cut.rstrip() + "…"
 
 
+def _lines(raw: bytes) -> list[str]:
+    """The lines of a piece of a transcript. Claude Code writes some characters str.splitlines
+    also ends a line at as they are, such as U+2028, in the middle of an entry."""
+    # RULE: a transcript's line ends at a newline only
+    return raw.decode(errors="replace").split("\n")
+
+
 def continued_in(session_id: str, cwd: str, projects_dir: Path = PROJECTS_DIR) -> str | None:
     """The session a conversation was continued in, if that is the last thing it did.
 
@@ -138,7 +145,7 @@ def continued_in(session_id: str, cwd: str, projects_dir: Path = PROJECTS_DIR) -
         with path.open("rb") as f:
             f.seek(0, 2)
             f.seek(max(f.tell() - 16384, 0))
-            tail = f.read().decode(errors="replace").splitlines()
+            tail = _lines(f.read())
     except OSError:
         return None
     for line in reversed(tail):
@@ -165,7 +172,7 @@ def _tail(path: Path) -> list[str] | None:
         with path.open("rb") as f:
             f.seek(0, 2)
             f.seek(max(f.tell() - TAIL_BYTES, 0))
-            return f.read().decode(errors="replace").splitlines()
+            return _lines(f.read())
     except OSError:
         return None
 
