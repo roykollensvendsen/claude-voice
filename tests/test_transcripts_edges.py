@@ -174,6 +174,20 @@ def done(text):
     )
 
 
+def test_a_transcript_s_line_ends_at_a_newline_only(tmp_path):
+    """A command's output holding U+2028 cut its own line in two, so its result went unseen: the session
+    read as waiting for a permission to run the command, and its later words as cut."""
+    ran = {
+        "type": "user",
+        "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "a\u2028b"}]},
+    }
+    call = tool("tool_use", "Bash", id="t1", input={})
+    lines = [{"type": "assistant", "message": {"content": [call]}}, ran, said("All\u2028done.")]
+    transcript(tmp_path, *(json.dumps(line, ensure_ascii=False) for line in lines))
+    assert pending_tool("sid-1", CWD, tmp_path) is None
+    assert "done" in doing_line("sid-1", CWD, tmp_path)
+
+
 class OneShot:
     prompts: list[str] = []
 
