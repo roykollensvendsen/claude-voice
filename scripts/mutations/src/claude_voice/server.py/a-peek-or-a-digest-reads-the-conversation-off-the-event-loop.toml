@@ -1,0 +1,5 @@
+[[rule]]
+name = "a peek or a digest reads the conversation off the event loop"
+file = "src/claude_voice/server.py"
+find = 'kept, skipped = await asyncio\.to_thread\(conversation_end, target, side_chars\)'
+replace = 'kept, skipped = conversation_end(target, side_chars)'

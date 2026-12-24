@@ -2918,7 +2918,8 @@ def build_server(
         """A quick answer to a question about a running session, never sent into it.
         Read from what it has written lately; usually three to seven seconds."""
         target = find_live(session)
-        kept, skipped = conversation_end(target, side_chars)
+        # RULE: a peek or a digest reads the conversation off the event loop
+        kept, skipped = await asyncio.to_thread(conversation_end, target, side_chars)
         answer = await side_answer("\n".join(kept), question, language)
         return {"answer": transcripts.whole_sentences(answer, 300), "considered_turns": len(kept), "cut": bool(skipped)}
 
@@ -2928,7 +2929,7 @@ def build_server(
         A few speakable sentences, in `language` if given (e.g. "norsk"); takes about ten seconds.
         A separate model reads it, so none of it fills your context."""
         target = find_live(session)
-        kept, skipped = conversation_end(target, digest_chars)
+        kept, skipped = await asyncio.to_thread(conversation_end, target, digest_chars)
         digest = await summarize("\n".join(kept), question, language)
         return {
             "session": target["name"],
