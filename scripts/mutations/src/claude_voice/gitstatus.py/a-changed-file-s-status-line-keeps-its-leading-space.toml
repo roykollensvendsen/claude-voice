@@ -1,0 +1,5 @@
+[[rule]]
+name = "a changed file's status line keeps its leading space"
+file = "src/claude_voice/gitstatus.py"
+find = 'out\.stdout\.rstrip\(\)'
+replace = 'return out.stdout.strip() if out.returncode == 0 else None'
