@@ -25,6 +25,7 @@ import uuid
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager, suppress
 from datetime import UTC, date, datetime, timedelta
+from itertools import accumulate
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -41,7 +42,7 @@ OUTCOMES = ("ok", "error", "refused", "timeout", "cancelled")
 FAILURES = frozenset({"error", "timeout"})
 KEEP_DAYS = 90
 MAX_LINES = 20_000
-MAX_BYTES = 4 * 1024 * 1024
+MAX_BYTES = 8 * 1024 * 1024  # about twice what MAX_LINES take, for lines longer than most
 PRUNE_EVERY = 500
 FLUSH_SECONDS = 30.0
 TOTALS_YEARS = 2
@@ -354,14 +355,21 @@ class CallLog:
         return out
 
     def prune(self) -> None:
-        """Keep the last 90 days, at most max_lines of them, by writing a new file and renaming it."""
+        """Keep the last 90 days, at most max_lines of them, by writing a new file and renaming it.
+        A file over its size keeps only its newest lines, down to three quarters of it: any nearer,
+        the next call would find it over again and rewrite the whole of it."""
         cutoff = _iso(self.clock() - KEEP_DAYS * 86400)
         with self._file_lock():
-            kept = [row for row in self.read() if str(row.get("ended_at", "")) >= cutoff][-self.max_lines :]
+            rows = [row for row in self.read() if str(row.get("ended_at", "")) >= cutoff][-self.max_lines :]
+            kept = [json.dumps(row, separators=(",", ":")) + "\n" for row in rows]
+            # RULE: a log over its size is pruned well under it
+            if sum(map(len, kept)) > MAX_BYTES:
+                fitting = sum(size <= MAX_BYTES * 3 // 4 for size in accumulate(map(len, reversed(kept))))
+                kept = kept[len(kept) - fitting :]
             spare = self.path.with_name(self.path.name + ".new")
             handle = os.open(spare, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             with os.fdopen(handle, "w", encoding="utf-8", newline="") as out:
-                out.writelines(json.dumps(row, separators=(",", ":")) + "\n" for row in kept)
+                out.writelines(kept)
             # RULE: old lines and lines beyond the cap are pruned through a rename
             os.replace(spare, self.path)
 

@@ -1,0 +1,5 @@
+[[rule]]
+name = "a log over its size is pruned well under it"
+file = "src/claude_voice/calllog.py"
+find = 'if sum\(map\(len, kept\)\) > MAX_BYTES:'
+replace = 'if False:'
