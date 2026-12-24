@@ -731,6 +731,17 @@ DIGEST_PROMPT = (
 )
 
 
+def _answer_of(done: ResultMessage) -> str:
+    """A small model's answer. A run that failed gives its error's words in the answer's place, and
+    those, or nothing, would be told as what the session did."""
+    said = (done.result or "").strip()
+    # RULE: a small model's error is not told as its answer
+    if done.is_error or not said:
+        why = said or (done.subtype if done.is_error else "its reply was empty")
+        raise RuntimeError(f"the small model gave no answer: {why}")
+    return said
+
+
 async def summarize(text: str, question: str | None, language: str | None = None) -> str:
     """A short spoken summary of `text` (or an answer to `question`) from a one-shot small model."""
     ask = f"Question: {question}" if question else "Sum up what has happened and where it stands now."
@@ -752,7 +763,7 @@ async def summarize(text: str, question: str | None, language: str | None = None
             await client.query(f"{ask}\n\n<conversation>\n{text}\n</conversation>")
             async for m in client.receive_response():
                 if isinstance(m, ResultMessage):
-                    reply = (m.result or "").strip()
+                    reply = _answer_of(m)
     return reply
 
 
@@ -821,7 +832,7 @@ class SideReader:
                     await self._client.query(prompt)
                     async for m in self._client.receive_response():
                         if isinstance(m, ResultMessage):
-                            reply = (m.result or "").strip()
+                            reply = _answer_of(m)
                     # Forget the question, so the next one is read on its own and stays fast.
                     await self._client.query("/clear")
                     async for _ in self._client.receive_response():
