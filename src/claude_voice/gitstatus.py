@@ -27,7 +27,9 @@ def _git(folder: Path, *args: str) -> str | None:
         out = safe_git.run("-C", str(folder), *args, git=git, capture_output=True, text=True, timeout=10, check=False)
     except (OSError, subprocess.SubprocessError):
         return None
-    return out.stdout.strip() if out.returncode == 0 else None
+    # Only the end: a status line starts with a space when its file is changed and not staged.
+    # RULE: a changed file's status line keeps its leading space
+    return out.stdout.rstrip() if out.returncode == 0 else None
 
 
 def _ahead_behind(folder: Path, other: str | None) -> dict[str, Any] | None:

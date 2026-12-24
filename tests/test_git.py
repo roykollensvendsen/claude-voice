@@ -53,6 +53,14 @@ def test_the_branch_commit_and_uncommitted_changes_are_read(repos):
     assert out["parent"] is None
 
 
+def test_a_changed_file_s_status_line_keeps_its_leading_space(repos):
+    """Its line starts with a space, which was trimmed with the output's end, and the name lost a letter."""
+    _origin, clone = repos
+    changed = sorted(p.name for p in clone.iterdir() if p.is_file())[0]
+    (clone / changed).write_text("changed", encoding="utf-8", newline="")
+    assert gitstatus.read(clone)["changed_paths"] == [changed]
+
+
 def test_only_the_first_few_changed_files_are_named_and_all_are_counted(repos):
     _, clone = repos
     for n in range(gitstatus.NAMED + 2):
