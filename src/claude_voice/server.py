@@ -3665,6 +3665,22 @@ def _refusal_queue(proof: bool) -> dict[str, Any]:
     }
 
 
+DAEMON_HOLDS = (
+    "Claude Code's background daemon was started with the bridge's own settings in its environment ({names}), so"
+    " every background session it starts gets them, until the daemon is started again: at the next boot, or once"
+    " `claude daemon stop --any` has stopped it with every background session."
+)
+
+
+def drop_own_settings() -> None:
+    """Take the bridge's own settings out of its environment, once it is built from them. The SDK gives
+    its helpers and the side sessions a copy of it, which it can add to and not take from. The shared
+    ones stay, since the bridge and its sessions read them again as they run."""
+    for name in [n for n in os.environ if transcripts.bridge_only(n)]:
+        # RULE: the programs the bridge runs do not get its settings
+        del os.environ[name]
+
+
 def serve_forever(cfg: Config) -> None:
     """Run the bridge with a checked configuration until stopped."""
     transcripts.configure_courier(cfg.courier_name)
@@ -3674,7 +3690,9 @@ def serve_forever(cfg: Config) -> None:
         store, project_root=cfg.root, approvals=ApprovalBroker(store, triage=box_log.get("triage"))
     )
     if cfg.transport == "stdio":
-        build_server(manager, proof=cfg.proof).run("stdio")
+        stdio = build_server(manager, proof=cfg.proof)
+        drop_own_settings()
+        stdio.run("stdio")
         return
 
     token = cfg.token or ""
@@ -3709,6 +3727,9 @@ def serve_forever(cfg: Config) -> None:
     app = build_app(server, cfg.public_hosts, ui_origins=cfg.ui_origins, ui_dir=cfg.ui_dir)
     configure_logging(cfg.db.parent / LOG_FILE)
     envfile.warn(log)
+    # RULE: a daemon holding the bridge's settings is said at the bridge's start
+    if held := transcripts.daemon_settings():
+        log.warning(DAEMON_HOLDS.format(names=", ".join(held)))
     warn_forwarded_local_port(cfg.local_port)
     calls = calllog.CallLog(
         config.STATE_DIR / calllog.FILE,
@@ -3722,6 +3743,7 @@ def serve_forever(cfg: Config) -> None:
     except Exception:  # the log must never keep the bridge from starting
         log.exception("the call log could not start; calls are not logged")
     try:
+        drop_own_settings()
         web_server(app, cfg.host, cfg.port, cfg.local_port).run()
     finally:
         if CALLS:

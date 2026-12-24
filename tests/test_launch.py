@@ -201,6 +201,13 @@ def test_a_started_session_does_not_inherit_the_identity_of_the_session_that_sta
     assert env == {"HOME": "/home/x", "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1", "WAYLAND_DISPLAY": "wayland-0"}
 
 
+def test_a_started_session_does_not_get_the_bridge_s_own_settings():
+    own = {"CLAUDE_VOICE_TOKEN": "x", "CLAUDE_VOICE_DB": "/live.db", "INVOCATION_ID": "1"}
+    # What the phone hook and the commands a session runs read stays: no secret is among them.
+    shared = {"CLAUDE_VOICE_PORT": "8811", "CLAUDE_VOICE_ROOT": "/src", "CLAUDE_VOICE_CONFIG": "/c.toml"}
+    assert transcripts.clean_env({"HOME": "/home/x", **own, **shared}) == {"HOME": "/home/x", **shared}
+
+
 def test_a_window_runs_claude_code_through_the_owners_login_shell():
     """So it gets the owner's PATH and settings from their shell files, as a terminal they open does."""
     terminal = ["gnome-terminal", "--working-directory=/src/app", "--"]
