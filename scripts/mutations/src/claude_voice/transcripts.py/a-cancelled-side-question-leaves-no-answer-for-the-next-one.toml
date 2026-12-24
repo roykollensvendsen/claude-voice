@@ -1,0 +1,5 @@
+[[rule]]
+name = "a cancelled side question leaves no answer for the next one"
+file = "src/claude_voice/transcripts.py"
+find = 'closing = asyncio\.create_task\(_closed\(\*_let_go\(self\)\)\)'
+replace = 'closing = asyncio.create_task(asyncio.sleep(0))'
