@@ -319,7 +319,7 @@ def load_config(env: Mapping[str, str], transport: str) -> Config:
         port=int(env.get("CLAUDE_VOICE_PORT", "8811")),
         local_port=int(env.get("CLAUDE_VOICE_LOCAL_PORT", str(api.LOCAL_PORT))),
         token=env.get("CLAUDE_VOICE_TOKEN"),
-        public_hosts=[h for h in env.get("CLAUDE_VOICE_PUBLIC_HOSTS", "").split(",") if h],
+        public_hosts=[h.strip() for h in env.get("CLAUDE_VOICE_PUBLIC_HOSTS", "").split(",") if h.strip()],
     )
     # RULE: the two ports can not be the same
     if cfg.local_port == cfg.port:

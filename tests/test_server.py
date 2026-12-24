@@ -248,6 +248,8 @@ def test_public_url_comes_from_the_tunnel_host(tmp_path):
     assert load_config(env, "http").public_url == "http://127.0.0.1:8811"
     hosts = {**env, "CLAUDE_VOICE_PUBLIC_HOSTS": "me.ts.net:10000"}
     assert load_config(hosts, "http").public_url == "https://me.ts.net:10000"
+    spaced = {**env, "CLAUDE_VOICE_PUBLIC_HOSTS": "me.ts.net, bridge.example"}
+    assert load_config(spaced, "http").public_hosts == ["me.ts.net", "bridge.example"]
     explicit = {**hosts, "CLAUDE_VOICE_PUBLIC_URL": "https://voice.example/"}
     assert load_config(explicit, "http").public_url == "https://voice.example"
 
