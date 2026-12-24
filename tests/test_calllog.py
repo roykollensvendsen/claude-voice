@@ -201,6 +201,21 @@ def test_old_lines_and_lines_beyond_the_cap_are_pruned_through_a_rename(tmp_path
     assert all(line["ended_at"] > "2026-12" for line in kept)
 
 
+def test_a_log_over_its_size_is_pruned_well_under_it(tmp_path, store, clock, monkeypatch):
+    """Pruned by its lines alone, a file whose lines are long stayed over its size, so every later
+    call rewrote the whole of it (0.1 s each on a Windows PC)."""
+    monkeypatch.setattr(calllog, "MAX_BYTES", 4000)
+    log = opened(tmp_path, store, clock)
+    rewrites = []
+    replace = os.replace
+    monkeypatch.setattr(calllog.os, "replace", lambda *a: (rewrites.append(a), replace(*a)))
+    for _ in range(60):
+        call(log, clock, "health")
+    assert log.path.stat().st_size <= 4000
+    assert len(rewrites) < 10
+    assert lines(log)[-1]["tool"] == "health"
+
+
 def test_the_log_is_pruned_on_write_and_at_start(tmp_path, store, clock):
     log = opened(tmp_path, store, clock, max_lines=2, prune_every=3)
     for _ in range(3):

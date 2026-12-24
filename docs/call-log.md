@@ -28,7 +28,7 @@ counted in the totals but get no line.
 ## How long it is kept
 
 - **The lines:** 90 days, and at most 20,000. The file is pruned every 500 lines,
-  when it passes 4 MB, and at bridge start, by writing a new file and renaming it.
+  when it passes 8 MB (down to 6 MB then), and at bridge start, by writing a new file and renaming it.
 - **The daily totals:** two years, in the bridge's database. Each day and tool
   has its calls, its errors and a count per duration bucket. Only `error` and
   `timeout` count as errors.
