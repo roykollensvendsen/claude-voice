@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+import threading
 
 import pytest
 from claude_agent_sdk import ResultMessage
@@ -94,6 +95,30 @@ async def test_only_the_recent_end_is_read_and_the_answer_says_so(setup):
         out = (await c.call_tool("side_question", {"session": "billing-ab", "question": "?"})).structured_content
     assert out["cut"] is True and out["considered_turns"] < len(turns)
     assert "test_export_totals" in side.calls[0][0] and "old 0 " not in side.calls[0][0]
+
+
+@pytest.mark.parametrize("tool", ["peek_session", "digest_session"])
+async def test_a_peek_or_a_digest_reads_the_conversation_off_the_event_loop(setup, tool):
+    """The first look at a long session reads its whole transcript, 1.4 s for 250 MB, and every other
+    call to the bridge waited for it."""
+    main, read = threading.get_ident(), []
+
+    def read_transcript(sid, directory):
+        read.append(threading.get_ident() == main)
+        return TURNS
+
+    m = SessionManager(Store(setup / "b.db"), project_root=setup / "src", client_factory=FakeClaude())
+    server = build_server(
+        m,
+        conversations=lambda **k: [],
+        live_dir=setup / "live",
+        read_transcript=read_transcript,
+        side_answer=Answerer(),
+        summarize=Answerer(),
+    )
+    async with Client(server) as c:
+        await c.call_tool(tool, {"session": "billing-ab", "question": "Did it pass?"})
+    assert read == [False]
 
 
 def done(text):

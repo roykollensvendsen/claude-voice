@@ -334,7 +334,8 @@ def read_raw_transcript(session_id: str, cwd: str, projects_dir: Path = PROJECTS
         return []
     _read_so_far[path] = (offset, kept)
     while len(_read_so_far) > READ_CACHE:
-        _read_so_far.pop(next(iter(_read_so_far)))  # the least recently read
+        # The least recently read, unless another thread just dropped it.
+        _read_so_far.pop(next(iter(_read_so_far), path), None)
     return list(kept)
 
 
