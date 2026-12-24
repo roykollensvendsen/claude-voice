@@ -1,0 +1,5 @@
+[[rule]]
+name = "a transcript's line ends at a newline only"
+file = "src/claude_voice/transcripts.py"
+find = 'return raw\.decode\(errors="replace"\)\.split\("\\n"\)'
+replace = 'return raw.decode(errors="replace").splitlines()'
