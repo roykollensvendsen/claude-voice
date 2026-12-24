@@ -1,0 +1,5 @@
+[[rule]]
+name = "the bridge starts on a leap day"
+file = "src/claude_voice/calllog.py"
+find = 'day=min\(oldest\.day, 28\)'
+replace = 'first_kept = oldest.replace(year=oldest.year - TOTALS_YEARS, day=oldest.day)'
