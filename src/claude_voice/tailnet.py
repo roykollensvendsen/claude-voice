@@ -33,6 +33,18 @@ def whois(address: str) -> tuple[str, str] | None:
         return None
 
 
+def own_name() -> str | None:
+    """This machine's full name on the tailnet, as Tailscale gives it, or None when it gives none."""
+    try:
+        out = subprocess.run(
+            ["tailscale", "status", "--json"], check=True, capture_output=True, text=True, timeout=5
+        ).stdout
+        name = str(json.loads(out)["Self"]["DNSName"]).rstrip(".")
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        return None
+    return name or None
+
+
 def ping(address: str) -> bool:
     """Whether the device at tailnet `address` answers on the network, whatever runs on it.
     One ping, given PING_SECONDS; no answer, no Tailscale, or an address off the tailnet is False."""

@@ -17,6 +17,9 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 - The phone page can sign in with a link that works once and for ten minutes (ADR-CV-028).
   The link is made under the current page secret, so a kept copy of it signs nothing in
   later. A wrong link counts against the same five tries as a wrong secret.
+- `claude-voice page-secret new` draws that link as a QR code on the terminal, above the text
+  secret, and wipes both from the screen and its scrollback after Enter. It warns first inside
+  tmux. With no tailnet name from Tailscale, it shows only the secret and says why.
 - Both safety hooks now start through one small start file that loads the hook inside a try.
   A hook whose own file cannot be loaded refuses every command, says to tell the manager, and
   leaves a box log line the doctor counts. Run `claude-voice permissions` once to write the
