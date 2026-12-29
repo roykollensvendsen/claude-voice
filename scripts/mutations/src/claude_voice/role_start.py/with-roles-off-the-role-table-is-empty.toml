@@ -1,0 +1,5 @@
+[[rule]]
+name = "with roles off the role table is empty"
+file = "src/claude_voice/role_start.py"
+find = '^    if "roles" in repos\.features_off:$'
+replace = '    if False:'

@@ -1,0 +1,5 @@
+[[rule]]
+name = "with roles off no role starts by any path"
+file = "src/claude_voice/role_start.py"
+find = '^    if not table:$'
+replace = '    if False:'

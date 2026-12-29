@@ -18,7 +18,6 @@ tools = [
     "attach_conversation",
     "cancel",
     "check_dependencies",
-    "claims_list",
     "close_session",
     "create_session",
     "deny",
@@ -33,7 +32,6 @@ tools = [
     "list_sessions",
     "message_active_session",
     "message_forked_session",
-    "org_chart",
     "peek_session",
     "read_forked_session",
     "read_session_output",
@@ -47,7 +45,6 @@ tools = [
     "session_tree",
     "side_question",
     "start_active_session",
-    "start_role",
     "stop_active_session",
     "update_bridge",
     "update_changes",
@@ -104,6 +101,27 @@ rules = ["answer_questions"]
 routes = []
 sockets = []
 watchers = []
+
+[groups.roles]
+about = "the roles: sessions the bridge starts for a programme's roles, their claims and the org chart"
+# With this group off no role starts by any path: not by start_role, the phone
+# page, cv up, nor a resume. The claims door never opens, the watchers of roles
+# do not run, and the voice is not told to read the org chart. A session started
+# by hand or with create_session is not a role, and still starts.
+tools = [
+    "claims_list",
+    "org_chart",
+    "start_role",
+]
+rules = ["who_handles_what"]
+routes = [
+    "/api/v1/roles",
+    "/api/v1/roles/{role}/start",
+    "/api/v1/org",
+    "/api/v1/org/{programme}",
+]
+sockets = ["claims"]
+watchers = ["role stall", "builders with no record"]
 
 [groups.plugins]
 about = "the plugins: other MCP servers whose approved tools the voice calls through the bridge"
