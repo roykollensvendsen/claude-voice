@@ -116,6 +116,15 @@ async def test_a_sign_in_link_works_only_under_the_secret_it_was_made_from(bridg
     assert tried.status_code == 401 and NEW in tried.json()["error"] and page.status_code == 401
 
 
+@pytest.mark.parametrize("end", ["²", "1²", "٣"])
+async def test_a_sign_in_link_whose_end_time_is_not_plain_digits_is_refused(bridge, clock, end):
+    """'²' counts as a digit to str.isdigit, though int() can't read it, so it must not get
+    past the parser and fail as a server error."""
+    async with client(bridge) as c:
+        tried = await c.post("/api/v1/signin", json={"link": f"n.{end}.x"})
+    assert tried.status_code == 401 and NEW in tried.json()["error"]
+
+
 async def test_a_wrong_sign_in_link_counts_against_the_same_five_tries(bridge, clock):
     async with client(bridge) as c:
         codes = [(await c.post("/api/v1/signin", json={"link": "not-a-link"})).status_code for _ in range(5)]
