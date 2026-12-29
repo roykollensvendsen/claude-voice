@@ -249,9 +249,9 @@ def test_the_harness_contract_sits_below_every_harness_adapter(tmp_path):
     pkg = tmp_path / "claude_voice"
     for folder in (pkg, pkg / "harness"):
         folder.mkdir(parents=True, exist_ok=True)
-        (folder / "__init__.py").write_text("", encoding="utf-8")
-    (pkg / "harness" / "base.py").write_text("from . import claude_code\n", encoding="utf-8")
-    (pkg / "harness" / "claude_code.py").write_text("from . import base\n", encoding="utf-8")
+        (folder / "__init__.py").write_text("", encoding="utf-8", newline="")
+    (pkg / "harness" / "base.py").write_text("from . import claude_code\n", encoding="utf-8", newline="")
+    (pkg / "harness" / "claude_code.py").write_text("from . import base\n", encoding="utf-8", newline="")
     layers = {"harness.base": ratchet.LAYERS["harness.base"], "harness": ratchet.LAYERS["harness"]}
     assert ratchet.layer_breaches(pkg, layers) == [
         f"harness.base (layer {layers['harness.base']}) imports harness.claude_code (layer {layers['harness']})"
