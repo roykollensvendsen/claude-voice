@@ -20,7 +20,7 @@ from fakes import FakeClaude
 from mcp.client import Client
 from test_plugins import GARAGE, stand_in
 
-from claude_voice import calllog, config, features, plugins, server
+from claude_voice import calllog, config, features, mailbox, plugins, server, transcripts
 from claude_voice.oauth import OAuthProvider
 from claude_voice.server import build_app, build_server
 from claude_voice.sessions import SessionManager
@@ -340,6 +340,32 @@ async def test_with_refused_calls_off_no_queue_is_kept(tmp_path, monkeypatch):
     async with page(app) as c:
         await c.post("/api/v1/signin", json={"secret": SECRET})  # the queue is the page's alone
         assert (await c.get("/api/v1/refused")).status_code == 200
+
+
+# --- the mailbox, a group that keeps replies ---------------------------------------------------
+
+
+async def voice_after_a_reply(tmp_path, off=frozenset()):
+    """What the voice is offered and hears after a session sends a reply back to the courier."""
+    built, _ = paged(tmp_path, off)
+    transcripts._courier.on_reply("fuel-mcp", "Diesel is 21.90 today.")
+    async with Client(built) as c:
+        names = {t.name for t in (await c.list_tools()).tools}
+        heard = (await c.call_tool("whats_new", {})).structured_content
+    kept = mailbox.Mailbox(Store(tmp_path / "b.db").db).unread()
+    return names, [(e["session"], e["kind"]) for e in heard["events"]], heard, kept
+
+
+async def test_with_the_mailbox_off_no_reply_is_kept(tmp_path, monkeypatch):
+    """The record's off test for `mailbox`: list_replies is gone, the reply is not kept, and the
+    voice's whats_new carries none of it."""
+    monkeypatch.setattr(transcripts._courier, "on_reply", None)  # put back after the test
+    names, events, heard, kept = await voice_after_a_reply(tmp_path, frozenset({"mailbox"}))
+    assert not names & features.groups()["mailbox"].tools
+    assert kept == [] and events == [] and "replies_waiting" not in heard
+    # The control: with the group on, the same reply waits for the voice and is heard.
+    names, events, _, kept = await voice_after_a_reply(tmp_path / "on")
+    assert "list_replies" in names and events == [("fuel-mcp", "reply")]
 
 
 async def test_with_every_group_off_the_safeguards_still_hold(tmp_path):

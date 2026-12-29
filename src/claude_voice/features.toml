@@ -32,7 +32,6 @@ tools = [
     "list_claude_conversations",
     "list_pending_approvals",
     "list_projects",
-    "list_replies",
     "list_sessions",
     "message_active_session",
     "message_forked_session",
@@ -83,6 +82,16 @@ rules = []
 routes = ["/api/v1/refused", "/api/v1/refused/{row}"]
 sockets = ["records"]
 watchers = ["refusal queue"]
+
+[groups.mailbox]
+about = "the mailbox: replies sessions send back to the voice, kept until they are read out"
+# With this group off no reply is kept and list_replies is not offered; a reply
+# still shows on the phone page's stream, but the voice's tools carry none.
+tools = ["list_replies"]
+rules = []
+routes = []
+sockets = []
+watchers = []
 
 [groups.plugins]
 about = "the plugins: other MCP servers whose approved tools the voice calls through the bridge"
