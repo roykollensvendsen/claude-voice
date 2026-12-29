@@ -329,7 +329,7 @@ def _features_off(raw: Any) -> frozenset[str]:
             raise ConfigError(f"[features] off names {name!r}, which is not a group; the groups are {', '.join(known)}")
     # A role is placed by the org chart, so the roles go with it (ADR-CV-029's table).
     # RULE: with the org chart off the roles are off too
-    return frozenset(off) | (features.GOES_WITH_ORG if "org" in off else frozenset())
+    return features.with_those_it_takes(off)
 
 
 def _refused_yes(raw: Any) -> bool:
