@@ -12,15 +12,9 @@
 [core]
 # Tools no setting switches off.
 tools = [
-    "approve",
     "ask_active_session",
     "ask_forked_session",
-    "attach_conversation",
-    "cancel",
     "check_dependencies",
-    "close_session",
-    "create_session",
-    "deny",
     "digest_session",
     "fleet_recap",
     "guide",
@@ -29,7 +23,6 @@ tools = [
     "list_active_sessions",
     "list_claude_conversations",
     "list_projects",
-    "list_sessions",
     "message_active_session",
     "message_forked_session",
     "peek_session",
@@ -40,8 +33,6 @@ tools = [
     "request_access",
     "revoke_access",
     "search_session_history",
-    "send_task",
-    "session_recap",
     "session_tree",
     "side_question",
     "start_active_session",
@@ -52,6 +43,28 @@ tools = [
     "wait_for_session",
     "whats_new",
 ]
+
+[groups.inner_sessions]
+about = "the sessions run inside the bridge: started, given tasks, recapped, approved and closed by voice"
+# With this group off no session runs inside the bridge: none is started, attached
+# or given a task, and the voice is not told the flow for them. Sessions in a
+# terminal or the desktop app are not this group; they are still listed, read,
+# messaged and asked as before.
+tools = [
+    "approve",
+    "attach_conversation",
+    "cancel",
+    "close_session",
+    "create_session",
+    "deny",
+    "list_sessions",
+    "send_task",
+    "session_recap",
+]
+rules = ["inner_flow", "approve_pending"]
+routes = []
+sockets = []
+watchers = []
 
 [groups.chosen_session]
 about = "the chosen session: the one session the owner picks to talk to, by voice or on the phone page"
