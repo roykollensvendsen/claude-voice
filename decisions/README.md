@@ -56,6 +56,7 @@ decision nobody writes down.
 | [ADR-CV-026](ADR-CV-026-the-server-builder-is-split-by-moves-one-step-at-a-time.md) | The server builder is split by moves, one step at a time, each proven to change nothing | Proposed |
 | [ADR-CV-027](ADR-CV-027-sign-up-closes-once-the-owners-app-is-in.md) | Sign-up closes once the owner's app is in, and the owner opens it from this computer | Proposed |
 | [ADR-CV-029](ADR-CV-029-an-owner-switches-parts-of-the-bridge-off-in-the-settings.md) | An owner switches parts of the bridge off in the settings, never by changing the code, and never a safeguard | Proposed |
+| [ADR-CV-030](ADR-CV-030-only-apps-the-owner-names-connect-from-outside.md) | Only the apps the owner names connect to the bridge from outside, by their exact return address | Proposed |
 
 What is deliberately left undone, and what would make each worth doing, is
 [`deferred.md`](deferred.md). A thing left undone with no trigger is a thing
