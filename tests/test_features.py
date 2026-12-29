@@ -368,6 +368,48 @@ async def test_with_the_mailbox_off_no_reply_is_kept(tmp_path, monkeypatch):
     assert "list_replies" in names and events == [("fuel-mcp", "reply")]
 
 
+# --- the questions, a group with a rule line and a hook that steps aside ---------------------
+
+QUESTION = {
+    "session_id": "s-1",
+    "kind": "question",
+    "question": {"questions": [{"question": "Which branch?", "header": "Branch", "options": [{"label": "main"}]}]},
+}
+APPROVAL = {"session_id": "s-1", "kind": "approval", "tool": "Bash", "input": {"command": "ls"}, "cwd": "/w"}
+
+
+async def hook_asks(app):
+    """What the bridge tells the phone hook for a question and for an approval, in that order."""
+    async with page(app) as c:
+        return [(await c.post("/api/v1/prompts", json=body, headers=BEARER)).json() for body in (QUESTION, APPROVAL)]
+
+
+async def test_with_questions_off_a_question_stays_at_the_terminal(tmp_path):
+    """The record's off test for `questions`: neither tool is offered, the voice is not told how
+    to answer, and the bridge holds no question, so the hook steps aside and the terminal asks."""
+    built, app = paged(tmp_path, frozenset({"questions"}))
+    names, instructions, *_ = await looked_at(built, seconds=0.1)
+    group = features.groups()["questions"]
+    assert not names & group.tools and not any(tool in instructions for tool in group.tools)
+    question, approval = await hook_asks(app)
+    assert question == {"wait": False, "switched_off": "questions"}
+    kinds = [p["kind"] for p in built.prompt_book.items.values()]
+    assert kinds == ["approval"] and "id" in approval  # an approval is not a question, and is held
+    # The control: with the group on, the same question is held for the phone and the voice.
+    built, app = paged(tmp_path / "on")
+    question, _ = await hook_asks(app)
+    assert "id" in question and [p["kind"] for p in built.prompt_book.items.values()] == ["question", "approval"]
+
+
+def test_a_rule_of_a_group_that_is_off_never_reaches_the_voice():
+    """Only the off group's own rule line goes; the spoken yes rule, a safeguard, stays."""
+    rule = server.DEFAULT_RULES["answer_questions"]
+    assert features.rules_off(frozenset({"questions"})) == {"answer_questions"}
+    assert rule not in server.voice_instructions(None, frozenset({"answer_questions"}))
+    assert server.DEFAULT_RULES["wait_for_yes"] in server.voice_instructions(None, frozenset({"answer_questions"}))
+    assert rule in server.voice_instructions(None)
+
+
 async def test_with_every_group_off_the_safeguards_still_hold(tmp_path):
     """Switching every group off leaves the spoken yes rule and the sign-in check as they are."""
     off = with_garage(features_off=frozenset(features.groups()))
