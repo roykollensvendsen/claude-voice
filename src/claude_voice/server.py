@@ -695,6 +695,14 @@ def updater_command(python: str, folder: Path, log: Path, port: int) -> list[str
     return [python, "-I", "-m", "claude_voice.updater", "--repo", str(folder), "--log", str(log), "--port", str(port)]
 
 
+def _summarizer(
+    given: Callable[[str, str | None, str | None], Awaitable[str]] | None,
+) -> Callable[[str, str | None, str | None], Awaitable[str]]:
+    """The summarizer a test hands in, or the one that runs Claude Code. That one is looked up
+    when the bridge is built, not when this module loads, so a stand-in put there first is used."""
+    return given or transcripts.summarize
+
+
 def _repos(given: config.Config | None, proof: bool) -> config.Config:
     """The settings a test hands in, or the settings file's; with no plugins on a proof bridge."""
     repos = given or config.load(config.FILE, own_clone=roles.own_clone())
@@ -931,9 +939,7 @@ def build_server(
         manager.store, live_dir, manager.root, projects_dir=projects_dir, clock=manager.clock, rename=renamed
     )
     side_answer = side_answer or transcripts.shared_reader()
-    # The helper that runs Claude Code is looked up when the bridge is built, not when this
-    # module loads, so a stand-in put in its place before then is the one used.
-    summarize = summarize or transcripts.summarize
+    summarize = _summarizer(summarize)
     host: doctor.Host = doctor_host or doctor.RealHost()
     repos = _repos(repo_config, proof)
     start_settings = launch.Settings(manager.store, repos.sessions)
