@@ -33,6 +33,7 @@ off. A test fails when a new tool is in neither.
 | group | what goes |
 |-------|-----------|
 | `plugins` | Every plugin, and the tools around them: `plugins_status`, `use_read_tool`, `plugin_restart`, developer mode, and approving a changed plugin by voice. No plugin starts, even one the settings list, and none starts again by a restart or a typed approval. |
+| `refused` | The owner's queue of refused calls: no queue is kept, the hook's record socket never opens, and the page's `/api/v1/refused` routes answer that they are switched off. A refused call stays refused; the permission rules that refuse it are a safeguard. |
 | `chosen_session` | The one session the owner picks to talk to: `get_active_session`, `set_active_session` and the phone page's `/api/v1/active`. A choice kept from before is never read, so the page's list names none and a summary asks which session. |
 
 More groups come in later steps of ADR-CV-029.

@@ -212,7 +212,7 @@ BEARER = {"Authorization": f"Bearer {SECRET}"}
 CHOICE = {"id": "s-1", "number": 1, "name": "billing-ab", "kind": "terminal", "set_by": "page", "set_at": "x"}
 
 
-def paged(tmp_path, off=frozenset(), calls=None):
+def paged(tmp_path, off=frozenset(), **more):
     """A bridge with the phone page's routes, and a choice of session kept from an earlier run."""
     store = Store(tmp_path / "b.db")
     store.set_setting("active_session", CHOICE)
@@ -221,7 +221,7 @@ def paged(tmp_path, off=frozenset(), calls=None):
     manager = SessionManager(store, project_root=tmp_path / "home", client_factory=FakeClaude())
     settings = config.Config(config.Repos(), config.Paths(None, None, None, None), None, features_off=off)
     built = build_server(
-        manager, oauth=oauth, conversations=lambda **k: [], live_dir=tmp_path / "live", repo_config=settings
+        manager, oauth=oauth, conversations=lambda **k: [], live_dir=tmp_path / "live", repo_config=settings, **more
     )
     return built, build_app(built)
 
@@ -297,6 +297,49 @@ async def test_a_refused_route_of_an_off_group_leaves_one_line_in_the_call_log(t
         ("PUT /api/v1/active", "page", "refused")
     ]
     assert lines[0]["error_class"] == "switched_off"
+
+
+# --- the refused-call queue, a group with routes and a socket -------------------------------------
+
+
+def queued(tmp_path, off=frozenset()):
+    """A page bridge that keeps the owner's queue of refused calls, unless the settings say not."""
+    (tmp_path / "projects").mkdir(parents=True)
+    return paged(
+        tmp_path,
+        off,
+        projects_dir=tmp_path / "projects",
+        refusals_state=tmp_path / "denials.json",
+        record_socket=tmp_path / "records" / "s",
+    )
+
+
+async def test_with_refused_calls_off_no_queue_is_kept(tmp_path, monkeypatch):
+    """The record's off test for `refused`: no queue, its socket never opens, its routes refuse,
+    and a yes sent to the page lets nothing through, so a refused call stays refused."""
+    served: list[object] = []
+
+    async def serve(refusals, path):
+        served.append(path)
+
+    monkeypatch.setattr(server.hook_records, "serve", serve)
+    built, app = queued(tmp_path, frozenset({"refused"}))
+    async with Client(built):
+        pass  # the bridge starts, and with it the sockets it opens
+    assert built.refusals is None and served == []
+    async with page(app) as c:
+        listed = await c.get("/api/v1/refused", headers=BEARER)
+        yes = await c.post("/api/v1/refused/1", json={"yes": True}, headers=BEARER)
+    assert [listed.status_code, yes.status_code] == [404, 404]
+    assert listed.json()["switched_off"] == yes.json()["switched_off"] == "refused"
+    # The control: with the group on, the same bridge keeps the queue and opens its socket.
+    built, app = queued(tmp_path / "on")
+    async with Client(built):
+        pass
+    assert built.refusals is not None and len(served) == 1
+    async with page(app) as c:
+        await c.post("/api/v1/signin", json={"secret": SECRET})  # the queue is the page's alone
+        assert (await c.get("/api/v1/refused")).status_code == 200
 
 
 async def test_with_every_group_off_the_safeguards_still_hold(tmp_path):

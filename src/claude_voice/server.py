@@ -993,7 +993,9 @@ def build_server(
     # the session a yes is for hears it; reachable is defined further down, and read at each yes
     told = _session_teller(lambda: reachable(), deliver, manager_delivery_seconds, in_flight)
     yes_on = _page_yes(oauth, watcher, repos.refused_yes)
-    refusals = _refusals(projects_dir, refusals_state, launched_roles, manager.store, count_refusal, told, yes_on)
+    refusals = _refusals(
+        projects_dir, refusals_state, launched_roles, manager.store, count_refusal, told, yes_on, repos.features_off
+    )
 
     @contextlib.asynccontextmanager
     async def lifespan(_server):
@@ -3517,12 +3519,16 @@ def _refusals(
     matched: Callable[[denials.Refusal], None],
     tell: Callable[[str, str], None],
     yes_on: bool | Callable[[], bool],
+    features_off: frozenset[str] = frozenset(),
 ) -> hook_records.Refusals | None:
-    """The owner's queue of refused calls, or None where the bridge was given no place for it.
+    """The owner's queue of refused calls, or None where the bridge was given no place for it,
+    or the settings switch the group `refused` off. Without a queue no socket takes the hook's
+    records, nothing is offered for a yes, and a refused call stays refused.
     The copies of Claude Code a session may run are found once, as the bridge starts; the
     owner's yeses are kept in the bridge's own database, and every one ends with a restart.
     Each matched refusal is also counted toward a stuck session."""
-    if state is None:
+    # RULE: with refused calls off no queue is kept
+    if state is None or "refused" in features_off:
         return None
     is_claude = hook_records.claude_check(procs.claude_copies())
     return hook_records.Refusals(
