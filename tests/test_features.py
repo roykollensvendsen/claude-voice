@@ -1,0 +1,212 @@
+"""An owner switches groups of the bridge off in the settings, never a safeguard (ADR-CV-029).
+
+`[features] off = [...]` names groups from `features.toml`. Only switching off can be written
+there: an unknown name, a safeguard, another key or a value that is not a list of names stops
+the bridge at start. A group that is off is gone whole, and no older key brings any of it back.
+This first slice has one group, `plugins`.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+from fakes import FakeClaude
+from mcp.client import Client
+from test_plugins import GARAGE, stand_in
+
+from claude_voice import config, features, plugins, server
+from claude_voice.server import build_server
+from claude_voice.sessions import SessionManager
+from claude_voice.store import Store
+
+
+def settings_with(tmp_path: Path, text: str) -> Path:
+    file = tmp_path / "config.toml"
+    file.write_text(text, encoding="utf-8", newline="")
+    return file
+
+
+def loaded(tmp_path: Path, text: str) -> config.Config:
+    return config.load(settings_with(tmp_path, text), env={"HOME": str(tmp_path)})
+
+
+def test_features_off_is_a_list_of_names(tmp_path):
+    assert loaded(tmp_path, '[features]\noff = ["plugins"]\n').features_off == frozenset({"plugins"})
+    assert loaded(tmp_path, "[features]\noff = []\n").features_off == frozenset()
+    assert loaded(tmp_path, "").features_off == frozenset()
+    for wrong in ('off = "plugins"', "off = [1]", "off = true"):
+        with pytest.raises(config.ConfigError, match=r"\[features\] off = .* is not a list of group names"):
+            loaded(tmp_path, f"[features]\n{wrong}\n")
+    with pytest.raises(config.ConfigError, match=r"\[features\] is not a table"):
+        loaded(tmp_path, 'features = ["plugins"]\n')
+
+
+@pytest.mark.parametrize("key", ["on", "of", "enabled"])
+def test_features_takes_only_the_key_off(tmp_path, key):
+    """A later `on`, or a typo such as `of`, is never read as anything."""
+    with pytest.raises(config.ConfigError, match=rf"\[features\] {key} is not a setting; the only key is off"):
+        loaded(tmp_path, f'[features]\n{key} = ["plugins"]\n')
+
+
+def test_an_unknown_group_in_features_off_stops_the_bridge_naming_the_known_ones(tmp_path):
+    with pytest.raises(config.ConfigError) as refused:
+        loaded(tmp_path, '[features]\noff = ["plugin"]\n')
+    assert "'plugin', which is not a group" in str(refused.value)
+    assert all(name in str(refused.value) for name in features.groups())
+
+
+@pytest.mark.parametrize("name", sorted(features.SAFEGUARDS))
+def test_a_safeguard_named_in_features_off_stops_the_bridge(tmp_path, name):
+    with pytest.raises(config.ConfigError) as refused:
+        loaded(tmp_path, f'[features]\noff = ["{name}"]\n')
+    assert "is a safeguard and cannot be switched off" in str(refused.value)
+    assert features.SAFEGUARDS[name] in str(refused.value)
+
+
+def test_the_safeguards_are_one_closed_list_that_no_group_meets():
+    """Each safeguard of the record, and nothing a group holds is one of their parts."""
+    assert set(features.SAFEGUARDS) == {
+        "sign_in",
+        "spoken_yes",
+        "hub_yes",
+        "pairing",
+        "plugin_approval",
+        "billing",
+        "permission_rules",
+        "session_root",
+        "call_log",
+    }
+    assert not set(features.SAFEGUARDS) & set(features.groups())
+    for group in features.groups().values():
+        parts = group.tools | group.rules | group.routes | group.sockets | group.watchers
+        assert not parts & features.SAFEGUARD_PARTS, group.name
+    assert "wait_for_yes" in features.SAFEGUARD_PARTS and "/api/v1/signin" in features.SAFEGUARD_PARTS
+
+
+def test_a_tool_of_a_group_that_is_off_is_never_offered():
+    registered: list[str] = []
+
+    class Tools:
+        def tool(self, **kwargs):
+            return lambda fn: registered.append(kwargs.get("name") or fn.__name__) or fn
+
+    tool = server.titles.titled(Tools(), {"health": "Health", "plugins_status": "Plugins"}, left_out={"plugins_status"})
+
+    def health():
+        return {}
+
+    def plugins_status():
+        return {}
+
+    tool()(health)
+    assert tool()(plugins_status) is plugins_status  # the function stays usable in the code
+    assert registered == ["health"]
+
+
+# --- the bridge itself -------------------------------------------------------------------------
+
+
+def bridge(tmp_path, repo_config, started, behind=False):
+    """A bridge with the garage plugin approved; `started` counts each plugin start."""
+    fake, _ = stand_in()
+    approvals = tmp_path / "approved.json"
+    plugins.approve(GARAGE, plugins.Plugin(GARAGE, lambda p: Client(fake)).listing(), approvals)
+
+    def client(params):
+        started.append(params.cwd)
+        return Client(fake)
+
+    (tmp_path / "home").mkdir(exist_ok=True)
+    manager = SessionManager(Store(tmp_path / "b.db"), project_root=tmp_path / "home", client_factory=FakeClaude())
+    return build_server(
+        manager,
+        conversations=lambda **k: [],
+        live_dir=tmp_path / "live",
+        repo_config=repo_config,
+        plugin_approvals=approvals,
+        plugin_client=client,
+        plugins_behind=behind,
+    )
+
+
+def with_garage(**extra) -> config.Config:
+    return config.Config(config.Repos(), config.Paths(None, None, None, None), None, **{"plugins": [GARAGE], **extra})
+
+
+async def looked_at(server_, seconds=3.0):
+    """The tool names, instructions, health and dependency report, once plugins had time to start."""
+    async with Client(server_) as c:
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            names = {t.name for t in (await c.list_tools()).tools}
+            if "garage_status" in names:
+                break
+            await asyncio.sleep(0.05)
+        instructions = c.instructions or ""
+        health = (await c.call_tool("health", {})).structured_content
+        deps = (await c.call_tool("check_dependencies", {})).structured_content
+    return names, instructions, health, deps
+
+
+async def test_every_tool_belongs_to_exactly_one_group_or_the_core(tmp_path):
+    """A new tool fails here until features.toml puts it in a group or in the core."""
+    names, *_ = await looked_at(bridge(tmp_path, with_garage(plugins=[]), []), seconds=0.1)
+    groups = features.groups()
+    owners = {name: [g for g, group in groups.items() if name in group.tools] for name in names}
+    assert {n for n, g in owners.items() if not g and n not in features.core()} == set()
+    assert {n for n, g in owners.items() if len(g) + (n in features.core()) > 1} == set()
+
+
+@pytest.mark.parametrize("behind", [False, True])
+async def test_with_plugins_off_no_plugin_is_started(tmp_path, behind):
+    started: list[str] = []
+    off = with_garage(features_off=frozenset({"plugins"}))
+    names, instructions, health, deps = await looked_at(bridge(tmp_path, off, started, behind))
+    group = features.groups()["plugins"]
+    assert not started and "garage_status" not in names and health["plugins"] == []
+    assert not names & group.tools  # plugins_status, use_read_tool, restart, developer mode, approving by voice
+    assert not any(tool in instructions for tool in group.tools) and "garage_confirm" not in instructions
+
+
+@pytest.mark.parametrize("behind", [False, True])
+async def test_the_same_bridge_with_plugins_on_starts_them_in_that_time(tmp_path, behind):
+    """The control: the wait above is long enough for a plugin to start, so its absence means something."""
+    started: list[str] = []
+    names, *_ = await looked_at(bridge(tmp_path, with_garage(), started, behind))
+    assert started and "garage_status" in names and features.groups()["plugins"].tools <= names
+
+
+async def test_off_wins_over_every_older_key(tmp_path, monkeypatch):
+    """`[voice] dispatcher = true` and a plugin named in the settings file bring none of it back,
+    not at start, nor when the settings are read again for a restart or a typed approval."""
+    started: list[str] = []
+    off = with_garage(features_off=frozenset({"plugins"}), voice=config.Voice(dispatcher=True))
+    monkeypatch.setattr(config, "load", lambda *a, **k: off)  # read from the settings file, each time
+    built = bridge(tmp_path, None, started, behind=True)
+    await built.plugin_desk.restart("garage")
+    await built.plugin_desk.pick_up()
+    names, *_ = await looked_at(built)
+    assert not started and "use_read_tool" not in names and "garage_status" not in names
+
+
+async def test_health_and_the_dependency_check_name_the_groups_that_are_off(tmp_path):
+    off = with_garage(plugins=[], features_off=frozenset({"plugins"}))
+    _, _, health, deps = await looked_at(bridge(tmp_path, off, []), seconds=0.1)
+    assert health["features_off"] == ["plugins"] and deps["features_off"] == ["plugins"]
+    _, _, health, deps = await looked_at(bridge(tmp_path / "on", with_garage(plugins=[]), []), seconds=0.1)
+    assert health["features_off"] == [] and deps["features_off"] == []
+
+
+async def test_with_every_group_off_the_safeguards_still_hold(tmp_path):
+    """Switching every group off leaves the spoken yes rule and the sign-in check as they are."""
+    off = with_garage(features_off=frozenset(features.groups()))
+    _, instructions, _, _ = await looked_at(bridge(tmp_path, off, []), seconds=0.2)
+    assert server.DEFAULT_RULES["wait_for_yes"] in instructions
+    all_on = await looked_at(bridge(tmp_path / "on", replace(off, features_off=frozenset()), []), seconds=0.2)
+    assert all_on[1].count(server.DEFAULT_RULES["wait_for_yes"]) == instructions.count(
+        server.DEFAULT_RULES["wait_for_yes"]
+    )

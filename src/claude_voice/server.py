@@ -53,6 +53,7 @@ from . import (
     doctor,
     envfile,
     events,
+    features,
     fleet,
     gitstatus,
     hints,
@@ -711,6 +712,10 @@ def _repos(given: config.Config | None, proof: bool) -> config.Config:
         # RULE: a proof bridge starts no plugins
         repos = replace(repos, plugins=[])
         log.info("a proof bridge starts no plugins")
+    # RULE: with plugins off no plugin is started
+    if "plugins" in repos.features_off:
+        log.info("plugins are switched off in the settings ([features] off), so none starts")
+        return replace(repos, plugins=[])
     return repos
 
 
@@ -1127,7 +1132,8 @@ def build_server(
         # RULE: the tool list is marked stale at once whatever the sdk default
         cache_hints={"tools/list": CacheHint(ttl_ms=0, scope="private")},
     )
-    tool = titles.titled(mcp, titles.load())  # each tool's display title, from the shared table
+    # Each tool's display title, from the shared table; no tool of a group switched off is offered.
+    tool = titles.titled(mcp, titles.load(), left_out=features.tools_off(repos.features_off))
     # The tool list changes when a plugin is started again or approved, so say so up front
     # (tools.listChanged), and tell connected clients each time it does.
     lowlevel = mcp._lowlevel_server
@@ -1327,7 +1333,8 @@ def build_server(
     def plugin_specs() -> list[config.PluginSpec]:
         """The plugins as the settings file names them now, so a tool added there is seen
         without restarting the bridge; the ones read at start when it is given or unreadable."""
-        if repo_config is not None or proof:
+        # RULE: off wins over every older key
+        if repo_config is not None or proof or "plugins" in repos.features_off:
             return repos.plugins
         try:
             return config.load(config.FILE, own_clone=roles.own_clone()).plugins
@@ -2203,8 +2210,10 @@ def build_server(
     def check_dependencies() -> dict[str, Any]:
         """Which of the bridge's dependencies are missing, and the exact fix for each.
         Each also says what it costs. Checked: Claude Code's sign-in, git, the GitHub CLI, uv,
-        Tailscale, the tailnet port, the status line figures, and the contribute session's clone."""
-        return doctor_report()
+        Tailscale, the tailnet port, the status line figures, and the contribute session's clone.
+        `features_off` names the groups the settings switched off, so a missing tool is explained."""
+        # RULE: health and the dependency check name the groups that are off
+        return {**doctor_report(), "features_off": sorted(repos.features_off)}
 
     def roles_now() -> dict[str, Any]:
         live = {str(d.get("sessionId")): d for d in live_sessions()}
@@ -3057,6 +3066,7 @@ def build_server(
         return {
             **({"proof": True} if proof else {}),  # a proof bridge says so; the owner's says nothing
             "plugins": offered + failed,
+            "features_off": sorted(repos.features_off),  # the groups the settings switched off
             "developer_mode": developer_mode.state(),
             "now": {
                 "up_since": started_at,

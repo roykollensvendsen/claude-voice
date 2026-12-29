@@ -1,0 +1,5 @@
+[[rule]]
+name = "an unknown group in features off stops the bridge naming the known ones"
+file = "src/claude_voice/config.py"
+find = '^        if name not in known:$'
+replace = '        if False:'
