@@ -23,9 +23,16 @@ def git(*args: str) -> str:
     return done.stdout.strip()
 
 
-def test_an_update_reads_a_clone_checked_out_with_crlf_endings_as_clean(tmp_path):
+def test_an_update_reads_a_clone_checked_out_with_crlf_endings_as_clean(tmp_path, monkeypatch):
     """The repository's own tree, checked out with CRLF for that one checkout, then touched so git
-    must read every file again rather than trust what it saw at checkout."""
+    must read every file again rather than trust what it saw at checkout.
+
+    Some paths in the tree, under a test's deep temporary folder, pass Windows' old limit of 260
+    characters. Git there reads them only with core.longpaths, given here in the environment so
+    the update's git sees it too. Elsewhere the setting changes nothing."""
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", "core.longpaths")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", "true")
     head = git("-C", str(ROOT), "rev-parse", "HEAD")
     clone = tmp_path / "clone"
     git("clone", "--quiet", "--no-checkout", str(ROOT), str(clone))
