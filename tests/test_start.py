@@ -305,7 +305,7 @@ def test_a_folder_is_trusted_under_the_name_claude_code_looks_it_up_by(tmp_path)
     config = tmp_path / ".claude.json"
     config.write_text(json.dumps({"projects": {}}), encoding="utf-8", newline="")
     transcripts.trust_folder(PureWindowsPath(r"D:\work\new"), config)  # type: ignore[arg-type]
-    assert list(json.loads(config.read_text())["projects"]) == ["D:/work/new"]
+    assert list(json.loads(config.read_text(encoding="utf-8"))["projects"]) == ["D:/work/new"]
 
 
 async def test_only_a_folder_the_bridge_just_made_is_trusted_for_claude_code(tmp_path, world):

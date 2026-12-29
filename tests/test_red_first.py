@@ -296,7 +296,7 @@ def test_red_first_s_git_never_reaches_the_repository_git_s_own_variables_name(t
         red_first.before_tree(base, head, before, cwd=repo)
     finally:
         monkeypatch.delenv("GIT_DIR", raising=False)
-    assert "test_new" in (before / "tests/test_code.py").read_text()
+    assert "test_new" in (before / "tests/test_code.py").read_text(encoding="utf-8")
     assert git(caller, "worktree", "list").count("\n") == 1  # none added to the caller's
     git(repo, "worktree", "remove", "--force", str(before))
 

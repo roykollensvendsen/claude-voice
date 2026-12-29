@@ -359,4 +359,6 @@ def test_the_running_commit_is_asked_of_git_once_per_process(monkeypatch, fresh_
     monkeypatch.setattr(subprocess, "run", git)
     for _ in range(3):
         assert metrics.version() == "abc1234"
-    assert len(asked) == 1
+    # Safe git first asks for the repository's own settings, then runs rev-parse; both once.
+    assert [a for a in asked if "rev-parse" in a] == [asked[-1]]
+    assert len(asked) <= 2
