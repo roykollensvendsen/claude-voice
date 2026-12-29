@@ -97,7 +97,7 @@ async def test_only_the_recent_end_is_read_and_the_answer_says_so(setup):
     assert "test_export_totals" in side.calls[0][0] and "old 0 " not in side.calls[0][0]
 
 
-@pytest.mark.parametrize("tool", ["peek_session", "digest_session"])
+@pytest.mark.parametrize("tool", ["side_question", "digest_session"])
 async def test_a_peek_or_a_digest_reads_the_conversation_off_the_event_loop(setup, tool):
     """The first look at a long session reads its whole transcript, 1.4 s for 250 MB, and every other
     call to the bridge waited for it."""
