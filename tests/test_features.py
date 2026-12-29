@@ -25,6 +25,7 @@ from test_worker_start import gap_bridge, looked
 
 from claude_voice import calllog, config, features, mailbox, org, plugins, role_start, role_up, server, transcripts
 from claude_voice.oauth import OAuthProvider
+from claude_voice.serve import stuck_watch
 from claude_voice.server import build_app, build_server
 from claude_voice.sessions import SessionManager
 from claude_voice.store import Store
@@ -432,6 +433,19 @@ def test_with_roles_off_no_role_starts_by_any_path(place):  # noqa: F811
     assert "switch roles off" in role_up.fresh_start("builder", off)
 
 
+def test_with_the_org_chart_off_the_roles_are_off_too(tmp_path):
+    """A role is placed by the org chart, so with it off no role starts, no claims door opens and
+    no manager is told; with roles off alone the chart stays."""
+    (tmp_path / "org").mkdir()
+    (tmp_path / "roles").mkdir()
+    org_off = loaded(tmp_path / "org", '[features]\noff = ["org"]\n')
+    assert org_off.features_off == frozenset({"org", "roles"})
+    assert role_start.table(org_off, None) == {}
+    assert server._door_path(tmp_path / "claims.sock", org_off.features_off) is None
+    # The control: roles off alone keeps the org chart on.
+    assert loaded(tmp_path / "roles", ROLES_OFF).features_off == frozenset({"roles"})
+
+
 async def test_with_roles_off_the_claims_door_never_opens(tmp_path):
     path = tmp_path / "run" / "claims.sock"
     assert server._door_path(path, frozenset({"roles"})) is None
@@ -452,6 +466,9 @@ async def test_with_roles_off_the_watchers_of_roles_tell_no_one(tmp_path, world,
     off, _, heard = gap_bridge(tmp_path / "off", world, monkeypatch, repo_config=loaded(tmp_path, ROLES_OFF))
     await looked(off)
     assert heard == []
+    # No manager is told with roles off anyway, so the watchers are checked to look at nothing.
+    assert off.unbound_check is off.role_stall_check is stuck_watch._quiet
+    assert on.unbound_check is not stuck_watch._quiet and on.role_stall_check is not stuck_watch._quiet
 
 
 async def test_with_roles_off_a_session_that_is_no_role_still_starts(tmp_path):
