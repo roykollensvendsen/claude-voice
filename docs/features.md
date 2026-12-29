@@ -38,6 +38,7 @@ off. A test fails when a new tool is in neither.
 | `roles` | Sessions the bridge starts for a programme's roles: `start_role`, `claims_list`, the page's role routes, the claims door, and the watchers of roles. No role starts by any path, whether `start_role`, the page, a resume or `cv up`. No session placed as a manager is told of a waiting question, an idle builder or a stuck session; the voice still is. A session started by hand or with `create_session` is not a role, and still starts. |
 | `org` | The org chart as the voice and the page see it: `org_chart`, the voice's rule to call it, and the page's `/api/v1/org` routes. The bridge still reads the programme files, since the roles place their sessions by them. |
 | `mailbox` | The replies sessions send back to the voice: `list_replies` is not offered and no reply is kept, so `whats_new` and the session tools carry none. A reply still shows on the phone page's stream. |
+| `inner_sessions` | The sessions run inside the bridge: `create_session`, `attach_conversation`, `send_task`, `session_recap`, `list_sessions`, `cancel`, `close_session`, `approve` and `deny`, and the voice's lines on how to use them. Sessions in a terminal or the desktop app stay: they are still listed, read, messaged and asked. |
 | `chosen_session` | The one session the owner picks to talk to: `get_active_session`, `set_active_session` and the phone page's `/api/v1/active`. A choice kept from before is never read, so the page's list names none and a summary asks which session. |
 
 More groups come in later steps of ADR-CV-029.

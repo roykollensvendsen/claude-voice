@@ -488,6 +488,26 @@ async def test_with_the_org_chart_off_the_voice_and_the_page_have_no_chart(tmp_p
         assert (await c.get("/api/v1/org", headers=BEARER)).status_code == 200
 
 
+INNER_OFF = frozenset({"inner_sessions"})
+
+
+async def test_with_inner_sessions_off_no_session_runs_inside_the_bridge(tmp_path):
+    """No tool starts, attaches, tasks, recaps, approves or closes a session the bridge runs, and
+    the voice is not told the flow for one. Sessions in a terminal are still listed and messaged."""
+    group = features.groups()["inner_sessions"]
+    built = bridge(tmp_path, with_garage(plugins=[], features_off=INNER_OFF), [])
+    names, instructions, *_ = await looked_at(built, seconds=0.1)
+    async with Client(built) as c:
+        made = await c.call_tool("create_session", {"project": "app"})
+    assert not names & group.tools and made.is_error
+    assert not any(server.DEFAULT_RULES[rule] in instructions for rule in group.rules)
+    assert not any(tool in instructions for tool in group.tools)
+    assert {"list_active_sessions", "message_active_session", "whats_new"} <= names
+    # The control: with the group on, every tool and rule of it is there.
+    on, told, *_ = await looked_at(bridge(tmp_path / "on", with_garage(plugins=[]), []), seconds=0.1)
+    assert group.tools <= on and all(server.DEFAULT_RULES[rule] in told for rule in group.rules)
+
+
 async def signing_in(app):
     """What a caller meets at the door: a page route before sign-in, one wrong secret, and the
     right secret after five more wrong ones."""

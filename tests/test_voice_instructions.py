@@ -83,7 +83,10 @@ def test_the_general_rules_tell_the_voice_to_pass_on_what_it_cannot_do_itself():
     """Opening a file or running a command is a session's work: the voice sends it there at once."""
     said = " ".join(INSTRUCTIONS.split())
     assert "cannot do yourself" in said and "never say you cannot" in said
-    assert "send_task" in said and "message_active_session" in said and "say briefly that it was sent" in said
+    assert "Send it at once to a session that can" in said and "say briefly that it was sent" in said
+    # It names no tool, since the tools for reaching a session can be switched off (ADR-CV-029).
+    delegate = DEFAULT_RULES["delegate_unable"]
+    assert "send_task" not in delegate and "message_active_session" not in delegate
 
 
 def test_the_general_rules_read_out_a_next_step_and_leave_typed_commands_to_the_owner():
@@ -107,13 +110,15 @@ def test_the_general_rules_read_a_question_out_and_answer_only_a_clear_choice():
 def test_the_default_rules_are_named_and_each_reaches_the_voice_on_a_line_of_its_own():
     """A later setting switches each one by name, so the names are part of the design."""
     assert set(DEFAULT_RULES) == {
+        "inner_flow",
+        "approve_pending",
+        "who_handles_what",
         "read_next_step",
         "wait_for_yes",
         "follow_next",
         "plain_terminal",
         "delegate_unable",
         "answer_questions",
-        "who_handles_what",
     }
     assert INSTRUCTIONS.startswith(BASE_INSTRUCTIONS)
     lines = INSTRUCTIONS[len(BASE_INSTRUCTIONS) :].splitlines()
