@@ -19,7 +19,7 @@ code name.
 from __future__ import annotations
 
 import tomllib
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -32,12 +32,20 @@ def load(path: Path = TABLE) -> dict[str, str]:
         return {str(k): str(v) for k, v in tomllib.load(f).get("titles", {}).items()}
 
 
-def titled(mcp: Any, table: Mapping[str, str]) -> Callable[..., Callable[[Callable[..., Any]], Any]]:
-    """A drop-in for ``mcp.tool`` that adds the tool's title from ``table``, by function name."""
+def titled(
+    mcp: Any, table: Mapping[str, str], left_out: Collection[str] = ()
+) -> Callable[..., Callable[[Callable[..., Any]], Any]]:
+    """A drop-in for ``mcp.tool`` that adds the tool's title from ``table``, by function name.
+
+    A tool named in ``left_out`` is never registered, so no client sees it; the function is
+    handed back unchanged, for the code that calls it directly."""
 
     def tool(**kwargs: Any) -> Callable[[Callable[..., Any]], Any]:
         def register(fn: Callable[..., Any]) -> Any:
             name = kwargs.get("name") or fn.__name__
+            # RULE: a tool of a group that is off is never offered
+            if name in left_out:
+                return fn
             title = _effective_title(kwargs.get("title"), table.get(name))
             # RULE: a tool with no usable title is refused
             if title is None:

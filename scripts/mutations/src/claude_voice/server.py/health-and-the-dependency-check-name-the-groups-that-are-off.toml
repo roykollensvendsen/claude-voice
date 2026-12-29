@@ -1,0 +1,5 @@
+[[rule]]
+name = "health and the dependency check name the groups that are off"
+file = "src/claude_voice/server.py"
+find = '^        return \{\*\*doctor_report\(\), "features_off": sorted\(repos\.features_off\)\}$'
+replace = '        return {**doctor_report(), "features_off": []}'

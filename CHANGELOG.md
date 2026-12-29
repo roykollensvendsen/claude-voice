@@ -8,6 +8,13 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- An owner can switch parts of the bridge off in the settings, with `[features] off = [...]`
+  (ADR-CV-029, docs/features.md). The first group is `plugins`: with it off, no plugin starts
+  and none of the plugin tools is offered. That holds even when the settings list a plugin or
+  set `[voice] dispatcher = true`. An unknown name, another key, or a value that is not a list
+  of names stops the bridge at start with the reason. The safeguards, such as signing in and
+  the spoken yes, are a closed list that no setting can switch off. `health` and
+  `check_dependencies` name the groups that are off.
 - Both safety hooks now start through one small start file that loads the hook inside a try.
   A hook whose own file cannot be loaded refuses every command, says to tell the manager, and
   leaves a box log line the doctor counts. Run `claude-voice permissions` once to write the
