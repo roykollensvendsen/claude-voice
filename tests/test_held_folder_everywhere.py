@@ -8,6 +8,7 @@ removes a folder whose lock it can delete. These tests hold on both kinds of sys
 import os
 import sys
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -51,11 +52,18 @@ def test_a_folder_with_no_lock_is_swept_once_old_on_every_system(tmp_path):
     assert (old.exists(), new.exists()) == (False, True)
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="the lock is flock elsewhere")
-def test_on_windows_the_lock_is_a_file_its_holder_keeps_open(tmp_path):
+def test_on_windows_the_lock_is_a_file_its_holder_keeps_open(tmp_path, monkeypatch):
+    """Elsewhere the module is told it runs on Windows, so this branch is checked on every system.
+    On Windows itself, the open file also stops anyone deleting it."""
+    if sys.platform != "win32":
+        monkeypatch.setattr(held_folder, "sys", SimpleNamespace(platform="win32"))
     held = held_folder.HeldFolder(PREFIX, dir=tmp_path)
     try:
-        with pytest.raises(PermissionError):
-            os.unlink(held.path / held_folder.LOCK)
+        assert held._lock is not None
+        assert os.path.samestat(os.fstat(held._lock), os.stat(held.path / held_folder.LOCK))
+        if sys.platform == "win32":
+            with pytest.raises(PermissionError):
+                os.unlink(held.path / held_folder.LOCK)
     finally:
         held.remove()
+    assert not held.path.exists()
