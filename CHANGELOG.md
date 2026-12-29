@@ -13,9 +13,10 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   nothing in later. Two sign-ins with one link at once let only one in. A wrong link counts
   against the same five tries as a wrong secret.
 - `claude-voice page-secret new` draws that link as a QR code on the terminal, above the text
-  secret, and wipes both from the screen and its scrollback after Enter. Inside tmux it warns
-  first and shows only the code, never the secret. With no tailnet name from Tailscale, it
-  shows only the secret and says why; inside tmux it then makes no new secret.
+  secret, and wipes both from the screen and its scrollback after Enter. Inside tmux or GNU
+  screen it warns first and shows only the code, never the secret. With no tailnet name from
+  Tailscale, it shows only the secret and says why; inside tmux or screen it then makes no
+  new secret. A forged or late link never takes up the real link's number.
 
 - Both safety hooks now start through one small start file that loads the hook inside a try.
   A hook whose own file cannot be loaded refuses every command, says to tell the manager, and

@@ -354,7 +354,9 @@ def page_secret_command(
         return 1
     out, typed = opened
     with out, typed:
-        in_tmux = bool(env.get("TMUX"))
+        # GNU screen keeps a scrollback of its own like tmux, and names its session in STY.
+        # RULE: inside gnu screen the command acts as inside tmux
+        in_tmux = bool(env.get("TMUX") or env.get("STY"))
         # RULE: under tmux the command warns before it shows anything
         if in_tmux:
             out.write(page_secret.IN_TMUX + "\n")

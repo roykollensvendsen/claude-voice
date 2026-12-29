@@ -104,6 +104,14 @@ def test_inside_tmux_only_the_code_is_shown_never_the_secret(tmp_path, drawn, ru
 
 
 @posix_only
+def test_inside_gnu_screen_the_command_acts_as_inside_tmux(tmp_path, drawn, run):
+    """GNU screen keeps a scrollback of its own too, and names its session in STY."""
+    code, shown = run(STY="12345.pts-0.example", typed="\n\n")
+    assert code == 0 and shown.startswith(page_secret.IN_TMUX) and "screen" in page_secret.IN_TMUX
+    assert "<the code>" in shown and made(tmp_path) not in shown
+
+
+@posix_only
 def test_inside_tmux_without_a_tailnet_name_no_new_secret_is_made(tmp_path, drawn, run):
     """With neither a code nor the secret to show, a new secret would lock the owner out."""
     code, shown = run(name=None, TMUX="/run/tmux-example/default,1,0", typed="\n\n")

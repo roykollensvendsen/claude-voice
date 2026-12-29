@@ -44,8 +44,8 @@ tries as a wrong secret.
 `claude-voice page-secret new` draws the link as a QR code above the text secret, on the
 terminal device only. The code holds `https://<this machine's tailnet name>/ui/#link=<link>`;
 the part after `#` never leaves the phone in a request. The command asks `tailscale status`
-for the name. With none, it draws no code, says why, and still shows the secret. Inside tmux,
-whose scrollback it cannot wipe, it warns first and goes on only after Enter. There it shows
+for the name. With none, it draws no code, says why, and still shows the secret. Inside tmux
+or GNU screen, whose scrollback it cannot wipe, it warns first and goes on only after Enter. There it shows
 only the code, never the secret, and with no name it makes no new secret at all. Once the
 owner presses Enter, it wipes the screen and its scrollback.
 
