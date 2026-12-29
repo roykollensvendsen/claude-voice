@@ -8,7 +8,7 @@ import pytest
 from fakes import FakeClaude
 from mcp.client import Client
 
-from claude_voice import stuck
+from claude_voice import config, stuck
 from claude_voice.presence import Desktop, Presence
 from claude_voice.server import build_server
 from claude_voice.sessions import SessionManager
@@ -143,6 +143,19 @@ async def test_a_stuck_session_that_is_quiet_reaches_the_voice_only_while_the_ow
     quiet = "gripper is stuck: busy 10 minutes with nothing new in its conversation."
     assert said == ([quiet] if away else [])
     assert ("acme-boss", "gripper is stuck; don't wait on it.") in deliver.sent  # the peers hear it either way
+
+
+async def test_with_roles_off_a_stuck_session_tells_no_peer(tmp_path, pids):
+    """With roles off no role is launched, so no session is watched: no peer and no manager
+    hears a stuck line, though [stuck] is on (ADR-CV-029, point 2)."""
+    file = tmp_path / "config.toml"
+    file.write_text('[stuck]\nenabled = true\n\n[features]\noff = ["roles"]\n', encoding="utf-8", newline="")
+    server, deliver, clock = make_bridge(tmp_path, pids, repo_config=config.load(file, env={"HOME": str(tmp_path)}))
+    await server.stuck_check()
+    clock.now += 91
+    await server.stuck_check()
+    await settle(server)
+    assert deliver.sent == []  # the control is the first test above, with roles on
 
 
 async def test_only_a_session_launched_from_a_role_that_never_asks_is_watched_for_being_stuck(tmp_path, pids):
