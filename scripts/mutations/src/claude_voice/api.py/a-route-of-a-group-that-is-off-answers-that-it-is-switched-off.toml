@@ -1,0 +1,5 @@
+[[rule]]
+name = "a route of a group that is off answers that it is switched off"
+file = "src/claude_voice/api.py"
+find = '^            if group is None:$'
+replace = '            if True:'

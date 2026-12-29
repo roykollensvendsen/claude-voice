@@ -93,3 +93,9 @@ def tools_off(off: frozenset[str], path: Path = TABLE) -> frozenset[str]:
     """Every tool of the groups that are off."""
     known = groups(path)
     return frozenset().union(*(known[name].tools for name in off if name in known))
+
+
+def routes_off(off: frozenset[str], path: Path = TABLE) -> dict[str, str]:
+    """Each web route of the groups that are off, with the group it belongs to."""
+    known = groups(path)
+    return {route: name for name in sorted(off) if name in known for route in known[name].routes}

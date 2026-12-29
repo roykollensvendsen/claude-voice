@@ -1,0 +1,5 @@
+[[rule]]
+name = "a refused route of an off group leaves one line in the call log"
+file = "src/claude_voice/api.py"
+find = '^            calls\.end\(calls\.start\(name, "page", None\), "refused", "switched_off", 0\)$'
+replace = '            pass'

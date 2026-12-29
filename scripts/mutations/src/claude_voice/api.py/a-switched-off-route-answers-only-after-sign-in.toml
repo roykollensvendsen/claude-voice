@@ -1,0 +1,5 @@
+[[rule]]
+name = "a switched-off route answers only after sign-in"
+file = "src/claude_voice/api.py"
+find = '^            if not signed_in:$'
+replace = '            if False:'
