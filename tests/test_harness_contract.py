@@ -19,7 +19,7 @@ from claude_voice.harness.claude_code import ClaudeCode
 
 def live_row(directory: Path, pid: int, sid: str, status: str, **extra: Any) -> None:
     row = {"pid": pid, "sessionId": sid, "cwd": "/work/app", "name": f"s-{sid}", "status": status, **extra}
-    (directory / f"{pid}.json").write_text(json.dumps(row), encoding="utf-8")
+    (directory / f"{pid}.json").write_text(json.dumps(row), encoding="utf-8", newline="")
 
 
 def adapter(live_dir: Path, **parts: Any) -> ClaudeCode:
