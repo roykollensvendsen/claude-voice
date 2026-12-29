@@ -1,5 +1,6 @@
 """How the bridge names itself in a hint, so the command it suggests runs from any shell."""
 
+import shlex
 from pathlib import Path
 
 from claude_voice import cli, invocation, plugin_desk
@@ -44,7 +45,7 @@ def test_a_program_the_bare_name_does_not_find_is_named_with_the_link_that_fixes
     monkeypatch.setattr(invocation.shutil, "which", lambda name: None)
     detail, fix = invocation.off_path(argv0=str(program)) or ("", "")
     assert detail == "claude-voice is not on the search path"
-    assert f"`ln -sf {program} ~/.local/bin/claude-voice`" in fix
+    assert f"`ln -sf {shlex.quote(str(program))} ~/.local/bin/claude-voice`" in fix
 
 
 def test_another_program_answering_to_the_bare_name_is_named_with_the_link(tmp_path, monkeypatch):
@@ -53,7 +54,7 @@ def test_another_program_answering_to_the_bare_name_is_named_with_the_link(tmp_p
     monkeypatch.setattr(invocation.shutil, "which", lambda name: str(other))
     detail, fix = invocation.off_path(argv0=str(program)) or ("", "")
     assert detail == f"claude-voice on the search path is {other}, not {program}"
-    assert f"`ln -sf {program} ~/.local/bin/claude-voice`" in fix
+    assert f"`ln -sf {shlex.quote(str(program))} ~/.local/bin/claude-voice`" in fix
 
 
 def test_nothing_is_said_when_the_bare_name_finds_this_program(tmp_path, monkeypatch):
