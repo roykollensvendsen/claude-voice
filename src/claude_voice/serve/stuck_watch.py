@@ -40,9 +40,11 @@ def register(
     reachable: Callable[[], list[dict[str, Any]]],
     address: Callable[[dict[str, Any]], str],
     tell_one: Callable[..., Awaitable[None]],
+    roles_off: bool = False,
 ) -> tuple[Step, Step, Step]:
     """The three steps, as `(tell_stuck, tell_role_stall, tell_unbound)`. `presence` is the
-    bridge's own one-item list, read when a step runs."""
+    bridge's own one-item list, read when a step runs. With `roles_off` the two steps that
+    watch roles do nothing (ADR-CV-029)."""
 
     def never_asks(entry: dict[str, Any]) -> bool:
         """Whether a roles entry starts its session in the mode that never asks."""
@@ -167,4 +169,11 @@ def register(
             in_flight.add(sent)
             sent.add_done_callback(in_flight.discard)
 
+    # RULE: with roles off the watchers of roles tell no one
+    if roles_off:
+        return tell_stuck, _quiet, _quiet
     return tell_stuck, tell_role_stall, tell_unbound
+
+
+async def _quiet() -> None:
+    """A watch step of a group that is switched off: it looks at nothing and tells no one."""

@@ -1,0 +1,5 @@
+[[rule]]
+name = "with roles off the claims door never opens"
+file = "src/claude_voice/server.py"
+find = '^    return None if "roles" in off else path$'
+replace = '    return path'
