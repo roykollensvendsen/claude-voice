@@ -73,6 +73,17 @@ routes = ["/api/v1/active"]
 sockets = []
 watchers = []
 
+[groups.refused]
+about = "the refused-call queue: calls the permission rules refused, offered to the owner for a yes"
+# With this group off no queue is kept: the hook's record socket never opens,
+# the page's routes for the queue answer that it is switched off, and a refused
+# call stays refused. The permission rules that refuse it are a safeguard.
+tools = []
+rules = []
+routes = ["/api/v1/refused", "/api/v1/refused/{row}"]
+sockets = ["records"]
+watchers = ["refusal queue"]
+
 [groups.plugins]
 about = "the plugins: other MCP servers whose approved tools the voice calls through the bridge"
 # With this group off no plugin starts, whatever the settings file lists, and
