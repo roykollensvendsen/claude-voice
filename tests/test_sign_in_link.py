@@ -7,7 +7,11 @@ holds, and only under the secret it was made from.
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import string
+import threading
 from pathlib import Path
 
 import httpx
@@ -127,6 +131,35 @@ async def test_a_used_link_stays_used_after_the_bridge_starts_again(tmp_path, ro
     async with client(make_bridge(tmp_path, root, live, secret_file, clock)) as c:
         again = await c.post("/api/v1/signin", json={"link": code})
     assert first.status_code == 204 and again.status_code == 401
+
+
+def test_a_sign_in_link_is_keyed_by_a_key_made_from_the_page_secret_for_links_alone():
+    """The page secret signs in by itself too, so a link's hash is never made with it directly,
+    only with a key drawn from it for this use. The number is 128 random bits."""
+    number, end, mac = page_secret.link_code(PAGE, now=1_800_000_000.0).split(".")
+    key = hmac.new(PAGE.encode(), b"qr-link-v1", hashlib.sha256).digest()
+    keyed = hmac.new(key, f"page sign-in link {number} {end}".encode(), hashlib.sha256).digest()
+    assert mac == base64.urlsafe_b64encode(keyed).rstrip(b"=").decode()
+    assert len(base64.urlsafe_b64decode(number + "==")) == 16
+
+
+@pytest.mark.parametrize("stores", [1, 2], ids=["one connection", "two connections"])
+def test_two_sign_ins_with_one_link_at_the_same_time_let_only_one_in(tmp_path, clock, stores):
+    """Taking a link and marking it used is one insert, so sign-ins that race each other,
+    on one connection or on two, let exactly one through."""
+    opened = [Store(tmp_path / "b.db", clock=clock) for _ in range(stores)]
+    start, passed = threading.Barrier(8), []
+
+    def sign_in(i: int) -> None:
+        start.wait()
+        passed.append(opened[i % stores].use_link("n1", clock() + 600))
+
+    racers = [threading.Thread(target=sign_in, args=(i,)) for i in range(8)]
+    for racer in racers:
+        racer.start()
+    for racer in racers:
+        racer.join()
+    assert sorted(passed) == [False] * 7 + [True]
 
 
 def test_used_link_numbers_are_kept_only_until_their_link_would_have_ended(tmp_path, clock):

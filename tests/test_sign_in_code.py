@@ -1,8 +1,9 @@
 """`page-secret new` draws the sign-in link as a code the phone scans (ADR-CV-028).
 
 The code goes to the terminal device and nothing else. It holds the phone page's tailnet address
-with a link made under the new secret after `#`. The text secret is shown beneath it. After
-Enter, the screen and its scrollback are wiped.
+with a link made under the new secret after `#`. The text secret is shown beneath it, except
+inside tmux, which keeps a scrollback of its own. After Enter, the screen and its scrollback
+are wiped.
 """
 
 from __future__ import annotations
@@ -91,10 +92,24 @@ def test_under_tmux_the_command_warns_before_it_shows_anything(tmp_path, drawn, 
 
 
 @posix_only
-def test_under_tmux_enter_at_the_warning_goes_on(tmp_path, drawn, run):
+def test_inside_tmux_only_the_code_is_shown_never_the_secret(tmp_path, drawn, run):
+    """tmux keeps a scrollback of its own, so the long-lived secret never reaches it. The code
+    holds only a link that works once, for ten minutes."""
     code, shown = run(TMUX="/run/tmux-example/default,1,0", typed="\n\n")
-    assert code == 0 and shown.startswith(page_secret.IN_TMUX) and made(tmp_path) in shown
-    assert shown.endswith(page_secret.WIPE)
+    secret = made(tmp_path)
+    assert code == 0 and shown.startswith(page_secret.IN_TMUX) and "<the code>" in shown
+    assert secret not in shown and shown.endswith(page_secret.WIPE)
+    link = drawn[0].removeprefix(f"https://{NAME}/ui/#link=")
+    assert page_secret.link_number(secret, link, now=time.time()) is not None
+
+
+@posix_only
+def test_inside_tmux_without_a_tailnet_name_no_new_secret_is_made(tmp_path, drawn, run):
+    """With neither a code nor the secret to show, a new secret would lock the owner out."""
+    code, shown = run(name=None, TMUX="/run/tmux-example/default,1,0", typed="\n\n")
+    assert code == 1 and drawn == [] and not (tmp_path / SECRET_FILE).exists()
+    assert shown == page_secret.IN_TMUX + "\n" + page_secret.IN_TMUX_NO_NAME + "\n"
+    assert "tailscale status" in page_secret.IN_TMUX_NO_NAME
 
 
 def test_the_drawn_code_is_block_characters_with_no_colour_codes():
