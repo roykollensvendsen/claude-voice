@@ -1394,8 +1394,10 @@ def build_server(
     watching_stalled, read_tmux = _stalled_parts(stalled_watch, stalled_tmux, stalled_settings.after_min, manager.clock)
 
     def managers_of(programme: org.Programme | None, rows: list[dict[str, Any]], place: Any) -> list[str]:
-        """The names the running sessions of `programme`'s manager role answer to."""
-        if programme is None:
+        """The names the running sessions of `programme`'s manager role answer to: none with roles
+        off, since a manager is a role (ADR-CV-029); the voice's own notices go on."""
+        # RULE: with roles off no manager is told
+        if programme is None or "roles" in repos.features_off:
             return []
 
         def leads(d: dict[str, Any]) -> bool:

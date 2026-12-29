@@ -9,7 +9,7 @@ import pytest
 from fakes import FakeClaude
 from mcp.client import Client
 
-from claude_voice import stalled
+from claude_voice import config, stalled
 from claude_voice.presence import Desktop, Presence
 from claude_voice.server import build_server
 from claude_voice.sessions import SessionManager
@@ -148,6 +148,32 @@ async def test_the_manager_and_the_voice_hear_once_of_a_question_left_waiting(br
     assert deliver.sent == [("acme-boss", LINE)]
     news = (await call(server, "whats_new", cursor=cursor))["events"]
     assert [e["text"] for e in news if e["kind"] == "stalled_prompt"] == [LINE]
+
+
+def switched(tmp_path, off):
+    """Settings with both watches on, and the groups `off` switched off (ADR-CV-029, point 2)."""
+    file = tmp_path / "config.toml"
+    text = f"[stalled_prompt]\nenabled = true\n\n[stuck]\nenabled = true\n\n[features]\noff = {off!r}\n"
+    file.write_text(text.replace("'", '"'), encoding="utf-8", newline="")
+    return config.load(file, env={"HOME": str(tmp_path)})
+
+
+@pytest.mark.parametrize("off", [["roles"], []])
+async def test_with_roles_off_no_manager_is_told(tmp_path, pids, off):
+    """A session placed as a manager hears of a waiting question only with roles on; the voice
+    hears of it either way, and is not told that a manager was."""
+    server, deliver, _, clock = make_bridge(tmp_path, pids, Delivered(), repo_config=switched(tmp_path, off))
+    cursor = (await call(server, "whats_new"))["cursor"]
+    for _ in range(2):
+        await asyncio.wait_for(server.stalled_check(), 5)
+        await let_deliveries_finish()
+        clock.now += 60
+    news = (await call(server, "whats_new", cursor=cursor))["events"]
+    said = [e["text"] for e in news if e["kind"] == "stalled_prompt"]
+    if off:
+        assert deliver.sent == [] and len(said) == 1 and "manager" not in said[0]
+    else:
+        assert deliver.sent == [("acme-boss", LINE)] and said == [LINE]
 
 
 class OneUnknown:
