@@ -18,6 +18,7 @@ import httpx
 import pytest
 from fakes import FakeClaude
 from mcp.client import Client
+from test_oauth import consent, lock_out, pkce, register, start_authorize
 from test_plugins import GARAGE, stand_in
 from test_role_up import machine, place  # noqa: F401 - place is a fixture
 from test_roles import ReadyHost, world  # noqa: F401 - world is a fixture
@@ -116,17 +117,19 @@ def test_a_tool_of_a_group_that_is_off_is_never_offered():
 # --- the bridge itself -------------------------------------------------------------------------
 
 
-def bridge(tmp_path, repo_config, started, behind=False):
-    """A bridge with the garage plugin approved; `started` counts each plugin start."""
+def bridge(tmp_path, repo_config, started, behind=False, approve=True):
+    """A bridge with the garage plugin approved, unless `approve` is false; `started` counts
+    each plugin start."""
     fake, _ = stand_in()
     approvals = tmp_path / "approved.json"
-    plugins.approve(GARAGE, plugins.Plugin(GARAGE, lambda p: Client(fake)).listing(), approvals)
+    if approve:
+        plugins.approve(GARAGE, plugins.Plugin(GARAGE, lambda p: Client(fake)).listing(), approvals)
 
     def client(params):
         started.append(params.cwd)
         return Client(fake)
 
-    (tmp_path / "home").mkdir(exist_ok=True)
+    (tmp_path / "home").mkdir(parents=True, exist_ok=True)
     manager = SessionManager(Store(tmp_path / "b.db"), project_root=tmp_path / "home", client_factory=FakeClaude())
     return build_server(
         manager,
@@ -465,12 +468,38 @@ async def test_with_roles_off_a_session_that_is_no_role_still_starts(tmp_path):
     assert not made.is_error
 
 
+async def signing_in(app):
+    """What a caller meets at the door: a page route before sign-in, one wrong secret, and the
+    right secret after five more wrong ones."""
+    async with page(app) as c:
+        client_id = await register(c)
+        _, challenge = pkce()
+        unsigned = await c.get("/api/v1/sessions")
+        wrong = await consent(c, await start_authorize(c, client_id, challenge), secret="guess")
+        await lock_out(c, client_id, challenge)
+        locked = await consent(c, await start_authorize(c, client_id, challenge), secret=SECRET)
+    return [unsigned.status_code, wrong.status_code, locked.status_code]
+
+
 async def test_with_every_group_off_the_safeguards_still_hold(tmp_path):
-    """Switching every group off leaves the spoken yes rule and the sign-in check as they are."""
-    off = with_garage(features_off=frozenset(features.groups()))
+    """Switching every group off leaves the spoken yes rule, the sign-in check, its lockout and
+    the typed approval of a plugin as they are."""
+    every = frozenset(features.groups())
+    off = with_garage(features_off=every)
     _, instructions, _, _ = await looked_at(bridge(tmp_path, off, []), seconds=0.2)
     assert server.DEFAULT_RULES["wait_for_yes"] in instructions
     all_on = await looked_at(bridge(tmp_path / "on", replace(off, features_off=frozenset()), []), seconds=0.2)
     assert all_on[1].count(server.DEFAULT_RULES["wait_for_yes"]) == instructions.count(
         server.DEFAULT_RULES["wait_for_yes"]
     )
+    # Sign-in: refused before it, a wrong secret refused, and five more lock the page.
+    _, app = paged(tmp_path / "door", every)
+    _, on = paged(tmp_path / "door-on")
+    assert await signing_in(app) == await signing_in(on) == [401, 401, 429]
+    # A plugin starts only once its name was typed to approve it, with every other group off.
+    but_plugins = with_garage(features_off=every - {"plugins"})
+    started: list[str] = []
+    names, *_ = await looked_at(bridge(tmp_path / "unapproved", but_plugins, started, approve=False), seconds=1.0)
+    assert not started and "garage_status" not in names
+    names, *_ = await looked_at(bridge(tmp_path / "approved", but_plugins, started))
+    assert started and "garage_status" in names
