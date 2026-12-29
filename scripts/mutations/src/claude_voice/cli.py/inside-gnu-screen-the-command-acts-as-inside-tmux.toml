@@ -1,0 +1,5 @@
+[[rule]]
+name = "inside gnu screen the command acts as inside tmux"
+file = "src/claude_voice/cli.py"
+find = 'in_tmux = bool\(env\.get\("TMUX"\) or env\.get\("STY"\)\)'
+replace = 'in_tmux = bool(env.get("TMUX"))'
