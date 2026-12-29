@@ -464,6 +464,8 @@ class EventApi:
             found = self.page_secret.link(code, now=now)
         else:
             found = link_number(self.login_secret, code, now=now)
+        # A forged or late link names a number too; it must not take it up from the real one.
+        # RULE: a link is marked used only after its hash and end time hold
         return found is not None and self.store.use_link(*found)
 
     async def _allowed(self, request: Request) -> bool:

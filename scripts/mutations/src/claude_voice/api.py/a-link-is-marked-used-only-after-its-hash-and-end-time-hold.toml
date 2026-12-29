@@ -1,0 +1,5 @@
+[[rule]]
+name = "a link is marked used only after its hash and end time hold"
+file = "src/claude_voice/api.py"
+find = 'return found is not None and self\.store\.use_link\(\*found\)'
+replace = 'return self.store.use_link(code.split(".")[0], now + 600) and found is not None'

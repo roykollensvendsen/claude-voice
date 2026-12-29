@@ -53,14 +53,15 @@ NO_NAME = (
     "No code is drawn: Tailscale gave no name for this machine. Run `tailscale status` to see why. "
     "Type the secret below on the phone page instead."
 )
-#: Said before anything is shown when the command runs inside tmux, whose scrollback it cannot wipe.
+#: Said before anything is shown inside tmux or GNU screen, whose scrollback it cannot wipe.
 IN_TMUX = (
-    "This terminal is inside tmux, which keeps a scrollback this command cannot wipe. "
+    "This terminal is inside tmux or screen, which keeps a scrollback this command cannot wipe. "
     "Here only the code is shown, never the secret. Run it in a plain terminal, or press Enter to go on here."
 )
-#: Said inside tmux when there is no code to show, so no new secret is made.
+#: Said inside tmux or screen when there is no code to show, so no new secret is made.
 IN_TMUX_NO_NAME = (
-    "No new secret is made: inside tmux only the code is shown, and Tailscale gave no name for this machine. "
+    "No new secret is made: inside tmux or screen only the code is shown, "
+    "and Tailscale gave no name for this machine. "
     "Run `tailscale status` to see why, or run this command in a plain terminal."
 )
 #: Asked once the code and the secret are on the screen.

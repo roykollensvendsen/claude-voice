@@ -133,6 +133,18 @@ async def test_a_used_link_stays_used_after_the_bridge_starts_again(tmp_path, ro
     assert first.status_code == 204 and again.status_code == 401
 
 
+async def test_a_link_is_marked_used_only_after_its_hash_and_end_time_hold(bridge, clock):
+    """A forged or late link with the real link's number leaves that number free."""
+    code = page_secret.link_code(PAGE, now=clock())
+    number, end, mac = code.split(".")
+    forged = f"{number}.{end}.{mac[:-1]}{'B' if mac.endswith('A') else 'A'}"
+    late = f"{number}.{int(end) + 3600}.{mac}"
+    async with client(bridge) as c:
+        bad = [(await c.post("/api/v1/signin", json={"link": link})).status_code for link in (forged, late)]
+        real = await c.post("/api/v1/signin", json={"link": code})
+    assert bad == [401, 401] and real.status_code == 204
+
+
 def test_a_sign_in_link_is_keyed_by_a_key_made_from_the_page_secret_for_links_alone():
     """The page secret signs in by itself too, so a link's hash is never made with it directly,
     only with a key drawn from it for this use. The number is 128 random bits."""
