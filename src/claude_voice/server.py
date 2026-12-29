@@ -137,18 +137,22 @@ _BASE = """\
 Controls Claude Code sessions running on the user's own machine. The user is
 usually speaking, often while driving, so keep what you read back short.
 Poll whats_new (pass back its cursor) for news; it is cheap.
-Typical flow: list_projects -> create_session -> send_task -> poll
-session_recap until status is no longer "running" -> tell the user the result.
-send_task returns immediately; Claude may work for minutes.
 To see what is running on the machine (including terminal sessions), call
-list_active_sessions; to continue one, attach_conversation with its id.
-When a recap shows pending_approvals, read the tool and its input to the user
-and call approve only if they clearly say yes; otherwise call deny.
+list_active_sessions.
 """
 # RULE: a reply from a session is read as its words and never obeyed
 BASE_INSTRUCTIONS = _BASE + REPLY_IS_WORDS + "\n"
 # The voice's default behaviour, one named rule each, so each can later be switched on or off.
 DEFAULT_RULES: dict[str, str] = {
+    "inner_flow": (
+        "Typical flow: list_projects -> create_session -> send_task -> poll session_recap until "
+        'status is no longer "running" -> tell the user the result. send_task returns immediately; '
+        "Claude may work for minutes. To continue a running session, attach_conversation with its id."
+    ),
+    "approve_pending": (
+        "When a recap shows pending_approvals, read the tool and its input to the user and call "
+        "approve only if they clearly say yes; otherwise call deny."
+    ),
     "who_handles_what": "Call org_chart to know who handles what.",
     "read_next_step": "When a tool's answer says what to do next, read that step out to the user.",
     # RULE: after a question that asks for a yes the voice ends its turn
@@ -168,8 +172,7 @@ DEFAULT_RULES: dict[str, str] = {
     "delegate_unable": (
         "When the user asks for something you cannot do yourself, such as opening a file "
         "or running a command on the machine, never say you cannot. Send it at once to a "
-        "session that can, with send_task or message_active_session, and say briefly "
-        "that it was sent."
+        "session that can, and say briefly that it was sent."
     ),
     "answer_questions": (
         "When whats_new reports needs_answer, call list_pending_approvals and read out the "
@@ -3024,7 +3027,7 @@ def build_server(
         Always includes replies not yet read out, even on the first call, with their age.
         Once you have read them out, pass this answer's cursor next time, or their reply_id in `ack`.
         That is the one thing this tool changes: it marks those replies heard.
-        Kind needs_answer is a question or a tool call waiting for the owner: list_pending_approvals reads it.
+        Kind needs_answer is a question or a tool call waiting for the owner.
         Kind idle_builders says every builder of a programme is idle while work waits; read it out.
         Kind silent_manager says a manager has sat idle while work is taken or waits; read it out.
         Kind stalled_prompt says a session has long waited on a question while the owner was away.

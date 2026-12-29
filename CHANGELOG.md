@@ -45,6 +45,11 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 - A sixth group, `roles`, can be switched off. Then no role starts by any path: not by
   `start_role`, the phone page, a resume or `cv up`. The org chart and claims tools are gone,
   the claims door never opens, and the watchers of roles tell no one. Other sessions still start.
+- A seventh group, `inner_sessions`, can be switched off. Then no session runs inside the
+  bridge: the tools that start, attach, task, recap, approve and close one are gone, and so are
+  the voice's lines on how to use them. Sessions in a terminal are listed and messaged as before.
+- The voice's rule on handing a task to another session no longer names the tools to use, and
+  the `whats_new` description no longer names `list_pending_approvals`, since either can be off.
 - Both safety hooks now start through one small start file that loads the hook inside a try.
   A hook whose own file cannot be loaded refuses every command, says to tell the manager, and
   leaves a box log line the doctor counts. Run `claude-voice permissions` once to write the
