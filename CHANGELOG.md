@@ -22,6 +22,8 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 - A third group, `refused`, can be switched off. Then the bridge keeps no queue of refused
   calls and opens no socket for the hook's records, and the page's `/api/v1/refused` routes
   answer that they are switched off. A refused call stays refused.
+- A fourth group, `mailbox`, can be switched off. Then no reply a session sends back is kept
+  for the voice, and `list_replies` is not offered. The phone page still shows each reply.
 - Both safety hooks now start through one small start file that loads the hook inside a try.
   A hook whose own file cannot be loaded refuses every command, says to tell the manager, and
   leaves a box log line the doctor counts. Run `claude-voice permissions` once to write the
