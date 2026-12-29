@@ -113,6 +113,7 @@ def test_the_default_rules_are_named_and_each_reaches_the_voice_on_a_line_of_its
         "plain_terminal",
         "delegate_unable",
         "answer_questions",
+        "who_handles_what",
     }
     assert INSTRUCTIONS.startswith(BASE_INSTRUCTIONS)
     lines = INSTRUCTIONS[len(BASE_INSTRUCTIONS) :].splitlines()

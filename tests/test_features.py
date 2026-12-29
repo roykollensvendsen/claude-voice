@@ -461,8 +461,28 @@ async def test_with_roles_off_a_session_that_is_no_role_still_starts(tmp_path):
         made = await c.call_tool("create_session", {"project": "app", "label": "helper"})
         told = c.instructions or ""
     assert "start_role" not in names and "create_session" in names
-    assert server.DEFAULT_RULES["who_handles_what"] not in told
+    assert "org_chart" in names and server.DEFAULT_RULES["who_handles_what"] in told  # the chart is its own group
     assert not made.is_error
+
+
+async def test_with_the_org_chart_off_the_voice_and_the_page_have_no_chart(tmp_path):
+    """The org chart is a group of its own, apart from the roles: off, it has no tool, no rule
+    and no route; roles still start."""
+    group = features.groups()["org"]
+    assert group.tools == {"org_chart"} and group.rules == {"who_handles_what"}
+    built, app = paged(tmp_path, frozenset({"org"}))
+    names, instructions, *_ = await looked_at(built, seconds=0.1)
+    assert "org_chart" not in names and "start_role" in names
+    assert server.DEFAULT_RULES["who_handles_what"] not in instructions
+    async with page(app) as c:
+        chart = await c.get("/api/v1/org", headers=BEARER)
+    assert chart.status_code == 404 and chart.json()["switched_off"] == "org"
+    # The control: with the group on, the chart is offered and answered.
+    on, on_app = paged(tmp_path / "on")
+    names, instructions, *_ = await looked_at(on, seconds=0.1)
+    assert "org_chart" in names and server.DEFAULT_RULES["who_handles_what"] in instructions
+    async with page(on_app) as c:
+        assert (await c.get("/api/v1/org", headers=BEARER)).status_code == 200
 
 
 async def test_with_every_group_off_the_safeguards_still_hold(tmp_path):
