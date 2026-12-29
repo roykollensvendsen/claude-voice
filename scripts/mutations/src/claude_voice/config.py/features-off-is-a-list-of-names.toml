@@ -1,0 +1,5 @@
+[[rule]]
+name = "features off is a list of names"
+file = "src/claude_voice/config.py"
+find = '^    if not isinstance\(off, list\) or not all\(isinstance\(name, str\) for name in off\):$'
+replace = '    if False:'

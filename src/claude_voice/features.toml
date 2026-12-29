@@ -1,0 +1,82 @@
+# The groups of the bridge an owner can switch off with `[features] off = [...]`
+# in the settings file (ADR-CV-029, docs/features.md).
+#
+# Each group is written here once: its tools, its lines in the voice's default
+# rules (by rule name), its web routes, its sockets and its background watchers.
+# A group that is off is gone whole: no older setting brings a part of it back.
+#
+# Every tool the bridge registers is in exactly one group or in [core]; a test
+# fails when a new tool is in neither. The safeguards are not here: they are a
+# closed list in features.py, and no group may hold one of their parts.
+
+[core]
+# Tools no setting switches off.
+tools = [
+    "answer_question",
+    "approve",
+    "ask_active_session",
+    "ask_forked_session",
+    "attach_conversation",
+    "cancel",
+    "check_dependencies",
+    "claims_list",
+    "close_session",
+    "create_session",
+    "deny",
+    "digest_session",
+    "fleet_recap",
+    "get_active_session",
+    "guide",
+    "hand_to_desktop",
+    "health",
+    "list_active_sessions",
+    "list_claude_conversations",
+    "list_pending_approvals",
+    "list_projects",
+    "list_replies",
+    "list_sessions",
+    "message_active_session",
+    "message_forked_session",
+    "org_chart",
+    "peek_session",
+    "read_forked_session",
+    "read_session_output",
+    "refresh_session_summary",
+    "rename_session",
+    "request_access",
+    "revoke_access",
+    "search_session_history",
+    "send_task",
+    "session_recap",
+    "session_tree",
+    "set_active_session",
+    "side_question",
+    "start_active_session",
+    "start_role",
+    "stop_active_session",
+    "update_bridge",
+    "update_changes",
+    "update_status",
+    "wait_for_session",
+    "whats_new",
+]
+
+[groups.plugins]
+about = "the plugins: other MCP servers whose approved tools the voice calls through the bridge"
+# With this group off no plugin starts, whatever the settings file lists, and
+# none of these tools is offered. Approving a plugin by typing its name in a
+# terminal is a safeguard and stays.
+tools = [
+    "developer_mode_confirm",
+    "developer_mode_off",
+    "developer_mode_request",
+    "plugin_approve_confirm",
+    "plugin_approve_request",
+    "plugin_restart",
+    "plugins_status",
+    "use_read_tool",
+]
+rules = []
+routes = []
+sockets = []
+watchers = []

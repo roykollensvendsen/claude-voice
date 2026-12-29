@@ -1,0 +1,56 @@
+# Switching parts of the bridge off
+
+An owner who does not use a part of the bridge can switch it off in the settings file,
+`~/.config/claude-voice/config.toml`. The decision behind it is ADR-CV-029.
+
+```toml
+[features]
+off = ["plugins"]
+```
+
+A change takes effect at the bridge's next start. `health` and `check_dependencies` name
+the groups that are off, so a tool the voice no longer has is explained.
+
+## Only switching off
+
+`off` names groups, and nothing else can be written under `[features]`. The bridge stops at
+start, saying why, when:
+
+- `off` is not a list of names;
+- another key is written there, such as `on` or a typo like `of`;
+- a name in `off` is no group, and the message then lists the groups;
+- a name in `off` is a safeguard.
+
+A group that is off is gone whole. No other setting brings a part of it back.
+
+## The groups
+
+Each group is written once, in `src/claude_voice/features.toml`: its tools, and later its
+lines in the voice's rules, its routes, its sockets and its background watchers. Every
+tool the bridge offers is in exactly one group or in the core, which no setting switches
+off. A test fails when a new tool is in neither.
+
+| group | what goes |
+|-------|-----------|
+| `plugins` | Every plugin, and the tools around them: `plugins_status`, `use_read_tool`, `plugin_restart`, developer mode, and approving a changed plugin by voice. No plugin starts, even one the settings list, and none starts again by a restart or a typed approval. |
+
+More groups come in later steps of ADR-CV-029.
+
+## The safeguards
+
+These can never be switched off. They are a closed list in `src/claude_voice/features.py`,
+not in the data file, and a test checks that no group holds a part of one. Naming one in
+`off` stops the bridge, saying it is a safeguard.
+
+- `sign_in`: signing in, with OAuth, the page secret and the lockouts
+- `spoken_yes`: the spoken yes before a risky action (ADR-CV-003)
+- `hub_yes`: the yes the hub signs (ADR-CV-018)
+- `pairing`: pairing a machine, and refusing one whose tool list changed
+- `plugin_approval`: approving a plugin by typing its name, and the manifest check
+- `billing`: refusing per-token billing unless a setting of its own chose it
+- `permission_rules`: the shipped permission rules and guards
+- `session_root`: the session root
+- `call_log`: the call log
+
+With `plugins` off, approving a plugin by typing its name still works. The approval waits
+until the group is on again.

@@ -1,0 +1,5 @@
+[[rule]]
+name = "features takes only the key off"
+file = "src/claude_voice/config.py"
+find = '^    for key in raw\.keys\(\) - \{"off"\}:$'
+replace = '    for key in raw.keys() - set(raw):'

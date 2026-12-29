@@ -1,0 +1,5 @@
+[[rule]]
+name = "a safeguard named in features off stops the bridge"
+file = "src/claude_voice/config.py"
+find = '^        if name in features\.SAFEGUARDS:$'
+replace = '        if False:'

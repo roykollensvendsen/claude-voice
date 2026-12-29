@@ -1,0 +1,5 @@
+[[rule]]
+name = "a tool of a group that is off is never offered"
+file = "src/claude_voice/titles.py"
+find = '^            if name in left_out:$'
+replace = '            if False:'

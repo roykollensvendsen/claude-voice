@@ -81,6 +81,8 @@ LAYERS = {
     "tmuxing": -1,
     # the start file both safety hooks run through, which may import nothing of the bridge's
     "hook_entry": -1,
+    # the groups an owner can switch off and the closed list of safeguards, read by config
+    "features": -1,
     # foundations
     **dict.fromkeys(
         (
