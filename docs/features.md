@@ -33,8 +33,18 @@ off. A test fails when a new tool is in neither.
 | group | what goes |
 |-------|-----------|
 | `plugins` | Every plugin, and the tools around them: `plugins_status`, `use_read_tool`, `plugin_restart`, developer mode, and approving a changed plugin by voice. No plugin starts, even one the settings list, and none starts again by a restart or a typed approval. |
+| `chosen_session` | The one session the owner picks to talk to: `get_active_session`, `set_active_session` and the phone page's `/api/v1/active`. A choice kept from before is never read, so the page's list names none and a summary asks which session. |
 
 More groups come in later steps of ADR-CV-029.
+
+## A route that is switched off
+
+A web route of a group that is off answers 404 with
+`{"error": "... is switched off in the settings ...", "switched_off": "<group>"}`.
+It answers so only once the caller has signed in, as any change on the page must. A caller who
+has not signed in gets the usual `sign in first`, and learns nothing about the settings. Each
+refused request leaves one line in the call log, with the method and path as its tool, `page`
+as its source and `refused` as its outcome.
 
 ## The safeguards
 
