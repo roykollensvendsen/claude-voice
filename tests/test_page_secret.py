@@ -331,7 +331,7 @@ def test_the_command_shows_the_new_secret_on_the_terminal_only(tmp_path, capsys)
     from claude_voice import cli
 
     shown = tmp_path / "tty"
-    assert cli.page_secret_command("new", {"HOME": str(tmp_path)}, terminal=str(shown)) == 0
+    assert cli.page_secret_command("new", {"HOME": str(tmp_path)}, terminal=str(shown), tailnet_name=lambda: None) == 0
     made = (tmp_path / ".config/claude-voice/page-secret").read_text(encoding="utf-8").rstrip("\n")
     printed = capsys.readouterr()
     assert made in shown.read_text(encoding="utf-8") and made not in printed.out + printed.err

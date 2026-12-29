@@ -1,0 +1,5 @@
+[[rule]]
+name = "the screen and its scrollback are wiped after enter"
+file = "src/claude_voice/cli.py"
+find = 'out\.write\(page_secret\.WIPE\)'
+replace = 'pass'

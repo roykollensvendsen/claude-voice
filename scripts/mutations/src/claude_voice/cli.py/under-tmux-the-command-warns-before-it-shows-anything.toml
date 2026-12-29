@@ -1,0 +1,5 @@
+[[rule]]
+name = "under tmux the command warns before it shows anything"
+file = "src/claude_voice/cli.py"
+find = 'if env\.get\("TMUX"\):'
+replace = 'if False:'
