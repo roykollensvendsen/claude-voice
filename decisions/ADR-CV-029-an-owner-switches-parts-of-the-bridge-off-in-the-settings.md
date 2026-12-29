@@ -213,3 +213,66 @@ follow one pull request each. The launcher seam comes after all of them.
   the split builder makes leaving a group out simpler
 - kelno/claude-voice, `UPSTREAM.md` and `UPSTREAM-CANDIDATES.md`, where the
   groups and the launcher idea come from
+
+## Changes after the first review
+
+Quality's first review, at 41b4fa1c on 2026-12-29, asked for these. Where
+they differ from the text above, they win.
+
+1. **Today's switches are finer switches inside a group.** The sentence
+   "Today's switches keep working and mean the same as naming their group"
+   is withdrawn. Each older key goes on narrowing within its group, as it
+   does now:
+   - `[voice] dispatcher = false` drops `use_read_tool` alone. It is part of
+     `plugins`, and the rest of that group stays on.
+   - The watch for a question left waiting (`[stalled_prompt]`) and the
+     watch for a stuck session (`[stuck]`) tell the voice about every
+     session, in a programme or not. That part is core, not `roles`. Only
+     their notices to a programme's manager belong to `roles`.
+2. **Off wins over every other key.** No older key or listing brings back
+   any part of a group that is off. That covers `[stalled_prompt] enabled =
+   true`, `[stuck] enabled = true`, `[voice] dispatcher = true` and a plugin
+   named in the plugin settings. A test sets each of these to on with its
+   group off, and finds the group still gone.
+3. **`[features]` takes one key, `off`, a list of strings.** Any other key,
+   a later `on` or a typo such as `of`, stops the bridge at start and names
+   the key. So does an `off` that is not a list of strings. A test covers
+   each case.
+4. **The safeguards are one closed list, kept in code.** A test checks that
+   no group's tools, routes, sockets, watchers or rule lines meet it. The
+   list is:
+   - signing in: OAuth, the page secret and the lockouts;
+   - the spoken yes before a risky action (ADR-CV-003);
+   - the yes the hub signs (ADR-CV-018);
+   - pairing a machine, and the hub's refusal of a machine whose tool list
+     changed until it is approved again;
+   - approving a plugin by typing its name, and the check of its manifest
+     (ADR-CV-016, ADR-CV-020);
+   - the refusal to run on per-token billing unless the person chose it
+     with a setting of its own;
+   - the shipped permission rules and guards;
+   - the session root;
+   - the call log.
+
+   Switching `plugins` off removes plugins, never the approval they need to
+   come back.
+5. **Questions off fall back to the terminal's own prompt.** With
+   `questions` off, a permission request from the phone hook is left to the
+   prompt in the session's own terminal. It is never allowed in its place.
+   The group's off test checks this.
+6. **Roles off means no role can start.** With `roles` off, every path that
+   can start a role is gone: the voice, the phone page and every route. The
+   group's off test tries each one and finds none that starts a role.
+7. **A switched-off route answers only after sign-in.** It answers "switched
+   off" only once the sign-in check has passed, so a caller who is not
+   signed in learns nothing about the settings. A refused call of an off
+   group goes to the call log like any other refusal.
+8. **Remote Control is a setting of its own.** Carrying Remote Control
+   widens who can reach a session. So it is never a side effect of choosing
+   a launcher. It stays the `[sessions] remote_control` setting, with its
+   own default, and this record does not change it. A launcher carries
+   Remote Control only when that setting says so. The launcher test checks
+   that a launcher never adds it.
+9. **Where the owner's seeing is recorded.** The manager notes on the pull
+   request, with the date, that the owner has seen the record. That note,
+   with quality's agreement, makes the record Accepted.
