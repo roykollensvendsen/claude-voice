@@ -99,15 +99,23 @@ def link_code(secret: str, *, now: float) -> str:
     return f"{number}.{end}.{_link_mac(secret, number, end)}"
 
 
+def _link_parts(code: str) -> tuple[str, int, str] | None:
+    """A link's number, end time and keyed hash, or None when it is not in that form."""
+    parts = code.split(".")
+    if len(parts) != 3 or not parts[1].isdigit():
+        return None
+    return parts[0], int(parts[1]), parts[2]
+
+
 def link_number(secret: str | None, code: str, *, now: float) -> tuple[str, int] | None:
     """The link's number and end time when `code` was made under `secret` and its time holds;
     None otherwise. Whether the number was used already is the store's to say."""
-    parts = code.split(".")
-    if secret is None or len(parts) != 3 or not parts[1].isdigit():
+    parts = _link_parts(code)
+    if secret is None or parts is None:
         return None
-    number, end = parts[0], int(parts[1])
+    number, end, mac = parts
     # RULE: a sign in link works only under the secret it was made from
-    if not hmac.compare_digest(parts[2].encode(), _link_mac(secret, number, end).encode()):
+    if not hmac.compare_digest(mac.encode(), _link_mac(secret, number, end).encode()):
         return None
     # RULE: a sign in link works for ten minutes and no longer
     if not now <= end <= now + LINK_SECONDS:

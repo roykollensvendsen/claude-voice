@@ -535,19 +535,11 @@ class EventApi:
         # RULE: guessing the secret on the page stops after five wrong tries
         if len(self._failures) >= MAX_FAILURES:
             return JSONResponse({"error": "too many wrong tries; wait ten minutes"}, 429)
-        try:
-            body = await request.json()
-        except ValueError:
-            body = {}
-        body = body if isinstance(body, dict) else {}
         problem = self._page_problem()
         if problem:
             return JSONResponse({"error": problem}, 503)
         mark = self._mark()
-        if "link" in body:  # a sign-in link from the code `page-secret new` draws (ADR-CV-028)
-            refused = None if self._link_ok(str(body["link"])) else LINK_REFUSED
-        else:
-            refused = None if self._secret_ok(str(body.get("secret", ""))) else "wrong secret"
+        refused = await self._credentials_refused(request)
         if refused:
             # RULE: a wrong sign in link counts against the same five tries
             self._failures.append(now)
@@ -566,6 +558,17 @@ class EventApi:
             path="/api",
         )
         return response
+
+    async def _credentials_refused(self, request: Request) -> str | None:
+        """Why the secret or sign-in link the page sent lets nobody in, or None when it holds."""
+        try:
+            body = await request.json()
+        except ValueError:
+            body = {}
+        body = body if isinstance(body, dict) else {}
+        if "link" in body:  # a sign-in link from the code `page-secret new` draws (ADR-CV-028)
+            return None if self._link_ok(str(body["link"])) else LINK_REFUSED
+        return None if self._secret_ok(str(body.get("secret", ""))) else "wrong secret"
 
     async def signout(self, request: Request) -> Response:
         refused = await self._change_allowed(request)
