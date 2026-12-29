@@ -303,7 +303,7 @@ def test_a_folder_is_trusted_under_the_name_claude_code_looks_it_up_by(tmp_path)
     from claude_voice import transcripts
 
     config = tmp_path / ".claude.json"
-    config.write_text(json.dumps({"projects": {}}))
+    config.write_text(json.dumps({"projects": {}}), encoding="utf-8", newline="")
     transcripts.trust_folder(PureWindowsPath(r"D:\work\new"), config)  # type: ignore[arg-type]
     assert list(json.loads(config.read_text())["projects"]) == ["D:/work/new"]
 
