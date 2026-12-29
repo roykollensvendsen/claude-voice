@@ -39,6 +39,9 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   answer that they are switched off. A refused call stays refused.
 - A fourth group, `mailbox`, can be switched off. Then no reply a session sends back is kept
   for the voice, and `list_replies` is not offered. The phone page still shows each reply.
+- A fifth group, `questions`, can be switched off. Then the voice has no tool to list or
+  answer a session's question, nor its rule for answering one. The bridge holds no question,
+  so the terminal asks it. Approvals still reach the phone, and the spoken yes stays.
 - Both safety hooks now start through one small start file that loads the hook inside a try.
   A hook whose own file cannot be loaded refuses every command, says to tell the manager, and
   leaves a box log line the doctor counts. Run `claude-voice permissions` once to write the

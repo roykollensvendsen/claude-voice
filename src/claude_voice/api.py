@@ -346,6 +346,7 @@ class EventApi:
         offers: Callable[[], list[dict[str, Any]]] | None = None,
         page_secret: PageSecret | None = None,
         switched_off: dict[str, str] | None = None,
+        features_off: frozenset[str] = frozenset(),
     ) -> None:
         self.store = store
         self.local_port = local_port  # the only port a request may count as from here on
@@ -394,6 +395,7 @@ class EventApi:
         self.offers = _or_else(offers, lambda: [])  # the refused calls offered for a yes, whole
         # The routes of the groups switched off in the settings, each with its group (ADR-CV-029).
         self.switched_off = switched_off or {}
+        self.features_off = features_off  # the groups themselves, for a part that is not a route
 
     def _router(self, mcp: Any) -> Callable[..., Callable[[Any], Any]]:
         """mcp.custom_route, except that a route of a group that is off gets the refusal instead."""
@@ -872,6 +874,9 @@ class EventApi:
             return JSONResponse({"error": "sign in first"}, 401)
         body = await request.json()
         kind = body.get("kind")
+        not_held = self._not_held(kind)
+        if not_held is not None:
+            return not_held
         prompt: dict[str, Any] = {
             "id": secrets.token_hex(8),
             "session": str(body.get("session_id", "")),
@@ -886,15 +891,23 @@ class EventApi:
             # Boxes have their own log; a question gets one line here, never its text or options.
             # RULE: an opened question is logged with its id session and kind never its text
             log.info("prompt %s opened for %s: question", prompt["id"], boxes.shown(prompt["session"]))
-        elif kind == "approval":
-            self._approval(prompt, body)
         else:
-            return JSONResponse({"error": "kind is question or approval"}, 400)
+            self._approval(prompt, body)
         self.book.add(prompt)
         HUB.publish("prompt", self._public(prompt))
         # RULE: a question waits for the phone only while the owner is away from the laptop
         wait = await self._away()
         return JSONResponse({"id": prompt["id"], "wait": wait})
+
+    def _not_held(self, kind: Any) -> Response | None:
+        """Why the bridge holds no prompt of this kind, or None when it does."""
+        if kind not in ("question", "approval"):
+            return JSONResponse({"error": "kind is question or approval"}, 400)
+        # With questions switched off none is held: the hook steps aside and the terminal asks.
+        # RULE: with questions off a question stays at the terminal
+        if kind == "question" and "questions" in self.features_off:
+            return JSONResponse({"wait": False, "switched_off": "questions"})
+        return None
 
     @staticmethod
     def _question(body: dict[str, Any]) -> dict[str, Any]:

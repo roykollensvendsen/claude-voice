@@ -12,7 +12,6 @@
 [core]
 # Tools no setting switches off.
 tools = [
-    "answer_question",
     "approve",
     "ask_active_session",
     "ask_forked_session",
@@ -30,7 +29,6 @@ tools = [
     "health",
     "list_active_sessions",
     "list_claude_conversations",
-    "list_pending_approvals",
     "list_projects",
     "list_sessions",
     "message_active_session",
@@ -89,6 +87,20 @@ about = "the mailbox: replies sessions send back to the voice, kept until they a
 # still shows on the phone page's stream, but the voice's tools carry none.
 tools = ["list_replies"]
 rules = []
+routes = []
+sockets = []
+watchers = []
+
+[groups.questions]
+about = "the questions: a session's question to the owner, read and answered by voice or on the phone"
+# With this group off the voice is not offered these tools nor told how to answer,
+# and the bridge holds no question, so the hook steps aside and the terminal asks.
+# The spoken yes before a risky action is a safeguard and stays.
+tools = [
+    "answer_question",
+    "list_pending_approvals",
+]
+rules = ["answer_questions"]
 routes = []
 sockets = []
 watchers = []

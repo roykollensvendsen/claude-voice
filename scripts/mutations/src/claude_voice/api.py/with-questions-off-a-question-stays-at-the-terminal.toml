@@ -1,0 +1,5 @@
+[[rule]]
+name = "with questions off a question stays at the terminal"
+file = "src/claude_voice/api.py"
+find = '^        if kind == "question" and "questions" in self\.features_off:$'
+replace = '        if False:'
