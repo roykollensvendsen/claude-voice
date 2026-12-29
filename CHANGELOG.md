@@ -15,6 +15,10 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   of names stops the bridge at start with the reason. The safeguards, such as signing in and
   the spoken yes, are a closed list that no setting can switch off. `health` and
   `check_dependencies` name the groups that are off.
+- A second group, `chosen_session`, can be switched off. Then the voice has no tool to read or
+  pick the chosen session, and a choice kept from before is never used. The phone page's
+  `/api/v1/active` answers that it is switched off. A route of any group that is off answers so
+  only after sign-in, and each refusal leaves one line in the call log.
 - Both safety hooks now start through one small start file that loads the hook inside a try.
   A hook whose own file cannot be loaded refuses every command, says to tell the manager, and
   leaves a box log line the doctor counts. Run `claude-voice permissions` once to write the

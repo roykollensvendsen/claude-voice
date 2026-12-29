@@ -3192,6 +3192,14 @@ def build_server(
         api.HUB.publish("active", None)
         log.info("active -> none by page")
 
+    def chosen() -> dict[str, Any] | None:
+        """The session the owner chose; None when there is none, or the chosen-session group is off,
+        so a choice kept from before is never used."""
+        # RULE: with the chosen session off no choice is read
+        if "chosen_session" in repos.features_off:
+            return None
+        return store.get_setting("active_session")
+
     @tool(annotations=READ_ONLY)
     def get_active_session() -> dict[str, Any]:
         """The session the owner chose to talk to: send there by default.
@@ -3282,7 +3290,7 @@ def build_server(
         The chosen one if `session` is left out, in `language` if given (e.g. "norsk"); the companion
         app's session page shows it too. Takes about ten seconds."""
         if not session:
-            session = str((store.get_setting("active_session") or {}).get("id") or "")
+            session = str((chosen() or {}).get("id") or "")
             if not session:
                 raise ToolError("No session is chosen; name one.")
         try:
@@ -3359,7 +3367,7 @@ def build_server(
             oauth.public_url,
             check_token,
             sessions=lambda: with_org(across.listing(fleet_recap())),
-            get_active=lambda: store.get_setting("active_session"),
+            get_active=chosen,
             set_active=set_active,
             clear_active=clear_active,
             output=lambda s, limit, after: (
@@ -3403,6 +3411,7 @@ def build_server(
             refused=getattr(refusals, "decide", None),
             offers=getattr(refusals, "offers", None),
             page_secret=oauth.page_secret,
+            switched_off=features.routes_off(repos.features_off),
         ).routes(mcp)
 
     mcp.prompt_book = prompt_book  # type: ignore[attr-defined]  # for tests

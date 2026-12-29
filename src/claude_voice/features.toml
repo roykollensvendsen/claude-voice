@@ -25,7 +25,6 @@ tools = [
     "deny",
     "digest_session",
     "fleet_recap",
-    "get_active_session",
     "guide",
     "hand_to_desktop",
     "health",
@@ -49,7 +48,6 @@ tools = [
     "send_task",
     "session_recap",
     "session_tree",
-    "set_active_session",
     "side_question",
     "start_active_session",
     "start_role",
@@ -60,6 +58,20 @@ tools = [
     "wait_for_session",
     "whats_new",
 ]
+
+[groups.chosen_session]
+about = "the chosen session: the one session the owner picks to talk to, by voice or on the phone page"
+# With this group off no choice is read or made: the tools are not offered, the
+# page's list of sessions names none, and its route for the choice answers that
+# it is switched off, once the caller has signed in.
+tools = [
+    "get_active_session",
+    "set_active_session",
+]
+rules = []
+routes = ["/api/v1/active"]
+sockets = []
+watchers = []
 
 [groups.plugins]
 about = "the plugins: other MCP servers whose approved tools the voice calls through the bridge"

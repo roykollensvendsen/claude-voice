@@ -3,7 +3,8 @@
 `[features] off = [...]` names groups from `features.toml`. Only switching off can be written
 there: an unknown name, a safeguard, another key or a value that is not a list of names stops
 the bridge at start. A group that is off is gone whole, and no older key brings any of it back.
-This first slice has one group, `plugins`.
+The groups so far are `plugins` and `chosen_session`; a route of a group that is off answers
+that it is switched off, once the caller has signed in, and leaves one line in the call log.
 """
 
 from __future__ import annotations
@@ -13,13 +14,15 @@ import time
 from dataclasses import replace
 from pathlib import Path
 
+import httpx
 import pytest
 from fakes import FakeClaude
 from mcp.client import Client
 from test_plugins import GARAGE, stand_in
 
-from claude_voice import config, features, plugins, server
-from claude_voice.server import build_server
+from claude_voice import calllog, config, features, plugins, server
+from claude_voice.oauth import OAuthProvider
+from claude_voice.server import build_app, build_server
 from claude_voice.sessions import SessionManager
 from claude_voice.store import Store
 
@@ -199,6 +202,101 @@ async def test_health_and_the_dependency_check_name_the_groups_that_are_off(tmp_
     assert health["features_off"] == ["plugins"] and deps["features_off"] == ["plugins"]
     _, _, health, deps = await looked_at(bridge(tmp_path / "on", with_garage(plugins=[]), []), seconds=0.1)
     assert health["features_off"] == [] and deps["features_off"] == []
+
+
+# --- the chosen session, a group with a route ---------------------------------------------------
+
+SECRET = "a-secret-for-the-feature-tests"
+HOST = "http://127.0.0.1:8811"
+BEARER = {"Authorization": f"Bearer {SECRET}"}
+CHOICE = {"id": "s-1", "number": 1, "name": "billing-ab", "kind": "terminal", "set_by": "page", "set_at": "x"}
+
+
+def paged(tmp_path, off=frozenset(), calls=None):
+    """A bridge with the phone page's routes, and a choice of session kept from an earlier run."""
+    store = Store(tmp_path / "b.db")
+    store.set_setting("active_session", CHOICE)
+    oauth = OAuthProvider(store, SECRET, HOST, static_token=SECRET)
+    (tmp_path / "home").mkdir(exist_ok=True)
+    manager = SessionManager(store, project_root=tmp_path / "home", client_factory=FakeClaude())
+    settings = config.Config(config.Repos(), config.Paths(None, None, None, None), None, features_off=off)
+    built = build_server(
+        manager, oauth=oauth, conversations=lambda **k: [], live_dir=tmp_path / "live", repo_config=settings
+    )
+    return built, build_app(built)
+
+
+def page(app):
+    return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=HOST)
+
+
+async def asked(app, headers=None):
+    """The page's list of sessions, read first, and its three ways to reach the choice."""
+    async with page(app) as c:
+        listed = await c.get("/api/v1/sessions", headers=headers)
+        answers = [
+            await c.get("/api/v1/active", headers=headers),
+            await c.put("/api/v1/active", json={"session": "billing-ab"}, headers=headers),
+            await c.delete("/api/v1/active", headers=headers),
+        ]
+    return answers, listed
+
+
+async def test_a_route_of_a_group_that_is_off_answers_that_it_is_switched_off(tmp_path):
+    """The record's off test for the chosen session: no tool, no word in the instructions, and
+    each of its routes refuses, saying why."""
+    built, app = paged(tmp_path, frozenset({"chosen_session"}))
+    names, instructions, *_ = await looked_at(built, seconds=0.1)
+    group = features.groups()["chosen_session"]
+    assert group.routes == {"/api/v1/active"}
+    assert not names & group.tools and not any(tool in instructions for tool in group.tools)
+    answers, _ = await asked(app, BEARER)
+    assert [a.status_code for a in answers] == [404, 404, 404]
+    assert all(a.json()["switched_off"] == "chosen_session" for a in answers)
+    assert "switched off in the settings" in answers[0].json()["error"]
+    # The control: with the group on, the same requests are answered.
+    _, on = paged(tmp_path / "on")
+    answers, _ = await asked(on, BEARER)
+    assert [a.status_code for a in answers] == [200, 404, 204]  # no session by that name runs here
+
+
+async def test_with_the_chosen_session_off_no_choice_is_read(tmp_path):
+    """A choice kept from before the group went off is never used: the page names none, and a
+    summary with no session named asks for one."""
+    built, app = paged(tmp_path, frozenset({"chosen_session"}))
+    _, listed = await asked(app, BEARER)
+    assert listed.status_code == 200 and listed.json()["active"] is None
+    async with Client(built) as c:
+        summary = await c.call_tool("refresh_session_summary", {})
+    assert summary.is_error and "No session is chosen" in summary.content[0].text
+    _, on = paged(tmp_path / "on")
+    _, listed = await asked(on, BEARER)
+    assert listed.json()["active"]["name"] == "billing-ab"
+
+
+async def test_a_switched_off_route_answers_only_after_sign_in(tmp_path):
+    """A caller who has not signed in learns nothing about the settings."""
+    _, app = paged(tmp_path, frozenset({"chosen_session"}))
+    answers, _ = await asked(app)
+    assert [a.status_code for a in answers] == [401, 401, 401]
+    assert not any("switched" in a.text or "chosen_session" in a.text for a in answers)
+    answers, _ = await asked(app, {"Authorization": "Bearer nope"})
+    assert [a.status_code for a in answers] == [401, 401, 401]
+
+
+async def test_a_refused_route_of_an_off_group_leaves_one_line_in_the_call_log(tmp_path, monkeypatch):
+    log = calllog.CallLog(tmp_path / "calls.jsonl", Store(tmp_path / "totals.db"), later=lambda f: None)
+    monkeypatch.setattr(server, "CALLS", [log])
+    _, app = paged(tmp_path, frozenset({"chosen_session"}))
+    await asked(app)  # not signed in: refused before the group is looked at, so no line
+    assert log.read() == []
+    async with page(app) as c:
+        await c.put("/api/v1/active", json={"session": "billing-ab"}, headers=BEARER)
+    lines = log.read()
+    assert [(row["tool"], row["source"], row["outcome"]) for row in lines] == [
+        ("PUT /api/v1/active", "page", "refused")
+    ]
+    assert lines[0]["error_class"] == "switched_off"
 
 
 async def test_with_every_group_off_the_safeguards_still_hold(tmp_path):

@@ -309,6 +309,7 @@ class EventApi:
         refused: Callable[[str, bool, str], tuple[int, dict[str, Any]]] | None = None,
         offers: Callable[[], list[dict[str, Any]]] | None = None,
         page_secret: PageSecret | None = None,
+        switched_off: dict[str, str] | None = None,
     ) -> None:
         self.store = store
         self.local_port = local_port  # the only port a request may count as from here on
@@ -355,9 +356,47 @@ class EventApi:
         # The owner's yes or no for a refused call (hook_records.Refusals.decide); None without a queue.
         self.refused = refused
         self.offers = _or_else(offers, lambda: [])  # the refused calls offered for a yes, whole
+        # The routes of the groups switched off in the settings, each with its group (ADR-CV-029).
+        self.switched_off = switched_off or {}
+
+    def _router(self, mcp: Any) -> Callable[..., Callable[[Any], Any]]:
+        """mcp.custom_route, except that a route of a group that is off gets the refusal instead."""
+
+        def route(path: str, methods: list[str]) -> Callable[[Any], Any]:
+            plain = mcp.custom_route(path, methods=methods)
+            group = self.switched_off.get(path)
+            # RULE: a route of a group that is off answers that it is switched off
+            if group is None:
+                return plain
+            return lambda _handler: plain(self._off(path, group))
+
+        return route
+
+    def _off(self, path: str, group: str) -> Callable[[Request], Awaitable[Response]]:
+        async def refuse(request: Request) -> Response:
+            signed_in = (
+                await self._allowed(request) if request.method == "GET" else not await self._change_allowed(request)
+            )
+            # RULE: a switched-off route answers only after sign-in
+            if not signed_in:
+                return JSONResponse({"error": "sign in first"}, 401)
+            self._log_off(f"{request.method} {path}")
+            error = f"{path} is switched off in the settings ([features] off names {group!r})"
+            return JSONResponse({"error": error, "switched_off": group}, 404)
+
+        return refuse
+
+    def _log_off(self, name: str) -> None:
+        """One call-log line for a request a switched-off group refused, as for any refusal."""
+        calls = self.calls()
+        if calls is None:
+            return
+        with contextlib.suppress(Exception):  # the log never stops an answer
+            # RULE: a refused route of an off group leaves one line in the call log
+            calls.end(calls.start(name, "page", None), "refused", "switched_off", 0)
 
     def routes(self, mcp: Any) -> None:
-        route = mcp.custom_route
+        route = self._router(mcp)
         route("/api/v1/signin", methods=["POST"])(self.signin)
         route("/api/v1/signout", methods=["POST"])(self.signout)
         route("/api/v1/sessions", methods=["GET"])(self.list_sessions)
