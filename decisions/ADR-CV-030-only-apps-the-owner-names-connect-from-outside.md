@@ -174,3 +174,36 @@ page; `enforce` before the batch-21 fix stops the bridge.
 - #624; fbbbe9ed in batch 21; synt-or/claude-voice `francois/hardening`
 - Anthropic's page on its IP addresses, for the ranges and what they do not
   prove
+
+## Changes after the first review
+
+Quality's first review, at 2029cc4f on 2026-12-29, asked for these. Where
+they differ from the text above, they win.
+
+1. **A defined app may not take a built-in name.** A `[[connect.app]]`
+   table named `claude` or `loopback`, or any other built-in name, stops the
+   bridge at start and names the table. Otherwise it would quietly replace
+   the built-in return address, or loopback's limits, while `apps =
+   ["claude"]` still read as the default. The tests get one more case: a
+   defined app with each built-in name stops the bridge.
+2. **Loopback only for a registration from this computer.** With `loopback`
+   listed, a loopback return address is allowed only when the registration
+   itself comes from this computer, judged by the connection's own address.
+   A loopback return address registered through the public address is
+   refused even with `loopback` listed. A test registers one each way.
+3. **The build checks the Claude app's return address.** The pull request
+   that builds this quotes the built-in return address of the Claude app
+   and its source, Anthropic's documentation for connectors. It also shows
+   that every registration in the owner's database used that address. It
+   gives this as a count, with no client ids.
+4. **An app's name is quoted and cut short in the log.** An app names
+   itself, so the refusal log quotes the name and keeps only its first
+   characters, as ADR-CV-027's sign-up log does.
+5. **The build waits for batch 21.** Batch 21 lands before any build here.
+   So the start refusal of `from_mode = "enforce"` in point 5, and its weak
+   spot and test, are withdrawn. In their place, the build of this record
+   starts only once batch 21, with its forwarded-address fix, is on main.
+6. **Which parts loosen.** The default list narrows what the bridge allows
+   today, so it needs no record of the kind ADR-CV-029 means. Two parts
+   loosen: listing `loopback`, and adding an app of one's own. Both are the
+   owner's own edits of the settings file, and this record is their record.
