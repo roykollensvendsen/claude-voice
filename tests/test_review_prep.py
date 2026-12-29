@@ -147,7 +147,7 @@ def test_terms_are_counted_with_no_grep_on_the_path(tmp_path, monkeypatch):
     # PowerShell on Windows has no grep, and the count failed there.
     monkeypatch.setenv("PATH", "")
     terms = tmp_path / "terms"
-    terms.write_text("Plommeby\n\nkelda\n", encoding="utf-8")
+    terms.write_text("Plommeby\n\nkelda\n", encoding="utf-8", newline="")
     text = "a PLOMMEBY line\nnothing here\nkelda and plommeby\n"
     assert review_prep.count_terms(text, terms) == 2  # a blank line in the file matches nothing
 
