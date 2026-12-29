@@ -42,6 +42,9 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 - A fifth group, `questions`, can be switched off. Then the voice has no tool to list or
   answer a session's question, nor its rule for answering one. The bridge holds no question,
   so the terminal asks it. Approvals still reach the phone, and the spoken yes stays.
+- A sixth group, `roles`, can be switched off. Then no role starts by any path: not by
+  `start_role`, the phone page, a resume or `cv up`. The org chart and claims tools are gone,
+  the claims door never opens, and the watchers of roles tell no one. Other sessions still start.
 - Both safety hooks now start through one small start file that loads the hook inside a try.
   A hook whose own file cannot be loaded refuses every command, says to tell the manager, and
   leaves a box log line the doctor counts. Run `claude-voice permissions` once to write the
