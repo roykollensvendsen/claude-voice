@@ -1,0 +1,5 @@
+[[rule]]
+name = "with refused calls off no queue is kept"
+file = "src/claude_voice/server.py"
+find = '^    if state is None or "refused" in features_off:$'
+replace = '    if state is None:'
