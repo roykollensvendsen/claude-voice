@@ -47,7 +47,7 @@ def test_the_suite_judges_a_push_the_same_whatever_git_variables_the_shell_holds
     # 45 of its tests failed in such a shell whatever the change.
     suite = tmp_path / "suite"
     suite.mkdir()
-    (suite / "test_judges_a_push.py").write_text(JUDGES_A_PUSH)
+    (suite / "test_judges_a_push.py").write_text(JUDGES_A_PUSH, encoding="utf-8", newline="")
     env = {**os.environ, "GIT_ASKPASS": str(tmp_path / "askpass.exe"), "PYTHONPATH": str(ROOT / "tests")}
     command = [
         sys.executable,
@@ -80,7 +80,7 @@ def test_a_test_that_drives_git_never_reaches_the_repository_git_s_own_variables
     before = (_git(real, "rev-parse", "HEAD"), _git(worktree, "rev-parse", "HEAD"))
     suite = tmp_path / "suite"
     suite.mkdir()
-    (suite / "test_drives_git.py").write_text(DRIVES_GIT)
+    (suite / "test_drives_git.py").write_text(DRIVES_GIT, encoding="utf-8", newline="")
     # `git rebase --exec` in the worktree hands its command GIT_DIR; a work tree is named too.
     named = {"GIT_DIR": _git(worktree, "rev-parse", "--absolute-git-dir"), "GIT_WORK_TREE": str(worktree)}
     env = {**os.environ, **{name: named[name] for name in names}, "PYTHONPATH": str(ROOT / "tests")}

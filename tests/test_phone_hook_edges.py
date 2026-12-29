@@ -61,7 +61,7 @@ def test_closing_a_prompt_on_a_bridge_that_is_gone_is_no_error():
 def test_the_hook_takes_the_bridge_s_token_from_its_file_first(monkeypatch, tmp_path):
     monkeypatch.setenv("CLAUDE_VOICE_TOKEN", "from-env")
     env_file = tmp_path / "env"
-    env_file.write_text('CLAUDE_VOICE_TOKEN=old\n CLAUDE_VOICE_TOKEN="from-file"\n', encoding="utf-8")
+    env_file.write_text('CLAUDE_VOICE_TOKEN=old\n CLAUDE_VOICE_TOKEN="from-file"\n', encoding="utf-8", newline="")
     monkeypatch.setattr(phone_hook, "ENV_FILE", env_file)
     assert phone_hook._token() == "from-file"
     env_file.write_bytes(b"\xff\xfe")
