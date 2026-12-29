@@ -912,9 +912,12 @@ def build_server(
     temp_watch = _temp_watch(temp_watch)
 
     def heard(sender: str, body: str) -> None:
-        """A reply is news for the phone page's stream, and waits in the mailbox for the voice."""
+        """A reply is news for the phone page's stream, and waits in the mailbox for the voice,
+        unless the settings switch the mailbox off; then only the page shows it."""
         watcher.record(sender, "reply", f"Reply from {sender}: {transcripts.clip(body, mailbox.CHARS)}")
-        replies.put(sender, body)
+        # RULE: with the mailbox off no reply is kept
+        if "mailbox" not in repos.features_off:
+            replies.put(sender, body)
 
     def with_replies(answer: dict[str, Any], sender: str, ack: list[int] | None = None) -> dict[str, Any]:
         """The answer, with that session's replies not yet heard, after marking heard those in `ack`.
