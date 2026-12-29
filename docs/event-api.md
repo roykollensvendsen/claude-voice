@@ -39,6 +39,13 @@ time and a keyed hash of both under the page secret, so only the current secret 
 The bridge keeps each used number until its link would have ended, across restarts. A wrong
 link counts against the same five tries as a wrong secret.
 
+`claude-voice page-secret new` draws the link as a QR code above the text secret, on the
+terminal device only. The code holds `https://<this machine's tailnet name>/ui/#link=<link>`;
+the part after `#` never leaves the phone in a request. The command asks `tailscale status`
+for the name. With none, it draws no code, says why, and still shows the secret. Inside tmux,
+whose scrollback it cannot wipe, it warns first and goes on only after Enter. Once the owner
+presses Enter, it wipes the screen and its scrollback.
+
 The page signs in with a secret of its own, not with the bridge's login secret.
 The owner makes it by typing `claude-voice page-secret new` in a terminal. It is
 shown there once and kept in a file only the owner can read. No session can read

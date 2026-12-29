@@ -46,6 +46,20 @@ POSIX = os.name == "posix"
 LINK_SECONDS = 600
 #: What a refused sign-in link says, whatever was wrong with it.
 LINK_REFUSED = f"this sign-in link is used, out of date or not for this page; run `{NEW}` again"
+#: Shown in place of the code when Tailscale gives no name for this machine.
+NO_NAME = (
+    "No code is drawn: Tailscale gave no name for this machine. Run `tailscale status` to see why. "
+    "Type the secret below on the phone page instead."
+)
+#: Said before anything is shown when the command runs inside tmux, whose scrollback it cannot wipe.
+IN_TMUX = (
+    "This terminal is inside tmux, which keeps a scrollback this command cannot wipe. "
+    "Run it in a plain terminal, or press Enter to go on here."
+)
+#: Asked once the code and the secret are on the screen.
+ENTER = "Press Enter once the phone is signed in. The screen and its scrollback are then wiped."
+#: Moves to the top, clears the screen, then clears the scrollback.
+WIPE = "\x1b[H\x1b[2J\x1b[3J"
 
 
 def _now() -> str:
@@ -197,8 +211,34 @@ def phone_yes(setting: bool, secret: PageSecret) -> bool:
     return setting and secret.problem() is None
 
 
-def new(path: Path, *, typed: bool, out: TextIO) -> str:
-    """Make a fresh page secret, private from its first byte, and show it once on `out`."""
+def link_address(name: str, code: str) -> str:
+    """The phone page's tailnet address with a sign-in link after `#`, which no request carries."""
+    return f"https://{name}/ui/#link={code}"
+
+
+def qr(text: str) -> str:
+    """`text` as a QR code in block characters, two rows to a line, with no colour codes."""
+    import io
+
+    import segno
+
+    drawn = io.StringIO()
+    segno.make(text, error="m").terminal(out=drawn, compact=True)
+    return drawn.getvalue()
+
+
+def sign_in_code(made: str, name: str | None, *, now: float) -> str:
+    """What `page-secret new` shows above the secret: a code of a fresh link, or why there is none."""
+    # RULE: without a tailnet name no code is drawn
+    if not name:
+        return NO_NAME + "\n"
+    # RULE: a sign in code holds a link made under the new secret
+    return qr(link_address(name, link_code(made, now=now)))
+
+
+def new(path: Path, *, typed: bool, out: TextIO, above: Callable[[str], str] | None = None) -> str:
+    """Make a fresh page secret, private from its first byte, and show it once on `out`.
+    `above` gives what to show before it, from the new secret."""
     # RULE: a new page secret is refused without a typed terminal
     if not typed:
         raise SystemExit(f"`{NEW}` runs only in a terminal the owner types in, and shows the secret there")
@@ -217,6 +257,8 @@ def new(path: Path, *, typed: bool, out: TextIO) -> str:
     except BaseException:
         Path(temporary).unlink(missing_ok=True)
         raise
+    if above is not None:
+        out.write(above(made))
     out.write(f"The page secret, shown this once. Type it on the phone page:\n{made}\n")
     out.flush()
     return made

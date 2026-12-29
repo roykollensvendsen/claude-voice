@@ -1,0 +1,5 @@
+[[rule]]
+name = "without a tailnet name no code is drawn"
+file = "src/claude_voice/page_secret.py"
+find = 'if not name:'
+replace = 'if False:'
