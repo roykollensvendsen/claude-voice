@@ -13,6 +13,7 @@ dependencies = [
     "claude-agent-sdk>=0.2.189",
     "mcp>=2.3.0",
     "psutil>=7",
+    "segno==1.6.6",
     "tomli-w>=1.2",
     "tomlkit>=0.15.3",
 ]
