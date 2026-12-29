@@ -31,7 +31,13 @@ Every call needs one of these:
 | Call | Body | Answer |
 | --- | --- | --- |
 | `POST /api/v1/signin` | `{"secret": "<page secret>"}` | `204` and a cookie `cv_ui`. `401` for a wrong secret, `429` after five wrong tries in ten minutes, `503` naming the fix while there is no usable page secret, `409` when it changed mid-sign-in |
+| `POST /api/v1/signin` | `{"link": "<sign-in link>"}` | The same answers. `401` names `claude-voice page-secret new` when the link is used, out of date or made under another secret |
 | `POST /api/v1/signout` | — | `204`; the cookie stops working |
+
+A sign-in link works once and for ten minutes (ADR-CV-028). It is a random number, an end
+time and a keyed hash of both under the page secret, so only the current secret makes one.
+The bridge keeps each used number until its link would have ended, across restarts. A wrong
+link counts against the same five tries as a wrong secret.
 
 The page signs in with a secret of its own, not with the bridge's login secret.
 The owner makes it by typing `claude-voice page-secret new` in a terminal. It is

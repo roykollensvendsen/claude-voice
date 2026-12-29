@@ -8,6 +8,10 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The phone page can sign in with a link that works once and for ten minutes (ADR-CV-028).
+  The link is made under the current page secret, so a kept copy of it signs nothing in
+  later. A wrong link counts against the same five tries as a wrong secret.
+
 - Both safety hooks now start through one small start file that loads the hook inside a try.
   A hook whose own file cannot be loaded refuses every command, says to tell the manager, and
   leaves a box log line the doctor counts. Run `claude-voice permissions` once to write the

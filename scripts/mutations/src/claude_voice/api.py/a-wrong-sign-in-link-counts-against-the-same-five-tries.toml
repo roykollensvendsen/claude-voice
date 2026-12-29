@@ -1,0 +1,5 @@
+[[rule]]
+name = "a wrong sign in link counts against the same five tries"
+file = "src/claude_voice/api.py"
+find = 'self\._failures\.append\(now\)'
+replace = 'pass'

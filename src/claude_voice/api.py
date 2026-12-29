@@ -29,7 +29,7 @@ from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from . import answers, boxes, calllog, prompts
-from .page_secret import PageSecret
+from .page_secret import LINK_REFUSED, PageSecret, link_number
 
 COOKIE = "cv_ui"
 #: The mark a bridge built without a page secret signs in under: a test bridge only.
@@ -420,6 +420,16 @@ class EventApi:
             return self.page_secret.matches(secret)
         return hmac.compare_digest(secret.encode(), self.login_secret.encode())
 
+    def _link_ok(self, code: str) -> bool:
+        """Whether a sign-in link holds under the current secret and has not been used; a link
+        that holds is used up here."""
+        now = self.store.clock()  # the wall clock the link's end time was written in
+        if self.page_secret is not None:
+            found = self.page_secret.link(code, now=now)
+        else:
+            found = link_number(self.login_secret, code, now=now)
+        return found is not None and self.store.use_link(*found)
+
     async def _allowed(self, request: Request) -> bool:
         return await self._bearer(request) or self._cookie(request)
 
@@ -452,14 +462,19 @@ class EventApi:
             body = await request.json()
         except ValueError:
             body = {}
-        secret = str(body.get("secret", "")) if isinstance(body, dict) else ""
+        body = body if isinstance(body, dict) else {}
         problem = self._page_problem()
         if problem:
             return JSONResponse({"error": problem}, 503)
         mark = self._mark()
-        if not self._secret_ok(secret):
+        if "link" in body:  # a sign-in link from the code `page-secret new` draws (ADR-CV-028)
+            refused = None if self._link_ok(str(body["link"])) else LINK_REFUSED
+        else:
+            refused = None if self._secret_ok(str(body.get("secret", ""))) else "wrong secret"
+        if refused:
+            # RULE: a wrong sign in link counts against the same five tries
             self._failures.append(now)
-            return JSONResponse({"error": "wrong secret"}, 401)
+            return JSONResponse({"error": refused}, 401)
         token = secrets.token_urlsafe(32)
         if not self.store.add_web_session(_hash(token), SIGN_IN_SECONDS, mark=mark):
             return JSONResponse({"error": "the page secret changed meanwhile; sign in again"}, 409)
