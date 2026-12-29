@@ -34,17 +34,20 @@ Every call needs one of these:
 | `POST /api/v1/signin` | `{"link": "<sign-in link>"}` | The same answers. `401` names `claude-voice page-secret new` when the link is used, out of date or made under another secret |
 | `POST /api/v1/signout` | — | `204`; the cookie stops working |
 
-A sign-in link works once and for ten minutes (ADR-CV-028). It is a random number, an end
-time and a keyed hash of both under the page secret, so only the current secret makes one.
-The bridge keeps each used number until its link would have ended, across restarts. A wrong
-link counts against the same five tries as a wrong secret.
+A sign-in link works once and for ten minutes (ADR-CV-028). It is a random 128-bit number, an
+end time and a keyed hash of both. The hash's key is drawn from the page secret for links
+alone, so only the current secret makes one. Taking a link and marking it used is one insert,
+so two sign-ins with the same link at once let only one in. The bridge keeps each used number
+until its link would have ended, across restarts. A wrong link counts against the same five
+tries as a wrong secret.
 
 `claude-voice page-secret new` draws the link as a QR code above the text secret, on the
 terminal device only. The code holds `https://<this machine's tailnet name>/ui/#link=<link>`;
 the part after `#` never leaves the phone in a request. The command asks `tailscale status`
 for the name. With none, it draws no code, says why, and still shows the secret. Inside tmux,
-whose scrollback it cannot wipe, it warns first and goes on only after Enter. Once the owner
-presses Enter, it wipes the screen and its scrollback.
+whose scrollback it cannot wipe, it warns first and goes on only after Enter. There it shows
+only the code, never the secret, and with no name it makes no new secret at all. Once the
+owner presses Enter, it wipes the screen and its scrollback.
 
 The page signs in with a secret of its own, not with the bridge's login secret.
 The owner makes it by typing `claude-voice page-secret new` in a terminal. It is

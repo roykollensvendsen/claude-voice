@@ -337,7 +337,8 @@ def page_secret_command(
 ) -> int:
     """`page-secret new` shows a fresh secret once, on the terminal itself and never on stdout,
     so neither a pipe nor a log can take it. Above it is a code the phone scans to sign in
-    (ADR-CV-028). After Enter both are wiped. `page-secret status` names any problem."""
+    (ADR-CV-028). Inside tmux, which keeps a scrollback of its own, only the code is shown. After
+    Enter the screen is wiped. `page-secret status` names any problem."""
     import time
 
     from . import page_secret, tailnet
@@ -353,15 +354,25 @@ def page_secret_command(
         return 1
     out, typed = opened
     with out, typed:
+        in_tmux = bool(env.get("TMUX"))
         # RULE: under tmux the command warns before it shows anything
-        if env.get("TMUX"):
+        if in_tmux:
             out.write(page_secret.IN_TMUX + "\n")
             out.flush()
             if not typed.readline().endswith("\n"):
                 return 1
         name = (tailnet_name or tailnet.own_name)()
+        # With neither the code nor the secret on the screen, a new secret would lock the owner out.
+        # RULE: inside tmux without a tailnet name no new secret is made
+        if in_tmux and not name:
+            out.write(page_secret.IN_TMUX_NO_NAME + "\n")
+            return 1
         page_secret.new(
-            path, typed=True, out=out, above=lambda made: page_secret.sign_in_code(made, name, now=time.time())
+            path,
+            typed=True,
+            out=out,
+            above=lambda made: page_secret.sign_in_code(made, name, now=time.time()),
+            show_secret=not in_tmux,
         )
         out.write(page_secret.ENTER + "\n")
         out.flush()
