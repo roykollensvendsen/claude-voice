@@ -1,0 +1,5 @@
+[[rule]]
+name = "a page the bridge serves cannot be shown inside another site"
+file = "src/claude_voice/api.py"
+find = 'message = \{\*\*message, "headers": \[\*kept, \*NO_FRAMING\]\}'
+replace = 'message = message'

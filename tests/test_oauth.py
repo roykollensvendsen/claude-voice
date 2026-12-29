@@ -206,6 +206,22 @@ async def test_consent_page_names_the_client_and_escapes_it(bridge):
     assert "chatgpt.example" in page.text
 
 
+def not_framable(response) -> bool:
+    """Whether a browser will refuse to show this page inside another site's page."""
+    policy = response.headers.get("content-security-policy", "")
+    return "frame-ancestors 'none'" in policy and response.headers.get("x-frame-options") == "DENY"
+
+
+async def test_the_sign_in_page_cannot_be_shown_inside_another_site(bridge):
+    # Framed under another site's own buttons, the page could be clicked or typed into unseen.
+    client_id = await register(bridge)
+    _, challenge = pkce()
+    page = await bridge.get(await start_authorize(bridge, client_id, challenge))
+    expired = await bridge.get("/oauth/consent", params={"request": "gone"})
+    assert page.status_code == 200 and not_framable(page)
+    assert expired.status_code == 400 and not_framable(expired)
+
+
 async def test_wrong_secret_gives_no_code(bridge):
     client_id = await register(bridge)
     _, challenge = pkce()

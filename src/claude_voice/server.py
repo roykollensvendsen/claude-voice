@@ -3472,7 +3472,7 @@ def build_app(
         app.mount("/ui", StaticFiles(directory=str(ui_dir), html=True), name="ui")
         # The plain address is what people type, so it leads to the page rather than "not found".
         app.router.routes.append(Route("/", lambda request: RedirectResponse("/ui/"), methods=["GET"]))
-    wrapped: ASGIApp = api.TailnetOnly(PublicClientMetadata(app))
+    wrapped: ASGIApp = api.NoFraming(api.TailnetOnly(PublicClientMetadata(app)))
     if ui_origins:
         from starlette.middleware.cors import CORSMiddleware
 
