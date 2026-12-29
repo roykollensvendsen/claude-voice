@@ -188,6 +188,14 @@ def general_instructions(rules: Mapping[str, str] = DEFAULT_RULES) -> str:
 
 
 INSTRUCTIONS = general_instructions()
+
+
+def kept_rules(rules_off: frozenset[str]) -> dict[str, str]:
+    """The default rules, less those of the groups the settings switched off."""
+    # RULE: a rule of a group that is off never reaches the voice
+    return {name: sentence for name, sentence in DEFAULT_RULES.items() if name not in rules_off}
+
+
 # The owner's own rules for the voice live in a file outside the repository, cut to this size.
 OWN_RULES_BYTES = 8 * 1024
 OWN_RULES_HEADING = "The owner's own rules:"
@@ -197,12 +205,14 @@ class ConfigError(RuntimeError):
     pass
 
 
-def voice_instructions(file: Path | None) -> str:
+def voice_instructions(file: Path | None, rules_off: frozenset[str] = frozenset()) -> str:
     """The instructions to the voice: the general ones, then the owner's own file when one is set.
+    `rules_off` names default rules of switched-off groups, left out (ADR-CV-029).
     A file that cannot be read never stops the bridge; the log says what to do."""
+    general = general_instructions(kept_rules(rules_off))
     # RULE: without an owners rules file the voice gets the general rules only
     if file is None:
-        return INSTRUCTIONS
+        return general
     try:
         raw = file.read_bytes()
     # RULE: an owners rules file that cannot be read is logged and the bridge runs on
@@ -213,7 +223,7 @@ def voice_instructions(file: Path | None) -> str:
             file,
             exc.strerror or type(exc).__name__,
         )
-        return INSTRUCTIONS
+        return general
     # RULE: an owners rules file over eight kilobytes is cut
     if len(raw) > OWN_RULES_BYTES:
         log.warning(
@@ -227,9 +237,9 @@ def voice_instructions(file: Path | None) -> str:
     # A file saved on Windows ends its lines with a carriage return too; the voice gets plain line ends.
     own = raw.decode("utf-8", errors="ignore").replace("\r\n", "\n").replace("\r", "\n").strip()
     if not own:
-        return INSTRUCTIONS
+        return general
     # RULE: the owners own rules file reaches the voice
-    return f"{INSTRUCTIONS}\n{OWN_RULES_HEADING}\n{own}\n"
+    return f"{general}\n{OWN_RULES_HEADING}\n{own}\n"
 
 
 @dataclass
@@ -1129,7 +1139,7 @@ def build_server(
         "claude-voice",
         title="Claude voice bridge",
         version=running_version,
-        instructions=voice_instructions(repos.voice_instructions_file),
+        instructions=voice_instructions(repos.voice_instructions_file, features.rules_off(repos.features_off)),
         auth_server_provider=oauth,
         auth=auth,
         middleware=[log_requests, fleet.middleware(across)],
@@ -3436,6 +3446,7 @@ def build_server(
             offers=getattr(refusals, "offers", None),
             page_secret=oauth.page_secret,
             switched_off=features.routes_off(repos.features_off),
+            features_off=repos.features_off,
         ).routes(mcp)
 
     mcp.prompt_book = prompt_book  # type: ignore[attr-defined]  # for tests

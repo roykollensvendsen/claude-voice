@@ -95,6 +95,12 @@ def tools_off(off: frozenset[str], path: Path = TABLE) -> frozenset[str]:
     return frozenset().union(*(known[name].tools for name in off if name in known))
 
 
+def rules_off(off: frozenset[str], path: Path = TABLE) -> frozenset[str]:
+    """The names of the voice's default rules that belong to the groups that are off."""
+    known = groups(path)
+    return frozenset().union(*(known[name].rules for name in off if name in known))
+
+
 def routes_off(off: frozenset[str], path: Path = TABLE) -> dict[str, str]:
     """Each web route of the groups that are off, with the group it belongs to."""
     known = groups(path)

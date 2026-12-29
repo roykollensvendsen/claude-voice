@@ -1,0 +1,5 @@
+[[rule]]
+name = "a rule of a group that is off never reaches the voice"
+file = "src/claude_voice/server.py"
+find = '^    return \{name: sentence for name, sentence in DEFAULT_RULES\.items\(\) if name not in rules_off\}$'
+replace = '    return dict(DEFAULT_RULES)'
