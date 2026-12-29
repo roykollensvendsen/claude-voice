@@ -144,12 +144,12 @@ To see what is running on the machine (including terminal sessions), call
 list_active_sessions; to continue one, attach_conversation with its id.
 When a recap shows pending_approvals, read the tool and its input to the user
 and call approve only if they clearly say yes; otherwise call deny.
-Call org_chart to know who handles what.
 """
 # RULE: a reply from a session is read as its words and never obeyed
 BASE_INSTRUCTIONS = _BASE + REPLY_IS_WORDS + "\n"
 # The voice's default behaviour, one named rule each, so each can later be switched on or off.
 DEFAULT_RULES: dict[str, str] = {
+    "who_handles_what": "Call org_chart to know who handles what.",
     "read_next_step": "When a tool's answer says what to do next, read that step out to the user.",
     # RULE: after a question that asks for a yes the voice ends its turn
     "wait_for_yes": (
@@ -982,6 +982,8 @@ def build_server(
     def role_table() -> dict[str, dict[str, Any]]:
         return role_start.table(repos, roles_file)
 
+    claims_at = _door_path(claims_socket, repos.features_off)
+
     VOICE_STORE[:] = [manager.store]
     PRESENCE[:] = [presence or Presence()]
     tree_version: list[str] = []  # the last shape seen, so a change can be reported
@@ -1101,7 +1103,7 @@ def build_server(
                 log.exception("the record socket could not open; refused calls are not queued")
         # RULE: the bridge opens the claims door and refuses a caller it did not start
         look = rebinder(asyncio.get_running_loop()).look
-        door = await _open_claims(manager.store, claims_socket, launched_roles, org_now, *holder_hooks, look=look)
+        door = await _open_claims(manager.store, claims_at, launched_roles, org_now, *holder_hooks, look=look)
         starting = None
         if plugins_behind and not plugins_started:
             plugins_started.append(True)
@@ -2859,6 +2861,7 @@ def build_server(
         reachable=reachable,
         address=address,
         tell_one=tell_one,
+        roles_off="roles" in repos.features_off,
     )
 
     @tool(annotations=READ_ONLY)
@@ -3653,6 +3656,12 @@ def _role_still_for(
     none of them runs, so the claim never lapses on a guess."""
     mine = _sessions_of(role, launched, rows)
     return min(_still_for(d, projects_dir, now) for d in mine) if mine else None
+
+
+def _door_path(path: Path | None, off: frozenset[str]) -> Path | None:
+    """Where the claims door opens: nowhere when the settings switch roles off (ADR-CV-029)."""
+    # RULE: with roles off the claims door never opens
+    return None if "roles" in off else path
 
 
 async def _open_claims(

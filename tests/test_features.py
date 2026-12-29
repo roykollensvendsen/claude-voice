@@ -19,8 +19,11 @@ import pytest
 from fakes import FakeClaude
 from mcp.client import Client
 from test_plugins import GARAGE, stand_in
+from test_role_up import machine, place  # noqa: F401 - place is a fixture
+from test_roles import ReadyHost, world  # noqa: F401 - world is a fixture
+from test_worker_start import gap_bridge, looked
 
-from claude_voice import calllog, config, features, mailbox, plugins, server, transcripts
+from claude_voice import calllog, config, features, mailbox, org, plugins, role_start, role_up, server, transcripts
 from claude_voice.oauth import OAuthProvider
 from claude_voice.server import build_app, build_server
 from claude_voice.sessions import SessionManager
@@ -408,6 +411,58 @@ def test_a_rule_of_a_group_that_is_off_never_reaches_the_voice():
     assert rule not in server.voice_instructions(None, frozenset({"answer_questions"}))
     assert server.DEFAULT_RULES["wait_for_yes"] in server.voice_instructions(None, frozenset({"answer_questions"}))
     assert rule in server.voice_instructions(None)
+
+
+ROLES_OFF = '[features]\noff = ["roles"]\n'
+
+
+def test_with_roles_off_the_role_table_is_empty(tmp_path):
+    """Every path that starts a role reads this table, so none finds a role to start."""
+    assert role_start.table(loaded(tmp_path, ROLES_OFF), None) == {}
+    assert "contribute" in role_start.table(loaded(tmp_path, ""), None)
+
+
+def test_with_roles_off_no_role_starts_by_any_path(place):  # noqa: F811
+    """start_role, the page's start, a resume and cv up all pass role_start.checked."""
+    with pytest.raises(role_start.Refused, match="switch roles off"):
+        role_start.checked("builder", {}, ReadyHost())
+    off = replace(machine(place), table={})
+    with pytest.raises(role_up.Refused, match="switch roles off"):
+        role_up.up("builder", off)  # cv up, and a resume through start_role
+    assert "switch roles off" in role_up.fresh_start("builder", off)
+
+
+async def test_with_roles_off_the_claims_door_never_opens(tmp_path):
+    path = tmp_path / "run" / "claims.sock"
+    assert server._door_path(path, frozenset({"roles"})) is None
+    assert server._door_path(path, frozenset({"mailbox"})) == path
+    door = await server._open_claims(
+        Store(tmp_path / "b.db"), server._door_path(path, frozenset({"roles"})), dict, org.Chart
+    )
+    assert door is None and not path.exists()
+
+
+async def test_with_roles_off_the_watchers_of_roles_tell_no_one(tmp_path, world, monkeypatch):  # noqa: F811
+    """A builder running with no record from the bridge is told to its manager only with roles on."""
+    (tmp_path / "on").mkdir()
+    (tmp_path / "off").mkdir()
+    on, _, heard_on = gap_bridge(tmp_path / "on", world, monkeypatch, repo_config=loaded(tmp_path, ""))
+    await looked(on)
+    assert heard_on
+    off, _, heard = gap_bridge(tmp_path / "off", world, monkeypatch, repo_config=loaded(tmp_path, ROLES_OFF))
+    await looked(off)
+    assert heard == []
+
+
+async def test_with_roles_off_a_session_that_is_no_role_still_starts(tmp_path):
+    (tmp_path / "home" / "app").mkdir(parents=True)
+    async with Client(bridge(tmp_path, with_garage(features_off=frozenset({"roles"})), [])) as c:
+        names = {t.name for t in (await c.list_tools()).tools}
+        made = await c.call_tool("create_session", {"project": "app", "label": "helper"})
+        told = c.instructions or ""
+    assert "start_role" not in names and "create_session" in names
+    assert server.DEFAULT_RULES["who_handles_what"] not in told
+    assert not made.is_error
 
 
 async def test_with_every_group_off_the_safeguards_still_hold(tmp_path):
