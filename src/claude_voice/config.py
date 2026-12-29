@@ -327,7 +327,9 @@ def _features_off(raw: Any) -> frozenset[str]:
         # RULE: an unknown group in features off stops the bridge naming the known ones
         if name not in known:
             raise ConfigError(f"[features] off names {name!r}, which is not a group; the groups are {', '.join(known)}")
-    return frozenset(off)
+    # A role is placed by the org chart, so the roles go with it (ADR-CV-029's table).
+    # RULE: with the org chart off the roles are off too
+    return frozenset(off) | (features.GOES_WITH_ORG if "org" in off else frozenset())
 
 
 def _refused_yes(raw: Any) -> bool:
