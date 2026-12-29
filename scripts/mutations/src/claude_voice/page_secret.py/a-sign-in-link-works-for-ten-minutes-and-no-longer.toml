@@ -1,0 +1,5 @@
+[[rule]]
+name = "a sign in link works for ten minutes and no longer"
+file = "src/claude_voice/page_secret.py"
+find = 'if not now <= end <= now \+ LINK_SECONDS:'
+replace = 'if False:'

@@ -1,0 +1,5 @@
+[[rule]]
+name = "a sign in link works once"
+file = "src/claude_voice/store.py"
+find = 'return self\.db\.execute\("INSERT OR IGNORE INTO used_links VALUES \(\?, \?\)", \(number, expires_at\)\)\.rowcount == 1'
+replace = 'return self.db.execute("INSERT OR REPLACE INTO used_links VALUES (?, ?)", (number, expires_at)).rowcount == 1'
