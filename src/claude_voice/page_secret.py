@@ -15,6 +15,7 @@ own (#640) is the real fix.
 
 from __future__ import annotations
 
+import base64
 import errno
 import hashlib
 import hmac
@@ -41,6 +42,10 @@ MARK_CHARS = 16
 MARK_SETTING = "page_secret_mark"
 #: Only POSIX has file owners and modes worth checking, and O_NOFOLLOW.
 POSIX = os.name == "posix"
+#: How long a sign-in link from `page-secret new` works, once (ADR-CV-028).
+LINK_SECONDS = 600
+#: What a refused sign-in link says, whatever was wrong with it.
+LINK_REFUSED = f"this sign-in link is used, out of date or not for this page; run `{NEW}` again"
 
 
 def _now() -> str:
@@ -55,6 +60,34 @@ def without_line_end(text: str) -> str:
         return text[:-2]
     # RULE: only one trailing newline is taken off the page secret
     return text[:-1] if text.endswith("\n") else text
+
+
+def _link_mac(secret: str, number: str, end: int) -> str:
+    mac = hmac.new(secret.encode(), f"page sign-in link {number} {end}".encode(), hashlib.sha256).digest()
+    return base64.urlsafe_b64encode(mac).rstrip(b"=").decode()
+
+
+def link_code(secret: str, *, now: float) -> str:
+    """A sign-in link for the page: a random number, an end time ten minutes ahead, and a keyed
+    hash of both under `secret`. Only URL-safe characters, so it stands after `#link=` as it is."""
+    number, end = secrets.token_urlsafe(16), int(now) + LINK_SECONDS
+    return f"{number}.{end}.{_link_mac(secret, number, end)}"
+
+
+def link_number(secret: str | None, code: str, *, now: float) -> tuple[str, int] | None:
+    """The link's number and end time when `code` was made under `secret` and its time holds;
+    None otherwise. Whether the number was used already is the store's to say."""
+    parts = code.split(".")
+    if secret is None or len(parts) != 3 or not parts[1].isdigit():
+        return None
+    number, end = parts[0], int(parts[1])
+    # RULE: a sign in link works only under the secret it was made from
+    if not hmac.compare_digest(parts[2].encode(), _link_mac(secret, number, end).encode()):
+        return None
+    # RULE: a sign in link works for ten minutes and no longer
+    if not now <= end <= now + LINK_SECONDS:
+        return None
+    return number, end
 
 
 class PageSecret:
@@ -141,6 +174,11 @@ class PageSecret:
         self._read()
         # RULE: the page signs in with its own secret and never with the bridges token
         return self._secret is not None and hmac.compare_digest(typed.encode(), self._secret.encode())
+
+    def link(self, code: str, *, now: float) -> tuple[str, int] | None:
+        """The number and end time of a sign-in link made under the secret the file holds now."""
+        self._read()
+        return link_number(self._secret, code, now=now)
 
     def mark(self) -> str | None:
         """Which secret the file holds now, as a short hash; None when there is none to use."""

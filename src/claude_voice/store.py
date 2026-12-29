@@ -42,6 +42,11 @@ CREATE TABLE IF NOT EXISTS web_sessions(
   created_at REAL NOT NULL,
   expires_at REAL NOT NULL
 );
+-- The numbers of page sign-in links already used, each kept until its link would have ended.
+CREATE TABLE IF NOT EXISTS used_links(
+  number TEXT PRIMARY KEY,
+  expires_at REAL NOT NULL
+);
 -- Small named values the bridge keeps, such as the session the voice talks to.
 CREATE TABLE IF NOT EXISTS settings(
   key TEXT PRIMARY KEY,
@@ -209,6 +214,14 @@ class Store:
             "SELECT 1 FROM web_sessions WHERE token_hash = ? AND expires_at >= ?", (token_hash, self.clock())
         ).fetchone()
         return row is not None
+
+    def use_link(self, number: str, expires_at: float) -> bool:
+        """Record a page sign-in link's number as used; False when it was used already. One
+        guarded insert, so two sign-ins with the same link can't both pass."""
+        with self.db:
+            self.db.execute("DELETE FROM used_links WHERE expires_at < ?", (self.clock(),))
+            # RULE: a sign in link works once
+            return self.db.execute("INSERT OR IGNORE INTO used_links VALUES (?, ?)", (number, expires_at)).rowcount == 1
 
     def drop_web_session(self, token_hash: str) -> None:
         with self.db:
