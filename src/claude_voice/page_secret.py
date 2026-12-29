@@ -44,6 +44,8 @@ MARK_SETTING = "page_secret_mark"
 POSIX = os.name == "posix"
 #: How long a sign-in link from `page-secret new` works, once (ADR-CV-028).
 LINK_SECONDS = 600
+#: What the key for sign-in links is drawn from the page secret under, and its version.
+LINK_KEY_LABEL = b"qr-link-v1"
 #: What a refused sign-in link says, whatever was wrong with it.
 LINK_REFUSED = f"this sign-in link is used, out of date or not for this page; run `{NEW}` again"
 #: Shown in place of the code when Tailscale gives no name for this machine.
@@ -54,7 +56,12 @@ NO_NAME = (
 #: Said before anything is shown when the command runs inside tmux, whose scrollback it cannot wipe.
 IN_TMUX = (
     "This terminal is inside tmux, which keeps a scrollback this command cannot wipe. "
-    "Run it in a plain terminal, or press Enter to go on here."
+    "Here only the code is shown, never the secret. Run it in a plain terminal, or press Enter to go on here."
+)
+#: Said inside tmux when there is no code to show, so no new secret is made.
+IN_TMUX_NO_NAME = (
+    "No new secret is made: inside tmux only the code is shown, and Tailscale gave no name for this machine. "
+    "Run `tailscale status` to see why, or run this command in a plain terminal."
 )
 #: Asked once the code and the secret are on the screen.
 ENTER = "Press Enter once the phone is signed in. The screen and its scrollback are then wiped."
@@ -77,7 +84,10 @@ def without_line_end(text: str) -> str:
 
 
 def _link_mac(secret: str, number: str, end: int) -> str:
-    mac = hmac.new(secret.encode(), f"page sign-in link {number} {end}".encode(), hashlib.sha256).digest()
+    # The secret signs in by itself too, so links get a key of their own drawn from it.
+    # RULE: a sign in link is keyed by a key made from the page secret for links alone
+    key = hmac.new(secret.encode(), LINK_KEY_LABEL, hashlib.sha256).digest()
+    mac = hmac.new(key, f"page sign-in link {number} {end}".encode(), hashlib.sha256).digest()
     return base64.urlsafe_b64encode(mac).rstrip(b"=").decode()
 
 
@@ -236,9 +246,17 @@ def sign_in_code(made: str, name: str | None, *, now: float) -> str:
     return qr(link_address(name, link_code(made, now=now)))
 
 
-def new(path: Path, *, typed: bool, out: TextIO, above: Callable[[str], str] | None = None) -> str:
+def new(
+    path: Path,
+    *,
+    typed: bool,
+    out: TextIO,
+    above: Callable[[str], str] | None = None,
+    show_secret: bool = True,
+) -> str:
     """Make a fresh page secret, private from its first byte, and show it once on `out`.
-    `above` gives what to show before it, from the new secret."""
+    `above` gives what to show before it, from the new secret. With `show_secret` off only
+    that is shown."""
     # RULE: a new page secret is refused without a typed terminal
     if not typed:
         raise SystemExit(f"`{NEW}` runs only in a terminal the owner types in, and shows the secret there")
@@ -259,6 +277,8 @@ def new(path: Path, *, typed: bool, out: TextIO, above: Callable[[str], str] | N
         raise
     if above is not None:
         out.write(above(made))
-    out.write(f"The page secret, shown this once. Type it on the phone page:\n{made}\n")
+    # RULE: inside tmux only the code is shown never the secret
+    if show_secret:
+        out.write(f"The page secret, shown this once. Type it on the phone page:\n{made}\n")
     out.flush()
     return made
