@@ -20,6 +20,9 @@ from typing import Any
 
 TABLE = Path(__file__).with_name("features.toml")
 
+#: The groups that go off with the org chart: a role is placed by it (ADR-CV-029's table).
+GOES_WITH_ORG: frozenset[str] = frozenset({"roles"})
+
 #: Each safeguard, and the words a refusal names it by. Never a group (ADR-CV-029).
 SAFEGUARDS: dict[str, str] = {
     "sign_in": "signing in: OAuth, the page secret and the lockouts",

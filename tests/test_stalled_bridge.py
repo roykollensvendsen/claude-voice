@@ -158,7 +158,7 @@ def switched(tmp_path, off):
     return config.load(file, env={"HOME": str(tmp_path)})
 
 
-@pytest.mark.parametrize("off", [["roles"], []])
+@pytest.mark.parametrize("off", [["roles"], ["org"], []])
 async def test_with_roles_off_no_manager_is_told(tmp_path, pids, off):
     """A session placed as a manager hears of a waiting question only with roles on; the voice
     hears of it either way, and is not told that a manager was."""
