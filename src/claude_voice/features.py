@@ -13,6 +13,7 @@ package.
 from __future__ import annotations
 
 import tomllib
+from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -20,8 +21,15 @@ from typing import Any
 
 TABLE = Path(__file__).with_name("features.toml")
 
-#: The groups that go off with the org chart: a role is placed by it (ADR-CV-029's table).
-GOES_WITH_ORG: frozenset[str] = frozenset({"roles"})
+#: The groups that go off with another: a role is placed by the org chart (ADR-CV-029's table).
+GOES_WITH: dict[str, frozenset[str]] = {"org": frozenset({"roles"})}
+
+
+def with_those_it_takes(off: Iterable[str]) -> frozenset[str]:
+    """The groups `off` names, and each group that goes off with one of them."""
+    named = frozenset(off)
+    return named.union(*(GOES_WITH.get(name, frozenset()) for name in named))
+
 
 #: Each safeguard, and the words a refusal names it by. Never a group (ADR-CV-029).
 SAFEGUARDS: dict[str, str] = {
