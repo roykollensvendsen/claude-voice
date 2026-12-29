@@ -406,3 +406,16 @@ async def test_the_plain_address_sends_a_browser_to_the_phone_page(bridge, tmp_p
     async with client(build_app(server, ui_dir=page)) as c:
         r = await c.get("/", follow_redirects=False)
     assert r.status_code in (302, 307) and r.headers["location"] == "/ui/"
+
+
+async def test_a_page_the_bridge_serves_cannot_be_shown_inside_another_site(bridge, tmp_path):
+    # The phone page here; the sign-in page is held to the same in test_oauth.
+    server, _, _, _ = bridge
+    page = tmp_path / "ui"
+    page.mkdir()
+    (page / "index.html").write_text("<html>page</html>", encoding="utf-8", newline="")
+    async with client(build_app(server, ui_dir=page)) as c:
+        r = await c.get("/ui/")
+    assert r.status_code == 200 and "page" in r.text
+    assert "frame-ancestors 'none'" in r.headers.get("content-security-policy", "")
+    assert r.headers.get("x-frame-options") == "DENY"

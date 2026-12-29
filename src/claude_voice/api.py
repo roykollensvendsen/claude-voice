@@ -26,7 +26,7 @@ from typing import Any
 
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
-from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from . import answers, boxes, calllog, prompts
 from .page_secret import PageSecret
@@ -99,6 +99,37 @@ class TailnetOnly:
                 await response(scope, receive, send)
                 return
         await self.app(scope, receive, send)
+
+
+#: Sent with every page, so no other site can show it inside its own page and steer clicks or
+#: typing into it unseen. The policy is the current way, the second header the older one.
+NO_FRAMING = ((b"content-security-policy", b"frame-ancestors 'none'"), (b"x-frame-options", b"DENY"))
+
+
+def _is_page(headers: list[tuple[bytes, bytes]]) -> bool:
+    return (_header(headers, b"content-type") or "").lower().startswith("text/html")
+
+
+class NoFraming:
+    """Marks every HTML page the bridge serves, the sign-in page and /ui/ among them, as one a
+    browser must never show inside another site's page."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+
+        async def marked(message: Message) -> None:
+            if message["type"] == "http.response.start" and _is_page(list(message.get("headers", []))):
+                kept = [(k, v) for k, v in message["headers"] if k.lower() not in dict(NO_FRAMING)]
+                # RULE: a page the bridge serves cannot be shown inside another site
+                message = {**message, "headers": [*kept, *NO_FRAMING]}
+            await send(message)
+
+        await self.app(scope, receive, marked)
 
 
 LOCAL_NAMES = ("127.0.0.1", "localhost")

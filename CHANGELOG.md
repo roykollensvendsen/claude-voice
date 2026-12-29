@@ -251,6 +251,9 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- Every page the bridge serves, the sign-in page and the phone page among them, tells the
+  browser never to show it inside another site's page. Such a site could lay its own buttons
+  over the page and have the owner click or type into it unseen.
 - An internal error in the session hook or the push guard is answered with a refusal.
   The refusal names the kind of error and says what to do: run the command in a simpler
   form, or tell the manager. This holds for every command, removals and issues included.
