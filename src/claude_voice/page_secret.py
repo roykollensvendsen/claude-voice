@@ -100,9 +100,10 @@ def link_code(secret: str, *, now: float) -> str:
 
 
 def _link_parts(code: str) -> tuple[str, int, str] | None:
-    """A link's number, end time and keyed hash, or None when it is not in that form."""
+    """A link's number, end time and keyed hash, or None when it is not in that form. The end
+    time must be ASCII digits: str.isdigit alone takes '²', which int() can't read."""
     parts = code.split(".")
-    if len(parts) != 3 or not parts[1].isdigit():
+    if len(parts) != 3 or not (parts[1].isascii() and parts[1].isdigit()):
         return None
     return parts[0], int(parts[1]), parts[2]
 
