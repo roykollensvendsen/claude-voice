@@ -58,6 +58,7 @@ decision nobody writes down.
 | [ADR-CV-028](ADR-CV-028-the-phone-page-is-signed-in-by-scanning-a-code-on-the-terminal.md) | The phone page is signed in by scanning a code on the terminal, with a link that works once | Proposed |
 | [ADR-CV-029](ADR-CV-029-an-owner-switches-parts-of-the-bridge-off-in-the-settings.md) | An owner switches parts of the bridge off in the settings, never by changing the code, and never a safeguard | Proposed |
 | [ADR-CV-030](ADR-CV-030-only-apps-the-owner-names-connect-from-outside.md) | Only the apps the owner names connect to the bridge from outside, by their exact return address | Proposed |
+| [ADR-CV-031](ADR-CV-031-each-working-session-runs-as-a-system-user-of-its-own.md) | Each working session runs as a system user of its own, made by the owner, reached in steps | Proposed |
 
 What is deliberately left undone, and what would make each worth doing, is
 [`deferred.md`](deferred.md). A thing left undone with no trigger is a thing
