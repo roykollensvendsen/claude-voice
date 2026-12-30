@@ -1,0 +1,5 @@
+[[rule]]
+name = "an IPv4 address mapped into IPv6 is judged by its IPv4 form"
+file = "src/claude_voice/api.py"
+find = '^    return ip\.ipv4_mapped or ip if isinstance\(ip, ipaddress\.IPv6Address\) else ip$'
+replace = '    return ip'
