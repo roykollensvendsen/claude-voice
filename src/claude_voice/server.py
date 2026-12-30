@@ -269,7 +269,7 @@ class Config:
 #: Where the bridge and the phone hook read the secret. A session the bridge starts has none in its
 #: environment, on purpose, so the check run inside one must point here.
 TOKEN_FILE_NOTE = (
-    f"The bridge and the phone hook read it from {envfile.ENV_FILE}; a session the bridge starts "
+    f"The bridge and the phone hook read it from {envfile.ENV_FILE.as_posix()}; a session the bridge starts "
     "is given none, so inside one this check fails while the bridge is fine."
 )
 MAKE_TOKEN = (
