@@ -217,6 +217,8 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A call that auto mode's classifier refuses now reaches the owner's queue of refusals, as a
+  refusal in dontAsk mode already did (#411). The classifier's reason is never kept.
 - A clone checked out with CRLF line endings, as Git for Windows does by default, no longer
   reads to an update as full of local changes. Every text file now checks out with LF, set in
   the repository's own `.gitattributes` (#691).
