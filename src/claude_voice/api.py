@@ -28,7 +28,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from . import answers, boxes, calllog, prompts
+from . import answers, boxes, calllog, connect, prompts
 from .page_secret import LINK_REFUSED, PageSecret, link_number
 
 COOKIE = "cv_ui"
@@ -104,6 +104,22 @@ class TailnetOnly:
                 await response(scope, receive, send)
                 return
         await self.app(scope, receive, send)
+
+
+class CallerHere:
+    """Marks, for the OAuth provider, whether a request comes from this computer, judged by the
+    connection's own address (ADR-CV-030). A call through the public address carries its caller."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        here = scope.get("type") == "http" and _loopback(caller_address(scope))
+        mark = connect.CALLER_HERE.set(here)
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            connect.CALLER_HERE.reset(mark)
 
 
 #: Sent with every page, so no other site can show it inside its own page and steer clicks or

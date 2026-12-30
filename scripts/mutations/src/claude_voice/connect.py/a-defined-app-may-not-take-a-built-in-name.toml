@@ -1,0 +1,5 @@
+[[rule]]
+name = "a defined app may not take a built-in name"
+file = "src/claude_voice/connect.py"
+find = '^    if name in BUILT_IN:$'
+replace = '    if False:'

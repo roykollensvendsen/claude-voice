@@ -1,0 +1,5 @@
+[[rule]]
+name = "an unknown or empty name in connect apps stops the bridge"
+file = "src/claude_voice/connect.py"
+find = '^        if name not in known:$'
+replace = '        if False:'

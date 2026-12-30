@@ -1,0 +1,5 @@
+[[rule]]
+name = "loopback is allowed only for a registration from this computer"
+file = "src/claude_voice/connect.py"
+find = '^        return here and _loopback_uri\(uri\)$'
+replace = '        return _loopback_uri(uri)'
