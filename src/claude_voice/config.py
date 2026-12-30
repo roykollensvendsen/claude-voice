@@ -327,9 +327,7 @@ def _features_off(raw: Any) -> frozenset[str]:
         # RULE: an unknown group in features off stops the bridge naming the known ones
         if name not in known:
             raise ConfigError(f"[features] off names {name!r}, which is not a group; the groups are {', '.join(known)}")
-    # A role is placed by the org chart, so the roles go with it (ADR-CV-029's table).
-    # RULE: with the org chart off the roles are off too
-    return features.with_those_it_takes(off)
+    return frozenset(off)  # Config adds the groups these take with them
 
 
 def _refused_yes(raw: Any) -> bool:
@@ -364,6 +362,12 @@ class Config:
     refused_yes: bool = False  # [refused] yes_from_phone: whether the page's yes is taken
     recovery: Recovery = field(default_factory=lambda: Recovery())  # [recovery]: cv up --all (#627)
     features_off: frozenset[str] = frozenset()  # [features] off: groups switched off (ADR-CV-029)
+
+    def __post_init__(self) -> None:
+        # A role is placed by the org chart, so the roles go with it (ADR-CV-029's table). Done
+        # here, where the groups are kept, so a Config built in code gets it as one read from file.
+        # RULE: with the org chart off the roles are off too
+        self.features_off = features.with_those_it_takes(self.features_off)
 
 
 @dataclass(frozen=True)
