@@ -3,7 +3,9 @@
 In dontAsk mode Claude Code refuses a call that would prompt, and no hook hears the refusal:
 #410's proof showed PermissionRequest stays silent. The refusal is written into the session's
 transcript instead, as an error result whose text starts "Permission to use <tool> has been
-denied", answering the call by its tool_use_id.
+denied", answering the call by its tool_use_id. In auto mode the classifier's refusal is written
+the same way, with its own opening (#411). Claude Code also offers a PermissionDenied hook for
+those, but the transcript already holds them, so no second entry point is needed.
 
 The reader finds those refusals and pairs each with the call it refused. It keeps its place in
 each transcript by offset and reads only whole lines added since, so a half-written last line
@@ -31,8 +33,11 @@ from typing import Any
 
 log = logging.getLogger("claude_voice.denials")
 
-#: The start of the text Claude Code writes as the result of a call it refused.
-REFUSED = re.compile(r"Permission to use (\S+) has been denied")
+#: The start of the text Claude Code writes as the result of a call it refused: in dontAsk mode
+#: or by a deny rule, and by auto mode's classifier. The classifier's reason after it is never kept.
+# RULE: an auto mode refusal is read like any other
+AUTO_MODE = "Permission for this action was denied by the Claude Code auto mode classifier"
+REFUSED = re.compile(r"Permission to use (\S+) has been denied|" + re.escape(AUTO_MODE))
 #: Refused calls remembered, transcripts with a kept place, and calls waiting for their result.
 KEPT = 2000
 
