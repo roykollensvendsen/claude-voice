@@ -237,3 +237,21 @@ they differ from the text above, they win.
    `users check` compares the installed rule and the managed settings with
    what the plan prints, byte for byte. A change to either is a change to
    this record's build, reviewed as risky.
+
+## Changes after the second review
+
+Quality's second review, at 469b8b23 on 2026-12-30, asked for this. Where
+it differs from the text above, it wins.
+
+8. **Managed settings reach every session on this computer.** Claude
+   Code's managed settings, from point 3 above, apply to every Claude Code
+   session on this computer. That means every user, every project and every
+   programme, not only this one and not only the moved roles. The owner
+   cannot loosen them for one project or one session: a project's or a
+   user's own settings rank below them. Point 3 already brings the owner's
+   own sessions under them. So the managed file holds only rules that fit
+   every session on the computer. Rules that belong to one programme or one
+   repository stay in that programme's or repository's own settings, as
+   today. Loosening a managed rule means changing the managed file through
+   the owner's plan, for every session at once. `health` names the managed
+   file and how many rules it holds.
