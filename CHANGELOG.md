@@ -11,6 +11,12 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 - When a new app signs up to the bridge while another app is still signed in, the log says so.
   It names the app and where its sign-in returns. Nothing is refused yet: this is the report
   step before the bridge closes sign-up once the owner's app is in (#624).
+- The settings' `[connect]` names the apps that may sign in from outside (ADR-CV-030,
+  docs/connect.md). With none, the one app is the Claude app, with its documented return
+  address. An app is judged by its return address, character for character. `loopback` is off
+  unless named, and counts only for a sign-up from this computer. A bad `[connect]` stops the
+  bridge at start with the reason. For now a sign-up or sign-in the list would refuse is only
+  logged, with the app's name cut short and the host it returns to.
 - `claude-voice check` and `setup --check` say when typing `claude-voice` in a shell would not
   run the program being checked: either nothing answers to the name, or another copy does.
   The note gives the `ln -sf` that links it into `~/.local/bin`. It never fails either check.

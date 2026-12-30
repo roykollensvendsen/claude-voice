@@ -1,0 +1,5 @@
+[[rule]]
+name = "a return address no allowed app names would be refused"
+file = "src/claude_voice/connect.py"
+find = '^            if not any\(_allows\(app, uri, here\) for app in self\.apps\):$'
+replace = '            if False:'

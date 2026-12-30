@@ -3515,7 +3515,7 @@ def build_app(
         app.mount("/ui", StaticFiles(directory=str(ui_dir), html=True), name="ui")
         # The plain address is what people type, so it leads to the page rather than "not found".
         app.router.routes.append(Route("/", lambda request: RedirectResponse("/ui/"), methods=["GET"]))
-    wrapped: ASGIApp = api.NoFraming(api.TailnetOnly(PublicClientMetadata(app)))
+    wrapped: ASGIApp = api.NoFraming(api.CallerHere(api.TailnetOnly(PublicClientMetadata(app))))
     if ui_origins:
         from starlette.middleware.cors import CORSMiddleware
 
@@ -3764,7 +3764,10 @@ def serve_forever(cfg: Config) -> None:
         static_token=token,
         access_ttl=cfg.access_ttl,
         page_secret=page_secret.PageSecret(page_secret.PAGE_SECRET.expanduser()),
+        connect=config.load(config.FILE, own_clone=roles.own_clone()).connect,
     )
+    allowed = ", ".join(oauth.connect.names()) or "none"
+    log.info("connect: apps that may sign in from outside: %s (report only)", allowed)
     restart = restarts.restart_info(config.STATE_DIR)
     server = build_server(
         manager,
