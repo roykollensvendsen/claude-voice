@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 from . import api, doctor, envfile, invocation, procs, restarts
 from .config import STATE_DIR
-from .server import Config, ConfigError, load_config, serve_forever
+from .server import TOKEN_FILE_NOTE, Config, ConfigError, load_config, serve_forever
 
 if TYPE_CHECKING:
     from . import permissions, waivers
@@ -112,7 +112,7 @@ def checks(
         add("project_root", root.is_dir(), f"projects under {root}", f"Make it with `mkdir -p {root}`.")
     if transport == "http" and "secret" not in names:
         token = env.get("CLAUDE_VOICE_TOKEN", "")
-        fix = f"Set CLAUDE_VOICE_TOKEN; see `{invocation.command()} check`."
+        fix = f"Set CLAUDE_VOICE_TOKEN; see `{invocation.command()} check`. {TOKEN_FILE_NOTE}"
         add("secret", len(token) >= 32, "a login secret is set", fix)
     if env.get("ANTHROPIC_API_KEY") and env.get("CLAUDE_VOICE_ALLOW_API_KEY") == "1":
         add("signed_in", True, "Claude Code uses the API key")
