@@ -25,6 +25,12 @@ path is not the same address.
 port on this computer. A sign-up through the public address never counts as from this computer,
 even when it names a loopback address.
 
+A sign-up counts as from this computer only when its connection comes from a loopback address
+and carries no `X-Forwarded-For`. This trusts that Tailscale adds `X-Forwarded-For` to every
+request it forwards, through Funnel and `tailscale serve` alike. Tailscale connects from this
+computer, so a forwarded request without that header would count as from here. Any other proxy
+put in front of the bridge must add the header too, or `loopback` must stay off.
+
 `apps = []` lets no outside app in. A defined app that `apps` does not name is not allowed.
 
 The bridge stops at start, with the reason, on any of these:
