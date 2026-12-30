@@ -30,6 +30,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from . import answers, boxes, calllog, prompts
 from .page_secret import LINK_REFUSED, PageSecret, link_number
+from .tailnet import ip_of
 
 COOKIE = "cv_ui"
 #: The mark a bridge built without a page secret signs in under: a test bridge only.
@@ -80,20 +81,8 @@ def caller_address(scope: Scope) -> str:
     return peer
 
 
-def _ip(address: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
-    """`address` as an IP address, an IPv4 one mapped into IPv6 by its IPv4 form, or None. A
-    dual-stack listener hands IPv4 calls over mapped, as ::ffff:127.0.0.1; older Python releases
-    do not count that as loopback, and none places a mapped tailnet address in the tailnet."""
-    try:
-        ip = ipaddress.ip_address(address)
-    except ValueError:
-        return None
-    # RULE: an IPv4 address mapped into IPv6 is judged by its IPv4 form
-    return ip.ipv4_mapped or ip if isinstance(ip, ipaddress.IPv6Address) else ip
-
-
 def from_tailnet_or_here(address: str) -> bool:
-    ip = _ip(address)
+    ip = ip_of(address)
     return ip is not None and (ip.is_loopback or any(ip in net for net in TAILNET))
 
 
@@ -153,7 +142,7 @@ FORWARDING = (b"x-forwarded-for", b"forwarded")
 
 
 def _loopback(address: str) -> bool:
-    ip = _ip(address)
+    ip = ip_of(address)
     return ip is not None and ip.is_loopback
 
 
