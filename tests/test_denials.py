@@ -290,6 +290,31 @@ def test_a_subagents_refusal_makes_one_row_under_the_parent(tmp_path):
     assert m.row(found) == found and found.session == SESSION
 
 
+#: An auto mode refusal as Claude Code writes it in the transcript; the reason here is made up.
+AUTO_REFUSAL = (
+    "Permission for this action was denied by the Claude Code auto mode classifier. "
+    "Reason: the made-up reason text. If you believe this is a mistake, ask the user."
+)
+
+
+def test_an_auto_mode_refusal_is_read_like_any_other(tmp_path):
+    """#411: a refusal by auto mode's classifier makes one row, as a dontAsk refusal does."""
+    path = transcript(tmp_path, call("t1", "touch made.txt"), result("t1", AUTO_REFUSAL))
+    (found,) = reader(tmp_path).read(path)
+    assert (found.tool_use_id, found.tool, found.input) == ("t1", "Bash", {"command": "touch made.txt"})
+    m = matcher()
+    assert m.record(record_of(found), A, nested=False)
+    assert m.row(found) == found
+    assert "made-up reason" not in repr(found)  # the classifier's reason is never kept
+
+
+def test_text_that_only_looks_like_an_auto_mode_refusal_is_no_refusal(tmp_path):
+    """The opening inside a normal result, or later in an error's text, refuses nothing."""
+    ran = transcript(tmp_path, call("t1", "cat notes.txt"), result("t1", AUTO_REFUSAL, error=False))
+    failed = transcript(tmp_path, call("t2", "false"), result("t2", "Exit code 1\n" + AUTO_REFUSAL))
+    assert reader(tmp_path).read(ran) == [] and reader(tmp_path).read(failed) == []
+
+
 # -- the owner's queue ------------------------------------------------------------------------
 
 

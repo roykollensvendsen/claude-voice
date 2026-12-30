@@ -1,0 +1,5 @@
+[[rule]]
+name = "an auto mode refusal is read like any other"
+file = "src/claude_voice/denials.py"
+find = '^REFUSED = re\.compile\(r"Permission to use \(\\S\+\) has been denied\|" \+ re\.escape\(AUTO_MODE\)\)$'
+replace = 'REFUSED = re.compile(r"Permission to use (\S+) has been denied")'
