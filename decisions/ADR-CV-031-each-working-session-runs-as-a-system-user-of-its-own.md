@@ -169,3 +169,71 @@ shows its screen to the bridge; the start rule allows tmux only; with
 - [ADR-CV-029](ADR-CV-029-an-owner-switches-parts-of-the-bridge-off-in-the-settings.md),
   settings that narrow and settings that loosen
 - `docs/permissions.md`, "What later runs as the owner" and the push guard
+
+## Changes after the first review
+
+Quality's first review, at 3c4c1ee5 on 2026-12-30, asked for these. Where
+they differ from the text above, they win.
+
+1. **No shared users: one user, one role, from the first step.** Anything
+   one process of a system user can read, every other process of that user
+   can read too. That covers a file, a socket and another process's
+   environment. So no secret the bridge hands a session can tell apart two
+   sessions under one user. Point 10's sharing "per kind of role" is
+   withdrawn. Every role that moves gets its own user at once. The steps
+   now say only which roles move: one reviewer role, then reviewers and
+   architects, then builders. The bridge refuses to start a role as a user
+   whose row names another role, and logs it. Test: two roles started as
+   two users cannot file a claim, a hook record or a phone question as each
+   other, and starting a second role as a user already in use is refused.
+2. **Nothing of the owner's is open to others.** File permissions protect
+   only if nothing of the owner's is open to other users, and systems differ
+   on this. `users plan` and `users check` verify that these give no access
+   to other users, through the mode bits or an access list. That covers the
+   owner's home, the bridge's checkout, its settings, its store, the page
+   secret, the owner's logins, and the owner's temporary and scratch
+   folders. They also verify that no session's user is a member of any
+   group that one of these grants access to, the owner's own group
+   included. `[sessions] own_users` refuses to turn on while any check
+   fails, and `health` names the failing path and the step that fixes it.
+   Test: a session's user cannot list or read any of these paths.
+3. **A moved session cannot change its own rules.** A session's user owns
+   its home. So the rules for a moved session do not live there. They come
+   from Claude Code's managed settings, a file outside every home that only
+   an administrator can write and that Claude Code ranks above every other
+   setting. It holds the deny rules and the hooks that every session
+   already has, so the owner's own sessions keep the same rules they have
+   today. The owner installs the file with the rest of the plan (point 2 of
+   the decision). `users check` verifies that no session's user can write
+   it, or any folder above it, and that it holds exactly the rules the
+   bridge expects. A session's user can still write instruction files in
+   its own home. Those steer only that role's own next session, and the
+   ones kept in a repository are still reviewed through a pull request.
+4. **The start rule, by its real limits.** tmux runs whatever command it is
+   given. So a rule that allows only tmux still lets the bridge's user run
+   anything as a session's user. That is intended, because the owner is
+   above every session. The limits that matter are these. The rule is given
+   only to the bridge's user. It names only the `cv-` users as targets,
+   never the administrator and never the owner. It is checked with the
+   system's own syntax check before it is installed. The test for the start
+   rule checks each of these limits.
+5. **The owner's user never runs a session's code.** The owner's user can
+   read a session's home, but neither it nor the manager runs tools inside
+   a session's clone. That covers its repository hooks, its project
+   settings and its build scripts. git's list of trusted folders is never
+   widened to a session's home. The owner takes a session's work only
+   through the code host. The rule that others' code runs only in a sandbox
+   covers these clones too.
+6. **The owner's own sessions keep today's path.** A session the owner
+   starts by hand runs as the owner's user, and so does the owner's own
+   phone hook. Neither has a row on the new socket. Both keep today's path:
+   the socket in the owner's private runtime folder, checked as now. The new
+   socket refuses the owner's user, so the two paths never mix. Test: a
+   hand-started session's phone question still reaches the phone.
+7. **The plan stays short and is checked byte for byte.** Builders change
+   the code that prints the plan the owner runs with administrator rights.
+   So the plan is kept short enough to read in full. It prints the whole
+   start rule exactly, and no step is hidden behind a script it fetches.
+   `users check` compares the installed rule and the managed settings with
+   what the plan prints, byte for byte. A change to either is a change to
+   this record's build, reviewed as risky.
