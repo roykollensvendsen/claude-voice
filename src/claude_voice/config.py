@@ -76,7 +76,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from . import features
+from . import connect, features
 
 log = getLogger(__name__)
 FILE = Path("~/.config/claude-voice/config.toml")
@@ -362,6 +362,7 @@ class Config:
     refused_yes: bool = False  # [refused] yes_from_phone: whether the page's yes is taken
     recovery: Recovery = field(default_factory=lambda: Recovery())  # [recovery]: cv up --all (#627)
     features_off: frozenset[str] = frozenset()  # [features] off: groups switched off (ADR-CV-029)
+    connect: connect.Connect = field(default_factory=connect.Connect)  # [connect]: outside apps (ADR-CV-030)
 
     def __post_init__(self) -> None:
         # A role is placed by the org chart, so the roles go with it (ADR-CV-029's table). Done
@@ -446,7 +447,15 @@ def load(path: Path | None = FILE, own_clone: Path | None = None, env: Mapping[s
         _refused_yes(raw.get("refused")),
         _recovery(raw.get("recovery")),
         _features_off(raw.get("features")),
+        _connect(raw.get("connect")),
     )
+
+
+def _connect(raw: Any) -> connect.Connect:
+    try:
+        return connect.parse(raw)
+    except connect.ConnectError as exc:
+        raise ConfigError(str(exc)) from None
 
 
 def _board_url(raw: Any) -> str | None:

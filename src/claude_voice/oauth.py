@@ -17,7 +17,7 @@ import logging
 import math
 import secrets
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from urllib.parse import urlparse
 
@@ -36,6 +36,7 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, RedirectResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from .connect import CALLER_HERE, Connect
 from .page_secret import PageSecret
 from .store import Store
 
@@ -120,8 +121,11 @@ class OAuthProvider:
         static_token: str | None = None,
         access_ttl: int = ACCESS_TTL,
         page_secret: PageSecret | None = None,
+        connect: Connect | None = None,
     ) -> None:
         self.db = store.db
+        # The apps that may sign in from outside (ADR-CV-030); for now a refusal is only logged.
+        self.connect = connect or Connect()
         self.access_ttl = access_ttl
         self.db.executescript(SCHEMA)
         self.login_secret = login_secret
@@ -160,10 +164,19 @@ class OAuthProvider:
                 (client_info.client_name or "")[:NAME_KEPT],
                 ", ".join(sorted({urlparse(str(uri)).netloc for uri in client_info.redirect_uris or []})),
             )
+        self._report("registration", client_info, client_info.redirect_uris)
         with self.db:
             self.db.execute(
                 "INSERT OR REPLACE INTO oauth_clients VALUES(?,?)",
                 (client_info.client_id, client_info.model_dump_json()),
+            )
+
+    def _report(self, what: str, client: OAuthClientInformationFull, redirects: Sequence[object] | None) -> None:
+        """Log a sign-up or sign-in the list of apps would refuse, and let it through (report mode)."""
+        reason = self.connect.refusal([str(uri) for uri in redirects or []], CALLER_HERE.get())
+        if reason is not None:
+            log.warning(
+                "oauth %s would be refused (report only): %r, %s", what, (client.client_name or "")[:NAME_KEPT], reason
             )
 
     def _signed_in_apps(self) -> int:
@@ -184,6 +197,8 @@ class OAuthProvider:
         # RULE: a sign-in is refused while twenty are open
         if len(self._consents) >= MAX_OPEN_SIGN_INS:
             raise AuthorizeError("temporarily_unavailable", "Too many sign-ins are open; try again in ten minutes.")
+        # RULE: a sign-in returning to an address no longer allowed would be refused
+        self._report("sign-in", client, [params.redirect_uri])
         request_id = secrets.token_urlsafe(24)
         self._consents[request_id] = _PendingConsent(client, params, self.clock() + CONSENT_TTL)
         return f"{self.public_url}/oauth/consent?request={request_id}"

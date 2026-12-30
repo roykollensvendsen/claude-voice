@@ -1,0 +1,5 @@
+[[rule]]
+name = "a connect redirect that is not a whole https address stops the bridge"
+file = "src/claude_voice/connect.py"
+find = '^    if parts is None or parts\.scheme != "https" or not parts\.hostname or parts\.fragment:$'
+replace = '    if parts is None:'

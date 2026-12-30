@@ -1,0 +1,5 @@
+[[rule]]
+name = "a sign-in returning to an address no longer allowed would be refused"
+file = "src/claude_voice/oauth.py"
+find = '^        self\._report\("sign-in", client, \[params\.redirect_uri\]\)$'
+replace = '        pass'
