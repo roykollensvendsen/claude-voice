@@ -132,6 +132,13 @@ def test_who_a_call_is_from_is_read_from_where_it_came_from_and_its_trace():
     assert usage.client_of("100.101.102.103", None) == "claude_app"
 
 
+def test_a_call_from_this_computer_through_a_dual_stack_listener_is_labelled_as_from_here():
+    """It arrives as ::ffff:127.0.0.1 and is labelled as the bridge's doors judge it, by its IPv4 form."""
+    assert usage.client_of("::ffff:127.0.0.1", "ab12cd34ef56") == "voice_app"
+    assert usage.client_of("::ffff:127.0.0.1", None) is None
+    assert usage.client_of("::ffff:203.0.113.9", "ab12cd34ef56") == "claude_app"
+
+
 async def test_the_event_api_gives_the_plan_the_voice_estimate_and_each_sessions_context(bridge, tmp_path):
     _, app, store = bridge
     statusline(tmp_path / "statusline", "s1", NOW, context=40, limits=limits(30, 12))

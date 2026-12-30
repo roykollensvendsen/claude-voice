@@ -15,13 +15,14 @@ No dollar figure is passed on: on a subscription it is notional.
 
 from __future__ import annotations
 
-import ipaddress
 import json
 import math
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+
+from .tailnet import ip_of
 
 STATUSLINE_DIR = Path("~/.local/state/claude-voice/statusline")
 PLAN_LABEL = "includes chat and voice; as of the last answer"
@@ -110,11 +111,8 @@ def client_of(address: str, trace: str | None) -> str | None:
     """Who a call is from, as far as voice goes: the Claude app reaches the bridge from
     elsewhere; the voice app calls from this computer with a trace id; anything else
     from this computer is not voice."""
-    try:
-        here = ipaddress.ip_address(address).is_loopback
-    except ValueError:
-        here = False
-    if not here:
+    ip = ip_of(address)  # a mapped address by its IPv4 form, as the bridge's doors judge it
+    if ip is None or not ip.is_loopback:
         return "claude_app"
     return "voice_app" if trace else None
 
