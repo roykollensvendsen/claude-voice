@@ -238,7 +238,7 @@ The bridge logs the same lines as warnings when it starts, and starts anyway.
 
 ```console
 $ env -u ANTHROPIC_API_KEY -u CLAUDE_VOICE_TOKEN CLAUDE_VOICE_ROOT=src claude-voice serve --transport http
-claude-voice: CLAUDE_VOICE_TOKEN must be set to serve over HTTP. Make one with `export CLAUDE_VOICE_TOKEN=$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')`.
+claude-voice: CLAUDE_VOICE_TOKEN must be set to serve over HTTP. Make one with `export CLAUDE_VOICE_TOKEN=$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')`. The bridge and the phone hook read it from ~/.config/claude-voice/env; a session the bridge starts is given none, so inside one this check fails while the bridge is fine.
 ```
 
 With a secret it listens on `http://127.0.0.1:8811/mcp`:
