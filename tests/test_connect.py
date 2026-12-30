@@ -67,6 +67,11 @@ def test_loopback_is_allowed_only_for_a_registration_from_this_computer(tmp_path
     # Through the public address, a loopback return address is refused even with loopback listed.
     assert listed.refusal([uri], here=False) is not None
     assert listed.refusal(["http://127.0.0.1.example.invalid/back"], here=True) is not None
+    # The host is the one the address really names, and an address with a user part is not loopback.
+    assert listed.refusal(["http://[::1]:6274/oauth/callback"], here=True) is None
+    assert listed.refusal(["http://LOCALHOST:9/back"], here=True) is None
+    assert listed.refusal(["http://127.0.0.1:80@app.example.invalid/back"], here=True) is not None
+    assert listed.refusal(["http://someone@127.0.0.1:6274/back"], here=True) is not None
 
 
 @pytest.mark.parametrize("names", ['["nobody"]', '[""]', '["claude", "nobody"]'])

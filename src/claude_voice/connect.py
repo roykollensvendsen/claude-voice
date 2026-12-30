@@ -19,7 +19,7 @@ from urllib.parse import urlsplit
 CLAUDE_REDIRECT = "https://claude.ai/api/mcp/auth_callback"
 FROM_MODES = ("report", "enforce")
 APP_KEYS = {"name", "redirect", "from", "from_mode"}
-LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
+LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}  # as urlsplit gives the host: lower case, no brackets
 
 #: Whether the request being served comes from this computer, judged by the connection's own
 #: address. A middleware sets it for each request, since registration is not handed one.
@@ -63,9 +63,10 @@ def _host(uri: str) -> str:
 
 
 def _loopback_uri(uri: str) -> bool:
+    """Whether `uri` returns to this computer, judged by the host the address really names. An
+    address that carries a user part is never loopback."""
     parts = urlsplit(uri)
-    host = (parts.netloc.rsplit(":", 1)[0] if not parts.netloc.endswith("]") else parts.netloc).lower()
-    return parts.scheme in ("http", "https") and host in LOOPBACK_HOSTS
+    return parts.scheme in ("http", "https") and "@" not in parts.netloc and parts.hostname in LOOPBACK_HOSTS
 
 
 def _allows(app: App, uri: str, here: bool) -> bool:
