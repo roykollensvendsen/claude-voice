@@ -1,5 +1,5 @@
 [[rule]]
 name = "with the org chart off the roles are off too"
 file = "src/claude_voice/config.py"
-find = '^    return features\.with_those_it_takes\(off\)$'
-replace = '    return frozenset(off)'
+find = '^        self\.features_off = features\.with_those_it_takes\(self\.features_off\)$'
+replace = '        pass'

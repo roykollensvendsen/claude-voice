@@ -445,8 +445,13 @@ def test_with_the_org_chart_off_the_roles_are_off_too(tmp_path):
     assert org_off.features_off == frozenset({"org", "roles"})
     assert role_start.table(org_off, None) == {}
     assert server._door_path(tmp_path / "claims.sock", org_off.features_off) is None
+    # A Config built in code, not read from a file, takes the roles off with the chart too.
+    built = replace(loaded(tmp_path / "org", ""), features_off=frozenset({"org"}))
+    assert built.features_off == frozenset({"org", "roles"})
+    assert role_start.table(built, None) == {}
     # The control: roles off alone keeps the org chart on.
     assert loaded(tmp_path / "roles", ROLES_OFF).features_off == frozenset({"roles"})
+    assert replace(built, features_off=frozenset({"roles"})).features_off == frozenset({"roles"})
 
 
 async def test_with_roles_off_the_claims_door_never_opens(tmp_path):
@@ -486,13 +491,13 @@ async def test_with_roles_off_a_session_that_is_no_role_still_starts(tmp_path):
 
 
 async def test_with_the_org_chart_off_the_voice_and_the_page_have_no_chart(tmp_path):
-    """The org chart is a group of its own, apart from the roles: off, it has no tool, no rule
-    and no route; roles still start."""
+    """The org chart is a group of its own: off, it has no tool, no rule and no route, and the
+    roles it places go off with it."""
     group = features.groups()["org"]
     assert group.tools == {"org_chart"} and group.rules == {"who_handles_what"}
     built, app = paged(tmp_path, frozenset({"org"}))
     names, instructions, *_ = await looked_at(built, seconds=0.1)
-    assert "org_chart" not in names and "start_role" in names
+    assert "org_chart" not in names and "start_role" not in names
     assert server.DEFAULT_RULES["who_handles_what"] not in instructions
     async with page(app) as c:
         chart = await c.get("/api/v1/org", headers=BEARER)

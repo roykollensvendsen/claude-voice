@@ -45,10 +45,12 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 - A sixth group, `roles`, can be switched off. Then no role starts by any path: not by
   `start_role`, the phone page, a resume or `cv up`. The claims tool is gone, the claims door
   never opens, and the watchers of roles tell no one. No session placed as a manager is told
-  of a waiting question; the voice still is. Other sessions still start.
+  of a waiting question; the voice still is. Other sessions still start. `[sessions]
+  max_workers` limits only builder roles, so with roles off it has no effect.
 - A seventh group, `org`, can be switched off: then the voice has no `org_chart` tool and no
   rule to call it, and the page's org chart routes answer that they are switched off. A role is
-  placed by the chart, so `roles` goes off with it. Roles off alone keep the chart.
+  placed by the chart, so `roles` goes off with it, however the settings are built. Roles off
+  alone keep the chart.
 - An eighth group, `inner_sessions`, can be switched off. Then no session runs inside the
   bridge: the tools that start, attach, task, recap, approve and close one are gone, and so are
   the voice's lines on how to use them. Sessions in a terminal are listed and messaged as before.
