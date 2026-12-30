@@ -225,6 +225,9 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `claude-voice check --transport http` run inside a session the bridge started fails the secret
+  check, since such a session is given no secret. Its fix now says so, and names the env file the
+  bridge and the phone hook read the secret from.
 - A clone checked out with CRLF line endings, as Git for Windows does by default, no longer
   reads to an update as full of local changes. Every text file now checks out with LF, set in
   the repository's own `.gitattributes` (#691).

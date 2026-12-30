@@ -236,6 +236,18 @@ def test_a_short_or_missing_secret_says_how_to_make_one(tmp_path, capsys):
     assert "secrets.token_urlsafe(32)" in capsys.readouterr().err
 
 
+def test_a_missing_secret_names_the_file_the_bridge_reads_it_from(tmp_path, capsys):
+    """Inside a session the bridge started there is no secret in the environment, on purpose; the fix
+    says where the bridge and the phone hook find it, so the failing line does not mislead."""
+    import json
+
+    main(["check", "--json", "--transport", "http"], env=env(tmp_path), serve=Recorder(), login=signed_in)
+    secret = {c["name"]: c for c in json.loads(capsys.readouterr().out)["checks"]}["secret"]
+    assert secret["ok"] is False
+    assert "~/.config/claude-voice/env" in secret["fix"] and "phone hook" in secret["fix"]
+    assert "a session the bridge starts" in secret["fix"]
+
+
 def test_check_can_answer_in_json_for_an_assistant_doing_the_setup(tmp_path, capsys):
     import json
 
