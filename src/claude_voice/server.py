@@ -100,6 +100,7 @@ from . import (
     worker_cap,
 )
 from .approvals import ApprovalBroker, ApprovalNotFound
+from .connect import Connect
 from .grants import Grants
 from .harness.claude_code import ClaudeCode
 from .metrics import METRICS
@@ -261,6 +262,8 @@ class Config:
     ui_origins: list[str] = field(default_factory=list)
     ui_dir: Path | None = None
     proof: bool = False  # a bridge for a test or a proof, which starts no plugins
+    # The apps that may sign in from outside, from the settings file the start already read.
+    connect: Connect = field(default_factory=Connect)
 
 
 #: Where the bridge and the phone hook read the secret. A session the bridge starts has none in its
@@ -365,7 +368,7 @@ def load_config(env: Mapping[str, str], transport: str) -> Config:
     if transport == "http":
         _check_the_token(cfg.token)
     try:
-        config.load(config.FILE, own_clone=roles.own_clone(), env=env)
+        cfg.connect = config.load(config.FILE, own_clone=roles.own_clone(), env=env).connect
     except config.ConfigError as exc:
         # RULE: settings that cannot be read stop the bridge in one line before it starts
         raise ConfigError(str(exc)) from None
@@ -3771,7 +3774,7 @@ def serve_forever(cfg: Config) -> None:
         static_token=token,
         access_ttl=cfg.access_ttl,
         page_secret=page_secret.PageSecret(page_secret.PAGE_SECRET.expanduser()),
-        connect=config.load(config.FILE, own_clone=roles.own_clone()).connect,
+        connect=cfg.connect,
     )
     allowed = ", ".join(oauth.connect.names()) or "none"
     log.info("connect: apps that may sign in from outside: %s (report only)", allowed)
