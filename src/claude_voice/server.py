@@ -22,7 +22,6 @@ from collections.abc import Awaitable, Callable, Coroutine, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
-from types import MappingProxyType
 from typing import Annotated, Any
 
 from claude_agent_sdk import SDKSessionInfo
@@ -904,7 +903,6 @@ def build_server(
     # What a resume through start_role reads and runs, as cv up does. None: this machine.
     resume_machine: Callable[[], role_up.Machine] | None = None,
 ) -> MCPServer:
-    arguments = MappingProxyType(dict(locals()))  # as passed, for the Bridge record below
     auth = None
     if oauth is not None:
         auth = AuthSettings(
@@ -1043,7 +1041,7 @@ def build_server(
 
     in_flight: set[asyncio.Future[Any]] = set()  # the bridge's own deliveries still under way
     # What every part shares, in one record (ADR-CV-026, step 0). No tool reads it yet.
-    shared = Bridge(manager, claude, watcher, replies, tree, repos, looking, in_flight, arguments)
+    shared = Bridge(manager, claude, watcher, replies, tree, repos, looking, in_flight)
     # the session a yes is for hears it; reachable is defined further down, and read at each yes
     told = _session_teller(lambda: reachable(), deliver, manager_delivery_seconds, in_flight)
     yes_on = _page_yes(oauth, watcher, repos.refused_yes)
