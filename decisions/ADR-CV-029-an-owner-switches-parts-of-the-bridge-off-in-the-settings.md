@@ -343,3 +343,42 @@ from the text above, they win.
     and renames one. It also says when a start waits on a question, such as
     whether to trust a folder. The bridge then tells the voice that the
     start is waiting and why. It never answers that question itself.
+
+## Changes after the review of points 10 to 16
+
+Quality's review, at e17b0c8f on 2026-12-31, asked for these. Where they
+differ from the text above, they win.
+
+17. **The prompt routes stay outside every group. Point 10 is withdrawn.**
+    The hook opens two kinds of prompt through `/api/v1/prompts`: a
+    question and an approval. Batch 23b (#704) recorded a departure from
+    point 5, which the manager agreed. With `questions` off, an approval is
+    not a question, so it is still held for the phone. That is the safer
+    choice, because the phone still sees every permission box. Point 10
+    would have taken approvals off the phone with the routes, and so it is
+    withdrawn. The routes belong to no group. With `questions` off they
+    refuse only a question, as they do today, and the hook then steps aside
+    to the session's own prompt. An approval is held for the phone as
+    before. Test: with `questions` off, an approval still reaches the phone
+    and waits there, and a question does not.
+18. **A prompt is held only while something can answer it.** A question
+    can be answered on the page, or by voice through `questions`. An
+    approval can be answered only on the page, because the voice never
+    answers a box that a session's hook holds. So the bridge holds a
+    question only while `questions` is on. It holds an approval only while
+    `page` is on. When nothing can answer a kind, the routes tell the hook
+    not to wait, and the hook steps aside to the session's own prompt, as
+    with `questions` off. With `page` off and `questions` on, questions
+    are answered by voice alone, and approvals go to the terminal. Test:
+    with `page` off, an approval is not held, and a question is held and
+    can be answered by voice.
+19. **Point 15 covers every kind.** If the groups that are off leave a
+    kind of prompt with nothing to answer it, and the launcher's sessions
+    have no terminal, the bridge stops at start. That holds for a question
+    with `questions` off, and for an approval with `page` off. The words
+    name the groups and the kind of prompt that would reach nobody.
+20. **The callers the in-use check looks for.** Before `page` is built,
+    each route in point 11 is checked for these callers: the phone hook,
+    the session hook, the companion app, the `check` and `update` commands
+    of the command line, and the clients the event API documents. The pull
+    request lists what it found for each caller, and where any route went.
