@@ -81,6 +81,17 @@ def test_a_background_step_named_by_anything_but_plain_text_is_refused(tmp_path)
         tool_surface.background_steps(tmp_path)
 
 
+def test_losing_one_of_two_background_steps_with_the_same_name_is_seen(tmp_path):
+    """Two steps may share a name; losing one of them must still change what the surface holds."""
+    step = "with background_step('look', failures):\n    pass\n"
+    (tmp_path / "one.py").write_text(step, encoding="utf-8", newline="")
+    (tmp_path / "two.py").write_text(step, encoding="utf-8", newline="")
+    both = tool_surface.background_steps(tmp_path)
+    assert both == ["background_step: look", "background_step: look"]
+    (tmp_path / "two.py").write_text("", encoding="utf-8", newline="")
+    assert tool_surface.background_steps(tmp_path) != both
+
+
 def test_two_dumps_of_the_same_code_have_the_same_sum(surface):
     assert dumped()[1] == surface[1]
     assert re.fullmatch(r"[0-9a-f]{64}", surface[1])
