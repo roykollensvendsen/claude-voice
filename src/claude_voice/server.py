@@ -1041,7 +1041,16 @@ def build_server(
 
     in_flight: set[asyncio.Future[Any]] = set()  # the bridge's own deliveries still under way
     # What every part shares, in one record (ADR-CV-026, step 0). No tool reads it yet.
-    shared = Bridge(manager, claude, watcher, replies, tree, repos, looking, in_flight)
+    shared = Bridge(
+        manager=manager,
+        claude=claude,
+        watcher=watcher,
+        replies=replies,
+        tree=tree,
+        repos=repos,
+        looking=looking,
+        in_flight=in_flight,
+    )
     # the session a yes is for hears it; reachable is defined further down, and read at each yes
     told = _session_teller(lambda: reachable(), deliver, manager_delivery_seconds, in_flight)
     yes_on = _page_yes(oauth, watcher, repos.refused_yes)
