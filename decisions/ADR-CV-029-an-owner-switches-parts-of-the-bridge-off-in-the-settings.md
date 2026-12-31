@@ -276,3 +276,70 @@ they differ from the text above, they win.
 9. **Where the owner's seeing is recorded.** The manager notes on the pull
    request, with the date, that the owner has seen the record. That note,
    with quality's agreement, makes the record Accepted.
+
+## Changes after the fork's reply
+
+The fork's owner answered on #697 on 2026-12-29. These follow from that
+answer and from what the first group pull requests built. Each one is
+something the core already has, so the table may take it. Where they differ
+from the text above, they win.
+
+10. **Questions keep their routes.** The routes through which a session's
+    hook opens a question, waits for its answer and closes it belong to
+    `questions`: `/api/v1/prompts`, with its `wait`, `close` and answer
+    routes. They have been in no group so far. With `questions` off they
+    answer that the group is switched off, and the hook steps aside to the
+    session's own prompt, as point 5 says. So an owner who keeps
+    `questions` keeps these routes, whatever else is off.
+11. **A new group, `page`: the phone page and its views.** It holds the
+    page itself (`/ui`, and `/` that leads to it), and the routes only the
+    page and its views use: `/api/v1/sessions` with its `output`,
+    `pending`, `prs`, `detail` and `focus` routes, and `/api/v1/whoami`,
+    `/api/v1/events`, `/api/v1/settings`, `/api/v1/doctor`,
+    `/api/v1/usage`, `/api/v1/update` and `/api/v1/update/changes`,
+    `/api/v1/health/software`, `/api/v1/work`, `/api/v1/bridge`, the
+    `/api/v1/activity` routes and the `/api/v1/calls` routes. A route
+    another group already holds stays in that group. So the routes of
+    `chosen_session`, `roles`, `org`, `refused` and `questions` go with
+    their own group, not with `page`.
+    - **Signing in stays outside.** `/api/v1/signin`, `/api/v1/signout`,
+      the OAuth routes and the consent page are parts of a safeguard, and
+      no group holds them. With `page` off they still answer, and a signed-in
+      page cookie can reach only the routes that are still on.
+    - **The call log stays.** The `/api/v1/calls` routes only show the log.
+      With `page` off the bridge keeps writing it, as the safeguard says.
+    - **A route the build finds in use elsewhere stays out.** Before `page`
+      is built, each route above is checked for a caller other than the
+      page, such as a hook or the companion app. A route with one leaves
+      this list, and the pull request says where it went.
+12. **A new group, `summaries`.** It holds `refresh_session_summary`, which
+    asks a model for a summary, and the page's route for one,
+    `/api/v1/sessions/{session}/summary`. It also holds any watcher that
+    makes summaries without being asked, and the build lists each one. The
+    tool leaves `[core]`. With `summaries` off, no fresh summary is made and
+    no model is asked. Views show whatever summary they already hold.
+13. **The sessions file is not a group.** The fork named "the sessions file"
+    among what it switches off. If that is the recovery file of ADR-CV-019,
+    it belongs to the launcher, not to a group. A launcher that can bring
+    sessions back writes it, and one that cannot writes none and says so.
+    Until the launcher seam is built, tmux writes it as today. The fork is
+    asked to confirm which file it meant. A different file gets its own
+    answer.
+14. **The local port is not a group.** The HTTP listener carries the public
+    address, signing in, the page, the hooks' questions and the refused
+    queue. Switching it off changes how the bridge is reached, not which
+    parts it offers, and it would leave safeguards with no path. It is left
+    for later in [`deferred.md`](deferred.md). If it comes, it is a key of
+    its own with its own record.
+15. **A question with nowhere to go stops the bridge.** A launcher says
+    whether its sessions have a terminal. With `questions` off and a
+    launcher whose sessions have none, a permission request would reach
+    nobody. That combination stops the bridge at start, and the words name
+    both. With `questions` on, such a request reaches the phone as today.
+    The test of the launcher seam covers this.
+16. **What the launcher seam also does.** The fork resumes sessions more
+    often than it starts them, renames them, and sees starts that wait on a
+    question before the session begins. So the seam also resumes a session
+    and renames one. It also says when a start waits on a question, such as
+    whether to trust a folder. The bridge then tells the voice that the
+    start is waiting and why. It never answers that question itself.
