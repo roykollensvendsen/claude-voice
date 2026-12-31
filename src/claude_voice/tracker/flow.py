@@ -58,9 +58,7 @@ def pr_column(work: dict[str, Any], now: str | None, stamps: Sequence[Verdict], 
 def _reviewed(work: dict[str, Any], stamps: Sequence[Verdict], owner_merges: Sequence[str]) -> str:
     """Where an open, ready pull request stands in review, from the verdicts at its head."""
     head = [v for v in stamps if v.head == work.get("headRefOid")]
-    # RULE: two files with the same reviewer count once
-    approved = {v.by for v in head if v.verdict == "approve"}
-    stamped = len(approved) >= (1 if tier(stamps) == "low" else 2)
+    stamped = _stamped(head, stamps)
     state = checks(work)
     if any(v.verdict == "changes" for v in head) or (stamped and state == "failed"):
         return "changes"
@@ -70,6 +68,13 @@ def _reviewed(work: dict[str, Any], stamps: Sequence[Verdict], owner_merges: Seq
     if head:
         return "reviewing"
     return "review"
+
+
+def _stamped(head: Sequence[Verdict], stamps: Sequence[Verdict]) -> bool:
+    """Whether enough reviewers approved the head: one for a low-risk change, else two."""
+    # RULE: two files with the same reviewer count once
+    approved = {v.by for v in head if v.verdict == "approve"}
+    return len(approved) >= (1 if tier(stamps) == "low" else 2)
 
 
 def issue_column(work: dict[str, Any], now: str | None, owner: str) -> str:
@@ -82,10 +87,15 @@ def issue_column(work: dict[str, Any], now: str | None, owner: str) -> str:
     # RULE: an open issue someone has taken is in progress
     if (work.get("assignees") or {}).get("totalCount"):
         return "progress"
-    author = (work.get("author") or {}).get("login")
     # RULE: an unassigned issue that was in progress goes back to to do
     if now in ("todo", "progress"):
         return "todo"
+    return _untaken(work, now, owner)
+
+
+def _untaken(work: dict[str, Any], now: str | None, owner: str) -> str:
+    """Where an open issue nobody has taken sits: waiting on the owner, or the backlog."""
+    author = (work.get("author") or {}).get("login")
     answered = any((c.get("author") or {}).get("login") == owner for c in work["comments"]["nodes"])
     if author != owner and not work["labels"]["totalCount"] and not answered:
         return "waiting"
