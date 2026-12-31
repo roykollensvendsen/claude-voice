@@ -4,7 +4,8 @@
     python scripts/tool_surface.py check BASE HEAD    # each move commit's sum against its parent's
 
 The surface is every tool, resource, prompt and web route of a bridge built in this process from
-the made-up settings in tests/fixtures/tool_surface. Its home and state folders are a fresh
+the made-up settings in tests/fixtures/tool_surface, and the name of each background step its
+code runs. Its home and state folders are a fresh
 temporary folder, it binds no port, and its one plugin is answered in memory, so no plugin
 process starts. A dump goes to standard output only and is never written to a file.
 
@@ -17,6 +18,7 @@ the checkout it runs from, so a commit that changes neither still compares like 
 from __future__ import annotations
 
 import argparse
+import ast
 import asyncio
 import hashlib
 import io
@@ -134,7 +136,40 @@ async def listed(server: Any) -> dict[str, Any]:
             "resource_templates": _plain((await c.list_resource_templates()).resource_templates),
             "prompts": _plain((await c.list_prompts()).prompts),
         }
-    return {"instructions": server.instructions, "routes": web_routes(server), **offered}
+    import claude_voice
+
+    steps = background_steps(Path(claude_voice.__file__).parent)
+    return {"instructions": server.instructions, "routes": web_routes(server), "background_steps": steps, **offered}
+
+
+#: The helpers each background step is named through, by the text it passes first.
+STEP_NAMERS = ("background_step", "log_failure")
+
+
+def _namer(call: ast.Call) -> str | None:
+    func = call.func
+    name = func.id if isinstance(func, ast.Name) else func.attr if isinstance(func, ast.Attribute) else None
+    return name if name in STEP_NAMERS else None
+
+
+def background_steps(package: Path) -> list[str]:
+    """Each background step the bridge's code names, read from its source and never run.
+
+    Running the start-up step would start the bridge's real work, so the names are read from
+    every call to a helper in STEP_NAMERS. Each file in the package is read, so a step keeps its
+    place in the surface wherever a later move puts it.
+    """
+    found = set()
+    for path in sorted(package.rglob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"), filename=str(path))):
+            if not isinstance(node, ast.Call) or not (namer := _namer(node)):
+                continue
+            first = node.args[0] if node.args else None
+            # RULE: a background step named by anything but plain text is refused
+            if not (isinstance(first, ast.Constant) and isinstance(first.value, str)):
+                raise RuntimeError(f"{path.name}:{node.lineno} names a background step by other than plain text")
+            found.add(f"{namer}: {first.value}")
+    return sorted(found)
 
 
 def web_routes(server: Any) -> list[list[Any]]:
