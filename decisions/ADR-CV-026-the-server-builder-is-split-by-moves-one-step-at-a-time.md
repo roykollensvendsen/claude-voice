@@ -5,6 +5,8 @@
 Proposed 2026-12-07, from the architect's sketch. No step starts until the
 architect has reviewed this record and the owner has seen the plan.
 
+Accepted 2026-12-31: the architect reviewed it and the owner accepted the plan.
+
 ## Context
 
 One function builds the whole bridge server: `build_server` in
