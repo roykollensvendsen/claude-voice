@@ -276,3 +276,109 @@ they differ from the text above, they win.
 9. **Where the owner's seeing is recorded.** The manager notes on the pull
    request, with the date, that the owner has seen the record. That note,
    with quality's agreement, makes the record Accepted.
+
+## Changes after the fork's reply
+
+The fork's owner answered on #697 on 2026-12-29. These follow from that
+answer and from what the first group pull requests built. Each one is
+something the core already has, so the table may take it. Where they differ
+from the text above, they win.
+
+10. **Questions keep their routes.** The routes through which a session's
+    hook opens a question, waits for its answer and closes it belong to
+    `questions`: `/api/v1/prompts`, with its `wait`, `close` and answer
+    routes. They have been in no group so far. With `questions` off they
+    answer that the group is switched off, and the hook steps aside to the
+    session's own prompt, as point 5 says. So an owner who keeps
+    `questions` keeps these routes, whatever else is off.
+11. **A new group, `page`: the phone page and its views.** It holds the
+    page itself (`/ui`, and `/` that leads to it), and the routes only the
+    page and its views use: `/api/v1/sessions` with its `output`,
+    `pending`, `prs`, `detail` and `focus` routes, and `/api/v1/whoami`,
+    `/api/v1/events`, `/api/v1/settings`, `/api/v1/doctor`,
+    `/api/v1/usage`, `/api/v1/update` and `/api/v1/update/changes`,
+    `/api/v1/health/software`, `/api/v1/work`, `/api/v1/bridge`, the
+    `/api/v1/activity` routes and the `/api/v1/calls` routes. A route
+    another group already holds stays in that group. So the routes of
+    `chosen_session`, `roles`, `org`, `refused` and `questions` go with
+    their own group, not with `page`.
+    - **Signing in stays outside.** `/api/v1/signin`, `/api/v1/signout`,
+      the OAuth routes and the consent page are parts of a safeguard, and
+      no group holds them. With `page` off they still answer, and a signed-in
+      page cookie can reach only the routes that are still on.
+    - **The call log stays.** The `/api/v1/calls` routes only show the log.
+      With `page` off the bridge keeps writing it, as the safeguard says.
+    - **A route the build finds in use elsewhere stays out.** Before `page`
+      is built, each route above is checked for a caller other than the
+      page, such as a hook or the companion app. A route with one leaves
+      this list, and the pull request says where it went.
+12. **A new group, `summaries`.** It holds `refresh_session_summary`, which
+    asks a model for a summary, and the page's route for one,
+    `/api/v1/sessions/{session}/summary`. It also holds any watcher that
+    makes summaries without being asked, and the build lists each one. The
+    tool leaves `[core]`. With `summaries` off, no fresh summary is made and
+    no model is asked. Views show whatever summary they already hold.
+13. **The sessions file is not a group.** The fork named "the sessions file"
+    among what it switches off. If that is the recovery file of ADR-CV-019,
+    it belongs to the launcher, not to a group. A launcher that can bring
+    sessions back writes it, and one that cannot writes none and says so.
+    Until the launcher seam is built, tmux writes it as today. The fork is
+    asked to confirm which file it meant. A different file gets its own
+    answer.
+14. **The local port is not a group.** The HTTP listener carries the public
+    address, signing in, the page, the hooks' questions and the refused
+    queue. Switching it off changes how the bridge is reached, not which
+    parts it offers, and it would leave safeguards with no path. It is left
+    for later in [`deferred.md`](deferred.md). If it comes, it is a key of
+    its own with its own record.
+15. **A question with nowhere to go stops the bridge.** A launcher says
+    whether its sessions have a terminal. With `questions` off and a
+    launcher whose sessions have none, a permission request would reach
+    nobody. That combination stops the bridge at start, and the words name
+    both. With `questions` on, such a request reaches the phone as today.
+    The test of the launcher seam covers this.
+16. **What the launcher seam also does.** The fork resumes sessions more
+    often than it starts them, renames them, and sees starts that wait on a
+    question before the session begins. So the seam also resumes a session
+    and renames one. It also says when a start waits on a question, such as
+    whether to trust a folder. The bridge then tells the voice that the
+    start is waiting and why. It never answers that question itself.
+
+## Changes after the review of points 10 to 16
+
+Quality's review, at e17b0c8f on 2026-12-31, asked for these. Where they
+differ from the text above, they win.
+
+17. **The prompt routes stay outside every group. Point 10 is withdrawn.**
+    The hook opens two kinds of prompt through `/api/v1/prompts`: a
+    question and an approval. Batch 23b (#704) recorded a departure from
+    point 5, which the manager agreed. With `questions` off, an approval is
+    not a question, so it is still held for the phone. That is the safer
+    choice, because the phone still sees every permission box. Point 10
+    would have taken approvals off the phone with the routes, and so it is
+    withdrawn. The routes belong to no group. With `questions` off they
+    refuse only a question, as they do today, and the hook then steps aside
+    to the session's own prompt. An approval is held for the phone as
+    before. Test: with `questions` off, an approval still reaches the phone
+    and waits there, and a question does not.
+18. **A prompt is held only while something can answer it.** A question
+    can be answered on the page, or by voice through `questions`. An
+    approval can be answered only on the page, because the voice never
+    answers a box that a session's hook holds. So the bridge holds a
+    question only while `questions` is on. It holds an approval only while
+    `page` is on. When nothing can answer a kind, the routes tell the hook
+    not to wait, and the hook steps aside to the session's own prompt, as
+    with `questions` off. With `page` off and `questions` on, questions
+    are answered by voice alone, and approvals go to the terminal. Test:
+    with `page` off, an approval is not held, and a question is held and
+    can be answered by voice.
+19. **Point 15 covers every kind.** If the groups that are off leave a
+    kind of prompt with nothing to answer it, and the launcher's sessions
+    have no terminal, the bridge stops at start. That holds for a question
+    with `questions` off, and for an approval with `page` off. The words
+    name the groups and the kind of prompt that would reach nobody.
+20. **The callers the in-use check looks for.** Before `page` is built,
+    each route in point 11 is checked for these callers: the phone hook,
+    the session hook, the companion app, the `check` and `update` commands
+    of the command line, and the clients the event API documents. The pull
+    request lists what it found for each caller, and where any route went.
