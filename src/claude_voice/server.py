@@ -111,8 +111,9 @@ from .serve import news_watch, refusal_watch
 from .serve import stalled_watch as stalled_watch_step  # `stalled_watch` names a build_server argument
 from .serve import stuck_watch as stuck_watch_step  # `stuck_watch` names a build_server argument
 from .serve.bridge import Bridge
+from .serve.session_index import SessionIndex
 from .sessions import SessionBusy, SessionClosed, SessionManager
-from .store import SessionNotFound, Store
+from .store import Store
 from .terminals import NOT_LOCAL, Terminals
 from .transcript_files import PROJECTS_DIR, project_folder, transcript_path
 from .tree import SessionTree
@@ -391,7 +392,6 @@ def _parse_cursor(cursor: str | None) -> tuple[int | None, int | None, int | Non
 
 REMOTE_ID = re.compile(r"session_[A-Za-z0-9]+")
 SIMPLE_FOLDER = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")  # a new project folder: one plain name
-SPOKEN_NUMBER = fleet.SPOKEN_NUMBER  # a session named by its short number
 
 
 def app_url(bridge_session_id: Any) -> str | None:
@@ -1200,38 +1200,18 @@ def build_server(
         mcp.custom_route("/oauth/consent", methods=["GET"])(oauth.consent_page)
         mcp.custom_route("/oauth/consent", methods=["POST"])(oauth.consent_submit)
     store = manager.store
-
-    def by_number(session: str) -> str:
-        """`session`, or the id of the session its number names: "3", "nr 3", "nummer 3"."""
-        match = SPOKEN_NUMBER.fullmatch(str(session).strip())
-        if not match:
-            return session
-        return store.session_by_number(int(match.group(1))) or session
-
-    def known(session_id: str) -> str:
-        """Resolve a bridge session id, or a Claude session id the bridge has adopted,
-        to the bridge's id. Explain when it is a terminal session the bridge never saw."""
-        session_id = by_number(session_id)
-        try:
-            return store.get_session(session_id)["id"]
-        except SessionNotFound:
-            pass
-        adopted = [s for s in store.list_sessions(limit=1000) if s["claude_session_id"] == session_id]
-        open_ = [s for s in adopted if s["status"] != "closed"]
-        if open_:
-            return open_[0]["id"]
-        running = renames.find(live_sessions(), session_id) is not None
-        # RULE: a closed bridge record never stands in for a session running now
-        if adopted and not running:
-            return adopted[0]["id"]
-        if running:
-            raise ToolError(
-                f"{session_id} is a Claude Code session running on this machine (in a "
-                "terminal or in the background), not one this bridge has open. "
-                "Use read_session_output to read it, message_active_session to talk to it, or "
-                "attach_conversation to work on a copy of its conversation."
-            )
-        raise ToolError(f"No session with id {session_id}")
+    # How a tool finds the session it is named (ADR-CV-026, step 1); org_now is defined below.
+    index = SessionIndex(
+        shared,
+        projects_dir=projects_dir,
+        conversations=conversations,
+        rename=renamed,
+        org_now=lambda: org_now(),  # late-bound: org_now is defined further down, so not org_now=org_now
+    )
+    by_number, known, under_root = index.by_number, index.known, index.under_root
+    live_sessions, moved_to, running = index.live_sessions, index.moved_to, index.running
+    where_and_name, reachable, named = index.where_and_name, index.reachable, index.named
+    named_for_voice, find_live = index.named_for_voice, index.find_live
 
     @tool(annotations=READ_ONLY)
     def list_projects(query: str | None = None) -> dict[str, Any]:
@@ -2301,18 +2281,6 @@ def build_server(
         except SessionBusy as exc:
             raise ToolError(str(exc)) from None
 
-    def under_root(cwd: str | None) -> str | None:
-        """Project name relative to the root, or None if the folder is outside it."""
-        if not cwd:
-            return None
-        try:
-            return str(manager.resolve_project(cwd).relative_to(manager.root))
-        except ValueError:
-            return None
-
-    def live_sessions() -> list[dict[str, Any]]:
-        return renamed(claude.rows())
-
     @tool(annotations=READ_ONLY)
     def list_active_sessions() -> dict[str, Any]:
         """Claude Code sessions running on this machine now, busy or waiting for input.
@@ -2323,49 +2291,6 @@ def build_server(
         numbers = local_numbers([str(r["claude_session_id"]) for r in rows])
         # RULE: every list of sessions shows the number the page shows
         return {"sessions": [{**r, "number": numbers.get(str(r["claude_session_id"]))} for r in rows]}
-
-    def moved_to(d: dict[str, Any]) -> dict[str, Any] | None:
-        """Where a running session's conversation went, if Claude Code continued it elsewhere."""
-        new = transcripts.continued_in(str(d.get("sessionId")), str(d.get("cwd")), projects_dir)
-        if not new:
-            return None
-        name = next((x.get("name") for x in live_sessions() if x.get("sessionId") == new), None)
-        return {"id": new, "name": name}
-
-    def running() -> list[dict[str, Any]]:
-        managed = {
-            s["claude_session_id"]
-            for s in store.list_sessions(limit=1000)
-            if s["claude_session_id"] and s["status"] != "closed"
-        }
-        now_ms = manager.clock() * 1000
-        sessions = []
-        for d in live_sessions():
-            name = under_root(d.get("cwd"))
-            if name is None:
-                continue
-            row = {
-                "claude_session_id": d.get("sessionId"),
-                "name": d.get("name"),
-                "project": name,
-                "status": d.get("status"),
-                "kind": d.get("kind"),
-                "managed_by_bridge": d.get("sessionId") in managed,
-                "minutes_since_update": round((now_ms - d.get("updatedAt", now_ms)) / 60000),
-            }
-            moved = moved_to(d)
-            if moved:
-                row["status"], row["moved_to"] = "moved", moved
-            elif d.get("status") == "waiting":
-                row["waiting_for"] = d.get("waitingFor")
-                question = transcripts.open_question(
-                    str(d.get("sessionId")), str(d.get("cwd")), projects_dir, d.get("waitingFor")
-                )
-                if question:
-                    row["question"] = question
-            sessions.append(row)
-        sessions.sort(key=lambda s: s["minutes_since_update"])
-        return sessions
 
     @tool(annotations=READ_ONLY)
     def list_claude_conversations(project: str | None = None, limit: int = 10) -> dict[str, Any]:
@@ -2401,16 +2326,6 @@ def build_server(
                 break
         return {"conversations": listed}
 
-    def where_and_name(claude_session_id: str) -> tuple[str, str | None]:
-        """A conversation's folder and name: a terminal's own, else from its record on disk."""
-        live = next((d for d in live_sessions() if d.get("sessionId") == claude_session_id), None)
-        if live is not None:
-            return live.get("cwd") or "", live.get("name")
-        match = next((c for c in conversations(limit=1000) if c.session_id == claude_session_id), None)
-        if match is None:
-            raise ToolError(f"No Claude Code conversation with id {claude_session_id}")
-        return match.cwd or "", match.custom_title or match.summary
-
     @tool(
         annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False),
     )
@@ -2431,33 +2346,6 @@ def build_server(
         except Exception:
             history = []
         return manager.attach(claude_session_id, path, label, history=history)
-
-    def reachable() -> list[dict[str, Any]]:
-        """The running sessions under the root, leaving out the bridge's own messengers."""
-        return [
-            d
-            for d in live_sessions()
-            # the bridge's own messengers, gone as soon as they deliver
-            if not transcripts.is_courier(d) and under_root(d.get("cwd"))
-        ]
-
-    def named(rows: list[dict[str, Any]], session: str) -> dict[str, Any] | None:
-        """The running session `session` names: by its name, id or a name it had, and
-        otherwise by its address in the org chart. Words that fit several raise org.Ambiguous."""
-        found = renames.find(rows, session)
-        return found if found is not None else org.find(rows, session, org_now().placer())
-
-    def named_for_voice(rows: list[dict[str, Any]], session: str) -> dict[str, Any] | None:
-        try:
-            return named(rows, by_number(session))
-        except org.Ambiguous as exc:
-            raise ToolError(str(exc)) from None
-
-    def find_live(session: str) -> dict[str, Any]:
-        found = named_for_voice(reachable(), session)
-        if found is not None:
-            return found
-        raise ToolError(f"No running session called {session!r}; see list_active_sessions")
 
     def address(d: dict[str, Any]) -> str:
         """The name Claude Code itself answers to, which a rename may not have reached yet."""
