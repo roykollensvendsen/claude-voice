@@ -214,10 +214,11 @@ LAYERS = {
     # the workflow gate's core, which nothing in the bridge loads yet
     **dict.fromkeys(("workflow.core.event", "workflow.core.protocol"), 1),
     "workflow.core.gate": 2,
-    "serve": 4,  # every module in serve/: a part taken out of server whole, given what it needs
-    "server": 5,  # where it is all put together
-    "hook_install": 5,  # installs the phone hook from the clone the settings name, for the command line
-    **dict.fromkeys(("cli", "cv"), 6),  # the command lines
+    "serve.bridge": 4,  # the record every part in serve/ is given; it loads nothing from serve/
+    "serve": 5,  # every other module in serve/: a part taken out of server whole, given what it needs
+    "server": 6,  # where it is all put together
+    "hook_install": 6,  # installs the phone hook from the clone the settings name, for the command line
+    **dict.fromkeys(("cli", "cv"), 7),  # the command lines
 }
 EXCEPTION = re.compile(r"^\s*ratchet-exception:\s*([a-z_]+)", re.IGNORECASE | re.MULTILINE)
 
