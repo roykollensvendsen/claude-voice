@@ -157,9 +157,10 @@ def background_steps(package: Path) -> list[str]:
 
     Running the start-up step would start the bridge's real work, so the names are read from
     every call to a helper in STEP_NAMERS. Each file in the package is read, so a step keeps its
-    place in the surface wherever a later move puts it.
+    place in the surface wherever a later move puts it. Two steps of one name are both kept, so
+    losing one of them still changes the surface.
     """
-    found = set()
+    found = []
     for path in sorted(package.rglob("*.py")):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"), filename=str(path))):
             if not isinstance(node, ast.Call) or not (namer := _namer(node)):
@@ -168,7 +169,7 @@ def background_steps(package: Path) -> list[str]:
             # RULE: a background step named by anything but plain text is refused
             if not (isinstance(first, ast.Constant) and isinstance(first.value, str)):
                 raise RuntimeError(f"{path.name}:{node.lineno} names a background step by other than plain text")
-            found.add(f"{namer}: {first.value}")
+            found.append(f"{namer}: {first.value}")
     return sorted(found)
 
 
