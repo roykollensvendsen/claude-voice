@@ -19,6 +19,63 @@ from ..presence import Presence
 from ..sessions import SessionManager
 from ..store import SessionNotFound, Store
 
+Placer = Callable[[dict[str, Any]], Any]
+ManagersOf = Callable[[org.Programme | None, list[dict[str, Any]], Any], list[str]]
+
+
+def _text_ok(programme: org.Programme | None) -> bool:
+    """Whether a waiting question's own text may go into the line about it."""
+    return programme is None or programme.stalled_prompt_text
+
+
+def _session_wait(
+    d: dict[str, Any],
+    rows: list[dict[str, Any]],
+    place: Placer,
+    managers_of: ManagersOf,
+    live_question: Callable[[dict[str, Any]], stalled.Asked | None],
+    holds: Callable[[str], bool],
+) -> tuple[stalled.Waiting, list[str]]:
+    """A running session waiting on a box, with the names its manager answers to."""
+    changed = d["statusUpdatedAt"]
+    at = place(d)
+    names = managers_of(at.programme, rows, place)
+    sid = str(d.get("sessionId"))
+    item = stalled.Waiting(
+        f"{sid}:{changed}",
+        str(d.get("name")),
+        changed / 1000,
+        functools.partial(live_question, d),
+        holds(sid),
+        _text_ok(at.programme),
+        bool(names),
+    )
+    return item, names
+
+
+def _approval_wait(
+    req: dict[str, Any],
+    since: float,
+    store: Store,
+    rows: list[dict[str, Any]],
+    place: Placer,
+    managers_of: ManagersOf,
+) -> tuple[stalled.Waiting, list[str]]:
+    """One of the bridge's own sessions waiting on an approval, with its manager's names."""
+    # RULE: an approval for an unknown session does not silence the others
+    try:
+        own = store.get_session(req["session_id"])
+    except SessionNotFound:
+        own = {}
+    at = place({"cwd": own.get("project_path"), "name": own.get("label")})
+    names = managers_of(at.programme, rows, place)
+    asked = stalled.Asked(f"{req.get('tool')}: {req.get('input')}", ["Yes", "No"])
+    path = own.get("project_path")
+    label = str(own.get("label") or (Path(str(path)).name if path else "a session"))
+    read = functools.partial(stalled.same, asked)
+    item = stalled.Waiting(f"approval:{req['id']}", label, since, read, True, _text_ok(at.programme), bool(names))
+    return item, names
+
 
 def register(
     *,
@@ -72,28 +129,13 @@ def register(
 
     def waiting_now() -> list[tuple[stalled.Waiting, list[str]]]:
         """Each prompt a session waits on, with the names its manager answers to."""
-        chart = org_now()
         rows = reachable()
-        place = chart.placer()
-        out = []
-        for d in rows:
-            changed = d.get("statusUpdatedAt")
-            if d.get("status") != "waiting" or not isinstance(changed, int | float):
-                continue
-            at = place(d)
-            names = managers_of(at.programme, rows, place)
-            sid = str(d.get("sessionId"))
-            text_ok = at.programme is None or at.programme.stalled_prompt_text
-            item = stalled.Waiting(
-                f"{sid}:{changed}",
-                str(d.get("name")),
-                changed / 1000,
-                functools.partial(live_question, d),
-                holds(sid),
-                text_ok,
-                bool(names),
-            )
-            out.append((item, names))
+        place = org_now().placer()
+        out = [
+            _session_wait(d, rows, place, managers_of, live_question, holds)
+            for d in rows
+            if d.get("status") == "waiting" and isinstance(d.get("statusUpdatedAt"), int | float)
+        ]
         pending = manager.approvals.pending() if manager.approvals is not None else []
         now = manager.clock()
         for key in list(approvals_seen):
@@ -101,21 +143,7 @@ def register(
                 del approvals_seen[key]
         for req in pending:
             since = approvals_seen.setdefault(req["id"], now)
-            # RULE: an approval for an unknown session does not silence the others
-            try:
-                own = store.get_session(req["session_id"])
-            except SessionNotFound:
-                own = {}
-            at = place({"cwd": own.get("project_path"), "name": own.get("label")})
-            names = managers_of(at.programme, rows, place)
-            asked = stalled.Asked(f"{req.get('tool')}: {req.get('input')}", ["Yes", "No"])
-            text_ok = at.programme is None or at.programme.stalled_prompt_text
-            path = own.get("project_path")
-            label = str(own.get("label") or (Path(str(path)).name if path else "a session"))
-            key = f"approval:{req['id']}"
-            read = functools.partial(stalled.same, asked)
-            item = stalled.Waiting(key, label, since, read, True, text_ok, bool(names))
-            out.append((item, names))
+            out.append(_approval_wait(req, since, store, rows, place, managers_of))
         return out
 
     def stalled_now() -> list[tuple[str, str]]:
