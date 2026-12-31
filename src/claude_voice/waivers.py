@@ -138,11 +138,27 @@ def _parsed(data: bytes, rules: Rules) -> Waivers:
 
 def _entry(table: Any, rules: Rules, notes: list[str]) -> Waiver:
     """One [[folder]] table, checked whole. Raises Refused."""
+    path, asks, why = _fields(_table(table))
+    real = _resolved(path)
+    if not real.is_dir():
+        # RULE: a waiver for a folder that is gone is noted once
+        notes.append(f"the owner's waiver names {shown(path)}, which is not a folder now; it does nothing")
+    kept = tuple(ask for ask in asks if _waivable(ask, rules, path, notes))
+    return Waiver(real, kept, why)
+
+
+def _table(table: Any) -> dict[str, Any]:
+    """A [[folder]] entry that is a table holding only known keys. Raises Refused."""
     if not isinstance(table, dict):
         raise Refused("each [[folder]] must be a table")
     if extra := sorted(set(table) - KEYS):
         named = ", ".join(shown(key) for key in extra)
         raise Refused(f"a [[folder]] holds {named}, and may hold only {', '.join(sorted(KEYS))}")
+    return table
+
+
+def _fields(table: dict[str, Any]) -> tuple[str, list[str], str]:
+    """A [[folder]] table's path, asks and why, each checked. Raises Refused."""
     path, asks, why = table.get("path"), table.get("asks"), table.get("why")
     # RULE: a relative folder path refuses the waiver file
     if not isinstance(path, str) or not Path(path).is_absolute():
@@ -152,12 +168,7 @@ def _entry(table: Any, rules: Rules, notes: list[str]) -> Waiver:
     # RULE: a waiver without a why refuses the waiver file
     if not isinstance(why, str) or not why.strip():
         raise Refused(f"the waiver for {shown(path)} has no why")
-    real = _resolved(path)
-    if not real.is_dir():
-        # RULE: a waiver for a folder that is gone is noted once
-        notes.append(f"the owner's waiver names {shown(path)}, which is not a folder now; it does nothing")
-    kept = tuple(ask for ask in asks if _waivable(ask, rules, path, notes))
-    return Waiver(real, kept, why)
+    return path, asks, why
 
 
 def _resolved(path: str) -> Path:
