@@ -53,7 +53,7 @@ decision nobody writes down.
 | [ADR-CV-022](ADR-CV-022-a-recorded-yes-is-checked-against-the-owners-own-turn.md) | A yes the support session recorded is checked against the owner's own turn | Accepted |
 | [ADR-CV-023](ADR-CV-023-the-mutation-run-and-ratchet-run-once-per-batch.md) | The mutation run and the ratchet run once per batch | Proposed |
 | [ADR-CV-025](ADR-CV-025-a-tap-on-the-phone-lets-one-refused-call-run-once.md) | A tap on the phone lets one refused call run once | Proposed |
-| [ADR-CV-026](ADR-CV-026-the-server-builder-is-split-by-moves-one-step-at-a-time.md) | The server builder is split by moves, one step at a time, each proven to change nothing | Proposed |
+| [ADR-CV-026](ADR-CV-026-the-server-builder-is-split-by-moves-one-step-at-a-time.md) | The server builder is split by moves, one step at a time, each proven to change nothing | Accepted |
 | [ADR-CV-027](ADR-CV-027-sign-up-closes-once-the-owners-app-is-in.md) | Sign-up closes once the owner's app is in, and the owner opens it from this computer | Proposed |
 | [ADR-CV-028](ADR-CV-028-the-phone-page-is-signed-in-by-scanning-a-code-on-the-terminal.md) | The phone page is signed in by scanning a code on the terminal, with a link that works once | Proposed |
 | [ADR-CV-029](ADR-CV-029-an-owner-switches-parts-of-the-bridge-off-in-the-settings.md) | An owner switches parts of the bridge off in the settings, never by changing the code, and never a safeguard | Proposed |
