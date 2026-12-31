@@ -22,6 +22,7 @@ from collections.abc import Awaitable, Callable, Coroutine, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
+from types import MappingProxyType
 from typing import Annotated, Any
 
 from claude_agent_sdk import SDKSessionInfo
@@ -110,6 +111,7 @@ from .serve import idle_watch as idle_watch_step  # `idle_watch` names a build_s
 from .serve import news_watch, refusal_watch
 from .serve import stalled_watch as stalled_watch_step  # `stalled_watch` names a build_server argument
 from .serve import stuck_watch as stuck_watch_step  # `stuck_watch` names a build_server argument
+from .serve.bridge import Bridge
 from .sessions import SessionBusy, SessionClosed, SessionManager
 from .store import SessionNotFound, Store
 from .terminals import NOT_LOCAL, Terminals
@@ -902,6 +904,7 @@ def build_server(
     # What a resume through start_role reads and runs, as cv up does. None: this machine.
     resume_machine: Callable[[], role_up.Machine] | None = None,
 ) -> MCPServer:
+    arguments = MappingProxyType(dict(locals()))  # as passed, for the Bridge record below
     auth = None
     if oauth is not None:
         auth = AuthSettings(
@@ -1039,6 +1042,8 @@ def build_server(
         watching_stuck.refusal_seen(refusal.session, stuck.call_key(refusal.tool, refusal.input))
 
     in_flight: set[asyncio.Future[Any]] = set()  # the bridge's own deliveries still under way
+    # What every part shares, in one record (ADR-CV-026, step 0). No tool reads it yet.
+    shared = Bridge(manager, claude, watcher, replies, tree, repos, looking, in_flight, arguments)
     # the session a yes is for hears it; reachable is defined further down, and read at each yes
     told = _session_teller(lambda: reachable(), deliver, manager_delivery_seconds, in_flight)
     yes_on = _page_yes(oauth, watcher, repos.refused_yes)
@@ -3491,6 +3496,7 @@ def build_server(
     mcp.deliveries_in_flight = in_flight  # type: ignore[attr-defined]  # for tests
     mcp.hints_check = lambda: tell_hints(fleet_recap())  # type: ignore[attr-defined]  # for tests
     mcp.software_report = software_report  # type: ignore[attr-defined]  # the kept report, for tests
+    mcp.bridge = shared  # type: ignore[attr-defined]  # the shared record, for tests
     return mcp
 
 
