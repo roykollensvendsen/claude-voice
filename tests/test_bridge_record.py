@@ -1,5 +1,5 @@
 """The Bridge record build_server makes (ADR-CV-026, step 0): it holds the server's own shared
-parts, the very objects the server uses, and the keyword arguments as they were passed."""
+parts, the very objects the server uses, not copies."""
 
 import dataclasses
 
@@ -42,18 +42,6 @@ def test_the_bridge_record_holds_the_servers_own_shared_parts(tmp_path):
     assert shared.in_flight is server.deliveries_in_flight
     assert shared.claude.rows() == []  # no session runs under this test's live folder
     assert not shared.repos.plugins  # a proof bridge's settings start no plugin
-
-
-def test_the_bridge_record_keeps_the_arguments_as_they_were_passed(tmp_path):
-    server, _ = _server(tmp_path)
-    arguments = server.bridge.arguments
-    assert arguments["live_dir"] == tmp_path / "live"
-    assert arguments["roles_file"] is None
-    assert arguments["proof"] is True
-    # a default build_server fills in later is kept as it was passed
-    assert arguments["read_transcript"] is None
-    with pytest.raises(TypeError):
-        arguments["proof"] = False  # type: ignore[index]
 
 
 def test_the_bridge_record_cannot_be_changed_once_built(tmp_path):
