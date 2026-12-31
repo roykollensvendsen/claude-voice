@@ -6,6 +6,7 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -52,6 +53,32 @@ def test_the_surface_holds_the_web_routes_of_the_page_api_the_consent_page_and_t
     paths = {route[0] for route in surface[0]["routes"]}
     assert any(path.startswith("/api/v1/") for path in paths)
     assert {"/oauth/consent", "/healthz"} <= paths
+
+
+def test_the_surface_holds_the_names_of_the_bridges_background_steps(surface):
+    steps = surface[0]["background_steps"]
+    assert {"background_step: look", "background_step: work board", "log_failure: the reader warm-up"} <= set(steps)
+    assert steps == sorted(steps)
+
+
+def test_renaming_one_background_step_changes_the_sum(surface, tmp_path):
+    shutil.copytree(ROOT / "src", tmp_path / "src")
+    server = tmp_path / "src" / "claude_voice" / "server.py"
+    text, old = server.read_text(encoding="utf-8"), 'background_step("other machines"'
+    assert text.count(old) == 1
+    server.write_text(text.replace(old, 'background_step("other hosts"'), encoding="utf-8", newline="")
+    script = [sys.executable, str(ROOT / "scripts" / "tool_surface.py"), "dump", "--src", str(tmp_path / "src")]
+    out = subprocess.run(script, check=True, capture_output=True, text=True).stdout
+    assert out.rsplit(tool_surface.SUM, 1)[1].strip() != surface[1]
+
+
+def test_a_background_step_named_by_anything_but_plain_text_is_refused(tmp_path):
+    steps = "with background_step('look', failures):\n    pass\n"
+    (tmp_path / "steps.py").write_text(steps, encoding="utf-8", newline="")
+    assert tool_surface.background_steps(tmp_path) == ["background_step: look"]
+    (tmp_path / "named.py").write_text("task.add_done_callback(log_failure(what))\n", encoding="utf-8", newline="")
+    with pytest.raises(RuntimeError, match=r"named\.py:1"):
+        tool_surface.background_steps(tmp_path)
 
 
 def test_two_dumps_of_the_same_code_have_the_same_sum(surface):

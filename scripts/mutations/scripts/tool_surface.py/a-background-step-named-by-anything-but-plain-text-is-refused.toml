@@ -1,0 +1,5 @@
+[[rule]]
+name = "a background step named by anything but plain text is refused"
+file = "scripts/tool_surface.py"
+find = '^\s*if not \(isinstance\(first, ast\.Constant\) and isinstance\(first\.value, str\)\):$'
+replace = 'if False:'
