@@ -230,7 +230,7 @@ def test_a_cycle_through_a_sub_package_is_counted(tmp_path):
 def test_a_tracker_or_workflow_module_that_imports_server_is_a_breach(tmp_path):
     """The sub-package entries sit low, so none of them lets a module reach up to server."""
     pkg = tmp_path / "claude_voice"
-    for folder in (pkg, pkg / "tracker", pkg / "workflow", pkg / "workflow" / "core", pkg / "harness"):
+    for folder in (pkg, pkg / "tracker", pkg / "workflow", pkg / "workflow" / "core", pkg / "harness", pkg / "serve"):
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "__init__.py").write_text("", encoding="utf-8", newline="")
     (pkg / "server.py").write_text("", encoding="utf-8", newline="")
@@ -256,6 +256,31 @@ def test_the_harness_contract_sits_below_every_harness_adapter(tmp_path):
     assert ratchet.layer_breaches(pkg, layers) == [
         f"harness.base (layer {layers['harness.base']}) imports harness.claude_code (layer {layers['harness']})"
     ]
+
+
+def test_a_serve_part_may_rest_on_the_bridge_record_but_not_on_another_part(tmp_path):
+    """The record sits a layer below serve's parts, so a part may load it; one part loading
+    another is still a breach."""
+    pkg = _package_with_a_part(tmp_path, "from . import bridge, other\n")
+    (pkg / "serve" / "bridge.py").write_text("from .. import low\n", encoding="utf-8", newline="")
+    (pkg / "serve" / "other.py").write_text("", encoding="utf-8", newline="")
+    layers = {
+        "low": 0,
+        "serve.bridge": ratchet.LAYERS["serve.bridge"],
+        "serve": ratchet.LAYERS["serve"],
+        "server": ratchet.LAYERS["server"],
+    }
+    assert ratchet.layer_breaches(pkg, layers) == [
+        f"serve.part (layer {layers['serve']}) imports serve.other (layer {layers['serve']})"
+    ]
+
+
+def test_the_bridge_record_loads_nothing_from_serve():
+    """The record is what serve's parts are given, so it may never rest on one of them."""
+    path = ratchet.PACKAGE / "serve" / "bridge.py"
+    names = set(ratchet._modules(ratchet.PACKAGE))
+    loaded = ratchet._imports(path, ratchet.PACKAGE.name, names, "serve.bridge")
+    assert [name for name in loaded if name.startswith("serve")] == []
 
 
 def test_each_sub_package_entry_sits_below_every_module_that_loads_it():
