@@ -613,6 +613,8 @@ def final_reply(turn: dict[str, Any], final: bool, size: int) -> tuple[str, dict
     FINAL_REPLY_CHARS once it has ended, and reply_cut, where to read on, when even that cuts it."""
     # RULE: a finished turns last reply comes back whole
     room = FINAL_REPLY_CHARS if final else size
+    # RULE: a finished reply is never cut below max_chars
+    room = max(room, size)
     last = transcripts.clip(turn["text"], room)
     # RULE: a reply cut at the bound says so
     over = final and len(turn["text"]) > room
@@ -2849,6 +2851,8 @@ def build_server(
         for t in turns:
             # RULE: a finished turns last reply is read whole
             room = {last_reply: FINAL_REPLY_CHARS}.get(t["index"], size)
+            # RULE: a finished reply is read at max_chars when that is larger
+            room = max(room, size)
             t["length"] = len(t["text"])
             t["cut"] = t["length"] > room
             t["text"] = transcripts.clip(t["text"], room)
