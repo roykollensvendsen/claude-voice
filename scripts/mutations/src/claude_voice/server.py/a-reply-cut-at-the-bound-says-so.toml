@@ -1,0 +1,5 @@
+[[rule]]
+name = "a reply cut at the bound says so"
+file = "src/claude_voice/server.py"
+find = '^    over = final and len\(turn\["text"\]\) > room$'
+replace = '    over = False'

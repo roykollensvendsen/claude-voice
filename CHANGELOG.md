@@ -8,6 +8,9 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Once a session's turn has ended, `wait_for_session` and `read_session_output` give its last
+  reply whole, not cut to `max_chars`, up to 20,000 characters. A reply longer still says so
+  with `reply_cut`, naming the turn and where to read on.
 - When a new app signs up to the bridge while another app is still signed in, the log says so.
   It names the app and where its sign-in returns. Nothing is refused yet: this is the report
   step before the bridge closes sign-up once the owner's app is in (#624).

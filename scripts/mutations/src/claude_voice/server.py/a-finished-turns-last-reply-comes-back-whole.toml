@@ -1,0 +1,5 @@
+[[rule]]
+name = "a finished turns last reply comes back whole"
+file = "src/claude_voice/server.py"
+find = '^    room = FINAL_REPLY_CHARS if final else size$'
+replace = '    room = size'

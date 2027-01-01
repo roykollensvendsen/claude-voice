@@ -605,6 +605,25 @@ async def log_requests(ctx, call_next):
 
 BUSY = ("busy", "shell")  # a session's statuses while it works
 ASK_REPEAT_SECONDS = 120  # an ask repeated this soon, while the first still works, is not sent again
+FINAL_REPLY_CHARS = 20_000  # a finished turn's last reply comes back whole up to this; longer says it was cut
+
+
+def final_reply(turn: dict[str, Any], final: bool, size: int) -> tuple[str, dict[str, Any]]:
+    """A reply as wait_for_session gives it: cut to size while the turn goes on, whole up to
+    FINAL_REPLY_CHARS once it has ended, and reply_cut, where to read on, when even that cuts it."""
+    # RULE: a finished turns last reply comes back whole
+    room = FINAL_REPLY_CHARS if final else size
+    last = transcripts.clip(turn["text"], room)
+    # RULE: a reply cut at the bound says so
+    over = final and len(turn["text"]) > room
+    cut = {"length": len(turn["text"]), "turn": turn["index"], "next_offset": len(last) - 1}
+    return last, {"reply_cut": cut} if over else {}
+
+
+def finished_reply_index(status: Any, turns: list[dict[str, Any]]) -> int | None:
+    """The index of an idle session's last reply, the end of its finished turn; None while it works."""
+    done = status == "idle" and bool(turns) and turns[-1]["role"] == "assistant"
+    return turns[-1]["index"] if done else None
 
 
 def wait_time(value: Any) -> float:
@@ -2539,12 +2558,14 @@ def build_server(
         shown = written[:30]
         new = [{**t, "text": transcripts.clip(t["text"], size)} for t in shown]
         left = len(written) - len(shown)
-        last = transcripts.clip(written[-1]["text"], size) if written else ""
+        final = reply_is_final(status, new)
+        last, cut = final_reply(written[-1], final, size) if written else ("", {})
         return {
             "status": status,
             "session": target["name"],
             "reply": last,
-            "reply_final": reply_is_final(status, new),
+            "reply_final": final,
+            **cut,
             "session_ended": ended,
             "turns": new,
             "turns_left": left,
@@ -2569,6 +2590,8 @@ def build_server(
         `latest` holds the newest reply until then. status: "idle" (its turn has ended; reply
         is empty if it wrote nothing), "needs_input", "needs_choice", "still_working" (call
         again), "session_ended" or "moved"; the other fields are as for ask_active_session.
+        Once reply_final is true, reply is the whole last reply, not cut to max_chars; one too
+        long even for that carries reply_cut, with the turn and next_offset to read the rest.
         Includes that session's replies not yet read out, and takes `ack`, as for
         ask_active_session: when you call again, pass the reply_id values you read out."""
         target = find_live(session)
@@ -2780,7 +2803,8 @@ def build_server(
         Pass next_after back as `after` to get only new ones, and read on while turns_left is above
         0; until then `latest` holds the session's newest reply, so say that first when far behind.
         A turn longer than max_chars is cut and says so (cut, length); read it whole with `turn` (its
-        index) and `offset`, page by page via next_offset."""
+        index) and `offset`, page by page via next_offset. An idle session's last reply, the
+        end of its finished turn, is not cut to max_chars."""
         target = find_live(session)
         turns = every = numbered_turns(target)
         size = max(max_chars, 20)
@@ -2809,10 +2833,13 @@ def build_server(
             later = [t for t in turns if t["index"] > after]
             turns = later[: min(max(limit, 1), 30)]
             left = len(later) - len(turns)  # read on with next_after until this is 0
+        last_reply = finished_reply_index(target.get("status"), every)
         for t in turns:
+            # RULE: a finished turns last reply is read whole
+            room = {last_reply: FINAL_REPLY_CHARS}.get(t["index"], size)
             t["length"] = len(t["text"])
-            t["cut"] = t["length"] > size
-            t["text"] = transcripts.clip(t["text"], size)
+            t["cut"] = t["length"] > room
+            t["text"] = transcripts.clip(t["text"], room)
         next_after = turns[-1]["index"] if turns else (after if after is not None else -1)
         out = {
             "session": target["name"],
