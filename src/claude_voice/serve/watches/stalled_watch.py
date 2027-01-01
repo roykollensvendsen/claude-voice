@@ -14,10 +14,10 @@ from collections.abc import Awaitable, Callable, Coroutine
 from pathlib import Path
 from typing import Any
 
-from .. import answers, api, config, events, org, prompts, renames, stalled
-from ..presence import Presence
-from ..sessions import SessionManager
-from ..store import SessionNotFound, Store
+from ... import answers, api, config, events, org, prompts, renames, stalled
+from ...presence import Presence
+from ...sessions import SessionManager
+from ...store import SessionNotFound, Store
 
 Placer = Callable[[dict[str, Any]], Any]
 ManagersOf = Callable[[org.Programme | None, list[dict[str, Any]], Any], list[str]]

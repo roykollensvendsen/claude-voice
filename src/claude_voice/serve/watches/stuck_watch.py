@@ -14,10 +14,10 @@ from collections.abc import Awaitable, Callable, Coroutine
 from pathlib import Path
 from typing import Any
 
-from .. import api, backlog, binding_gap, claims, config, denials, events, idle, org, redact, role_stall, roles, stuck
-from ..presence import Presence
-from ..sessions import SessionManager
-from ..transcript_files import transcript_path
+from ... import api, backlog, binding_gap, claims, config, denials, events, idle, org, redact, role_stall, roles, stuck
+from ...presence import Presence
+from ...sessions import SessionManager
+from ...transcript_files import transcript_path
 
 Step = Callable[[], Coroutine[Any, Any, None]]
 

@@ -106,12 +106,12 @@ from .harness.claude_code import ClaudeCode
 from .metrics import METRICS
 from .oauth import ACCESS_TTL, MIN_ACCESS_TTL, SCOPE, OAuthProvider, PublicClientMetadata
 from .presence import Presence
-from .serve import idle_watch as idle_watch_step  # `idle_watch` names a build_server argument
-from .serve import news_watch, refusal_watch
-from .serve import stalled_watch as stalled_watch_step  # `stalled_watch` names a build_server argument
-from .serve import stuck_watch as stuck_watch_step  # `stuck_watch` names a build_server argument
 from .serve.bridge import Bridge
 from .serve.session_index import SessionIndex
+from .serve.watches import idle_watch as idle_watch_step  # `idle_watch` names a build_server argument
+from .serve.watches import news_watch, refusal_watch
+from .serve.watches import stalled_watch as stalled_watch_step  # `stalled_watch` names a build_server argument
+from .serve.watches import stuck_watch as stuck_watch_step  # `stuck_watch` names a build_server argument
 from .sessions import SessionBusy, SessionClosed, SessionManager
 from .store import Store
 from .terminals import NOT_LOCAL, Terminals

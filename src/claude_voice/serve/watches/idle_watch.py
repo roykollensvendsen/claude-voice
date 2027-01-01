@@ -14,7 +14,7 @@ import threading
 from collections.abc import Awaitable, Callable, Coroutine
 from typing import Any
 
-from .. import claims, events, idle, org, quiet
+from ... import claims, events, idle, org, quiet
 
 log = logging.getLogger("claude_voice")  # the bridge's own log, as before the move
 
