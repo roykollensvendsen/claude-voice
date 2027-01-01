@@ -18,15 +18,20 @@ SERVE = Path(claude_voice.__file__).parent / "serve"
 ABOVE = {"server", "cli", "cv"}  # the layers that put the bridge together, and the command lines
 
 
-def _package_imports(path: Path) -> set[str]:
-    """The claude_voice modules `path` names in its imports, at any depth in the file."""
+def _package_imports(path: Path, depth: int = 1) -> set[str]:
+    """The claude_voice modules `path` names in its imports, at any depth in the file.
+
+    `depth` is how many folders below claude_voice the module sits: 1 for serve/x.py, 2 for
+    serve/watches/x.py. A relative import that climbs that far plus one reaches claude_voice.
+    """
+    top = depth + 1
     found = set()
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         if isinstance(node, ast.ImportFrom):
             base = node.module or ""
-            if node.level == 2 and not base:
+            if node.level == top and not base:
                 found.update(alias.name for alias in node.names)
-            elif node.level == 2 or base.startswith("claude_voice."):
+            elif node.level == top or base.startswith("claude_voice."):
                 found.add(base.removeprefix("claude_voice.").split(".")[0])
             elif base == "claude_voice":
                 found.update(alias.name for alias in node.names)
@@ -36,10 +41,20 @@ def _package_imports(path: Path) -> set[str]:
 
 
 def test_no_serve_module_imports_server_while_the_ratchet_cannot_see_serve():
-    modules = sorted(SERVE.glob("*.py"))
+    modules = sorted(SERVE.rglob("*.py"))
     assert [m.name for m in modules if m.name != "__init__.py"], "no module in serve to check"
-    reached = {m.name: _package_imports(m) & ABOVE for m in modules}
+    reached = {str(m.relative_to(SERVE)): _package_imports(m, len(m.relative_to(SERVE).parts)) & ABOVE for m in modules}
     assert all(not used for used in reached.values()), reached
+
+
+def test_a_module_in_a_sub_folder_of_serve_that_imports_server_is_caught(tmp_path):
+    """A part in serve/watches/ climbs one more level to reach server; the check climbs with it."""
+    module = tmp_path / "m.py"
+    for text in ("from ... import server", "from ...server import build_server"):
+        module.write_text(text + "\n", encoding="utf-8", newline="")
+        assert "server" in _package_imports(module, 2), text
+    module.write_text("from .. import bridge\n", encoding="utf-8", newline="")
+    assert "server" not in _package_imports(module, 2)
 
 
 def test_the_check_sees_each_way_of_importing_server(tmp_path):
