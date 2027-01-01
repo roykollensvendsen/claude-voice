@@ -109,7 +109,7 @@ from .presence import Presence
 from .serve.bridge import Bridge
 from .serve.session_index import SessionIndex
 from .serve.watches import idle_watch as idle_watch_step  # `idle_watch` names a build_server argument
-from .serve.watches import news_watch, refusal_watch
+from .serve.watches import news_watch, refusal_watch, update_watch
 from .serve.watches import stalled_watch as stalled_watch_step  # `stalled_watch` names a build_server argument
 from .serve.watches import stuck_watch as stuck_watch_step  # `stuck_watch` names a build_server argument
 from .sessions import SessionBusy, SessionClosed, SessionManager
@@ -2077,20 +2077,7 @@ def build_server(
         said = f"Restart the bridge to know Claude Code {named}; until then its refused calls are not queued."
         return out | {"unknown_claude_versions": unknown, "say": f"{out['say']} {said}"}
 
-    def tell_update_ended() -> None:
-        """Tell whats_new how the latest update ended, once: the store keeps which one was told,
-        so the restart a working update causes does not tell it again."""
-        body = updater.read(update_log)
-        if not body or body.get("running") or not body.get("finished_at"):
-            return
-        ended = str(body["finished_at"])
-        # RULE: a finished update is news for the voice once
-        if manager.store.get_setting("update:told") == ended:
-            return
-        said = updater.status(body, running=False)["say"]
-        with looking:  # a look writes the same database; wait for it rather than share it
-            watcher.record("claude-voice", "update", said)
-        manager.store.set_setting("update:told", ended)
+    tell_update_ended = update_watch.register(shared, update_log=update_log)
 
     def start_update() -> dict[str, Any]:
         if updater.running(update_log):
