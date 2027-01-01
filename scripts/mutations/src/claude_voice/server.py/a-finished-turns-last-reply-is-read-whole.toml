@@ -1,0 +1,5 @@
+[[rule]]
+name = "a finished turns last reply is read whole"
+file = "src/claude_voice/server.py"
+find = '^            room = \{last_reply: FINAL_REPLY_CHARS\}\.get\(t\["index"\], size\)$'
+replace = '            room = size'
