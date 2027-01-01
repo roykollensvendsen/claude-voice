@@ -275,6 +275,23 @@ def test_a_serve_part_may_rest_on_the_bridge_record_but_not_on_another_part(tmp_
     ]
 
 
+def test_a_watch_that_imports_another_watch_is_a_breach(tmp_path):
+    """serve/watches/ holds serve's layer too: a watch may rest on the record, never on another watch."""
+    pkg = _package_with_a_part(tmp_path, "")
+    watches = pkg / "serve" / "watches"
+    watches.mkdir()
+    (watches / "__init__.py").write_text("", encoding="utf-8", newline="")
+    (pkg / "serve" / "bridge.py").write_text("from .. import low\n", encoding="utf-8", newline="")
+    (watches / "one.py").write_text("from .. import bridge\nfrom . import two\n", encoding="utf-8", newline="")
+    (watches / "two.py").write_text("", encoding="utf-8", newline="")
+    layers = {"low": 0, "serve.bridge": ratchet.LAYERS["serve.bridge"], "serve": ratchet.LAYERS["serve"]}
+    layers["server"] = ratchet.LAYERS["server"]
+    level = layers["serve"]
+    assert ratchet.layer_breaches(pkg, layers) == [
+        f"serve.watches.one (layer {level}) imports serve.watches.two (layer {level})"
+    ]
+
+
 def test_the_bridge_record_loads_nothing_from_serve():
     """The record is what serve's parts are given, so it may never rest on one of them."""
     path = ratchet.PACKAGE / "serve" / "bridge.py"
