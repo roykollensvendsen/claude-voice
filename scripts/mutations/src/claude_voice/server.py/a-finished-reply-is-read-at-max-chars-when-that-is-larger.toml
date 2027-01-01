@@ -1,0 +1,5 @@
+[[rule]]
+name = "a finished reply is read at max_chars when that is larger"
+file = "src/claude_voice/server.py"
+find = '^            room = max\(room, size\)$'
+replace = '            room = room'

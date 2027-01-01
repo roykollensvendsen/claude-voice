@@ -194,6 +194,22 @@ async def test_a_reply_cut_at_the_bound_says_so(tmp_path, root, live):
     assert got["reply"].endswith("…") and rest["text"].startswith("x")
 
 
+LONGER_THAN_THE_BOUND = "y" * 25_000
+
+
+async def test_a_finished_reply_is_never_cut_below_max_chars(tmp_path, root, live):
+    before = len(recent_turns(TRANSCRIPT, None)) - 1
+    async with Client(quiet_bridge(tmp_path, root, live, ends_with(LONGER_THAN_THE_BOUND))) as c:
+        got = await call(c, "wait_for_session", session="billing-ab", after=before, wait_seconds=1, max_chars=30_000)
+    assert got["reply"] == LONGER_THAN_THE_BOUND and "reply_cut" not in got
+
+
+async def test_a_finished_reply_is_read_at_max_chars_when_that_is_larger(tmp_path, root, live):
+    async with Client(quiet_bridge(tmp_path, root, live, ends_with(LONGER_THAN_THE_BOUND))) as c:
+        out = await call(c, "read_session_output", session="billing-ab", limit=1, max_chars=30_000)
+    assert (out["turns"][-1]["text"], out["turns"][-1]["cut"]) == (LONGER_THAN_THE_BOUND, False)
+
+
 async def test_attaching_backfills_recent_history(tmp_path, root, live):
     m, srv = server_for(tmp_path, root, live)
     async with Client(srv) as c:
