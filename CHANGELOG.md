@@ -8,6 +8,8 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `list_active_sessions` and `start_active_session` give `app_url`, as `fleet_recap` already
+  did: the address that opens a Remote Control session in the Claude app, or null.
 - When a new app signs up to the bridge while another app is still signed in, the log says so.
   It names the app and where its sign-in returns. Nothing is refused yet: this is the report
   step before the bridge closes sign-up once the owner's app is in (#624).

@@ -7,6 +7,7 @@ from fakes import FakeClaude
 from live_files import live_session, session_pid
 from mcp.client import Client
 
+from claude_voice import config
 from claude_voice.server import build_server
 from claude_voice.sessions import SessionManager
 from claude_voice.store import Store
@@ -63,6 +64,45 @@ async def test_a_started_session_runs_in_the_background_and_is_listed_at_once(tm
     }
     assert starter.calls == [(str(world[0] / "billing"), "invoices")]
     assert "invoices" in {r["name"] for r in listed["sessions"]}
+
+
+class RemoteStarter(Starter):
+    """Registers the session as on Remote Control, with the id Claude Code records for it."""
+
+    async def __call__(self, cwd, name, **how):
+        self.calls.append((cwd, name))
+        record = {"pid": session_pid(self.live, name), "sessionId": f"sid-{name}", "cwd": cwd, "name": name}
+        live_session(self.live, {**record, "kind": "bg", "status": "idle", "bridgeSessionId": "session_01AbCdEf"})
+
+
+def remote_bridge(tmp_path, world):
+    root, live = world
+    m = SessionManager(Store(tmp_path / "b.db"), project_root=root, client_factory=FakeClaude())
+    empty = config.Config(config.Repos(), config.Paths(None, None, None, None), None)
+    return build_server(
+        m,
+        conversations=lambda **k: [],
+        live_dir=live,
+        repo_config=empty,
+        start_background=RemoteStarter(live),
+        start_seconds=1.0,
+        find_program=lambda n: None,
+    )
+
+
+async def test_a_started_session_carries_its_app_link(tmp_path, world):
+    async with Client(remote_bridge(tmp_path, world)) as c:
+        out = (await c.call_tool("start_active_session", {"project": "billing", "name": "inv"})).structured_content
+        again = (await c.call_tool("start_active_session", {"project": "billing", "name": "inv"})).structured_content
+    assert out["app_url"] == "https://claude.ai/code/session_01AbCdEf"
+    assert again["already_running"] and again["app_url"] == out["app_url"]
+
+
+async def test_a_listed_session_carries_its_app_link(tmp_path, world):
+    async with Client(remote_bridge(tmp_path, world)) as c:
+        await c.call_tool("start_active_session", {"project": "billing", "name": "inv"})
+        listed = (await c.call_tool("list_active_sessions", {})).structured_content["sessions"]
+    assert [r["app_url"] for r in listed] == ["https://claude.ai/code/session_01AbCdEf"]
 
 
 async def test_without_a_name_one_is_made_from_the_project_and_never_clashes(tmp_path, world):

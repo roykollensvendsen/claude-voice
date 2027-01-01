@@ -1,0 +1,5 @@
+[[rule]]
+name = "a listed session carries its app link"
+file = "src/claude_voice/server.py"
+find = '^        links = \{sid: app_url\(bridge_id\) for sid, bridge_id in remote\.items\(\)\}$'
+replace = '        links: dict[str, str | None] = {}'

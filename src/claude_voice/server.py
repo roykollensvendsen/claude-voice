@@ -1792,7 +1792,8 @@ def build_server(
         `create_folder=true` first makes the project folder under the root when it does not exist;
         only for a plain name (letters, digits, '.', '_', '-'), never by default.
         Optional: `model` (an alias such as opus or sonnet, or a full name) and `effort` (low, medium,
-        high, xhigh or max); left out, Claude Code's defaults apply."""
+        high, xhigh or max); left out, Claude Code's defaults apply. `app_url` opens the session in
+        the Claude app when it is on Remote Control."""
         checked_model_and_effort(model, effort)
         folder_created = made_folder(project) if create_folder else False
         try:
@@ -1809,6 +1810,7 @@ def build_server(
                 "status": same.get("status") or "idle",
                 "already_running": True,
                 "folder_created": folder_created,
+                "app_url": app_url(same.get("bridgeSessionId")),
             }
         wanted = unused_name((name or "").strip() or f"{path.name}-{secrets.token_hex(2)}")
         started_in, where_note = await start_claude_code(path, wanted, model, effort, start_in, remote_control)
@@ -1824,6 +1826,8 @@ def build_server(
             "status": found.get("status") or "idle",
             "started_in": started_in,
             "folder_created": folder_created,
+            # RULE: a started session carries its app link
+            "app_url": app_url(found.get("bridgeSessionId")),
             **({"note": " ".join(notes)} if notes else {}),
         }
 
@@ -2273,9 +2277,14 @@ def build_server(
         """Claude Code sessions running on this machine now, busy or waiting for input.
         kind: "interactive" is a terminal window the user types in; "bg" is a background or
         remote-controlled session. `number` is the short number the page shows, which any
-        tool taking a session also takes."""
+        tool taking a session also takes. `app_url` opens a Remote Control session in the
+        Claude app, and is null for any other."""
         rows = running()
         numbers = local_numbers([str(r["claude_session_id"]) for r in rows])
+        remote = {str(d.get("sessionId")): d.get("bridgeSessionId") for d in live_sessions()}
+        # RULE: a listed session carries its app link
+        links = {sid: app_url(bridge_id) for sid, bridge_id in remote.items()}
+        rows = [{**r, "app_url": links.get(str(r["claude_session_id"]))} for r in rows]
         # RULE: every list of sessions shows the number the page shows
         return {"sessions": [{**r, "number": numbers.get(str(r["claude_session_id"]))} for r in rows]}
 
