@@ -2393,24 +2393,27 @@ def build_server(
     async def message_active_session(session: str, message: str) -> dict[str, Any]:
         """Send a message into a running Claude Code session.
         `session` is a name or id from list_active_sessions; read its answer later with
-        read_session_output. When the session waits on a box, the message is queued,
-        waiting_on says what the box asks, and 'say' is read aloud."""
+        read_session_output, or pass next_after as `after` to wait_for_session. When the session
+        waits on a box, the message is queued, waiting_on says what the box asks, and 'say' is
+        read aloud."""
         target = find_live(session)
         moved = moved_to(target)
         if moved:
             return {"session": target["name"], "delivered": False, "status": "moved", "moved_to": moved}
         sid = str(target["sessionId"])
         budget = repos.budgets.seconds(transcripts.current_client.get())
+        # RULE: a message says where to wait for its reply
+        mark = {"next_after": len(numbered_turns(target)) - 1}
         behind = answers.queued_behind(target, prompt_book, projects_dir)  # a box it waits on, if any
         delivery = asyncio.ensure_future(deliver(address(target), message))
         try:
             out = await asyncio.wait_for(asyncio.shield(delivery), budget)
         except TimeoutError:
             # RULE: a delivery slower than the clients budget is answered as sending
-            return sending_on(sid, str(target["name"]), message, delivery) | behind
+            return sending_on(sid, str(target["name"]), message, delivery) | behind | mark
         if not out.get("delivered"):
             raise ToolError(f"Could not deliver: {out.get('detail') or 'unknown reason'}")
-        return {"session": target["name"], "status": "delivered", "delivered": True, **behind}
+        return {"session": target["name"], "status": "delivered", "delivered": True, **behind, **mark}
 
     def sending_on(sid: str, name: str, message: str, delivery: asyncio.Future[Any]) -> dict[str, Any]:
         """Leave a slow delivery running; it shows on the session's card until Claude Code has sent

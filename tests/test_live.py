@@ -8,6 +8,7 @@ import pytest
 from fakes import FakeClaude, result
 from mcp.client import Client
 
+from claude_voice import config
 from claude_voice.server import build_server
 from claude_voice.sessions import SessionManager
 from claude_voice.store import Store
@@ -113,6 +114,27 @@ async def test_message_goes_to_the_open_session_by_name(tmp_path, root, live):
         out = await call(c, "message_active_session", session="billing-ab", message="status?")
     assert deliver.sent == [("billing-ab", "status?")]
     assert out["delivered"] is True
+
+
+async def test_a_message_says_where_to_wait_for_its_reply(tmp_path, root, live):
+    """The answer carries next_after, so wait_for_session can take it as `after` with no read first."""
+    seen = list(TRANSCRIPT)
+    manager = SessionManager(Store(tmp_path / "b.db"), project_root=root, client_factory=FakeClaude())
+    empty = config.Config(config.Repos(), config.Paths(None, None, None, None), None)
+    srv = build_server(
+        manager,
+        conversations=lambda directory=None, limit=None: [],
+        live_dir=live,
+        repo_config=empty,
+        deliver=Recorder(),
+        read_transcript=lambda sid, directory: seen,
+    )
+    async with Client(srv) as c:
+        sent = await call(c, "message_active_session", session="billing-ab", message="and the docs?")
+        seen += [msg("user", "and the docs?"), msg("assistant", [{"type": "text", "text": "Docs updated."}])]
+        got = await call(c, "wait_for_session", session="billing-ab", after=sent["next_after"], wait_seconds=1)
+    assert sent["next_after"] == len(recent_turns(TRANSCRIPT, None)) - 1
+    assert got["reply"] == "Docs updated."
 
 
 async def test_message_to_an_unknown_session_is_refused(tmp_path, root, live):
