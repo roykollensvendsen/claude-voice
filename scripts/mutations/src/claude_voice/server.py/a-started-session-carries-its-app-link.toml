@@ -1,0 +1,5 @@
+[[rule]]
+name = "a started session carries its app link"
+file = "src/claude_voice/server.py"
+find = '^            "app_url": app_url\(found\.get\("bridgeSessionId"\)\),$'
+replace = '            "app_url": None,'

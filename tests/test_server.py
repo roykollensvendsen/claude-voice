@@ -425,6 +425,7 @@ async def test_active_sessions_are_the_running_claude_code_processes(tmp_path, r
             "kind": "interactive",
             "managed_by_bridge": False,
             "minutes_since_update": 2,
+            "app_url": None,  # no Remote Control id in this session's record
             "number": 1,
         }
     ]

@@ -8,6 +8,7 @@ import pytest
 from fakes import FakeClaude, result
 from mcp.client import Client
 
+from claude_voice import config
 from claude_voice.server import build_server
 from claude_voice.sessions import SessionManager
 from claude_voice.store import Store
@@ -115,6 +116,27 @@ async def test_message_goes_to_the_open_session_by_name(tmp_path, root, live):
     assert out["delivered"] is True
 
 
+async def test_a_message_says_where_to_wait_for_its_reply(tmp_path, root, live):
+    """The answer carries next_after, so wait_for_session can take it as `after` with no read first."""
+    seen = list(TRANSCRIPT)
+    manager = SessionManager(Store(tmp_path / "b.db"), project_root=root, client_factory=FakeClaude())
+    empty = config.Config(config.Repos(), config.Paths(None, None, None, None), None)
+    srv = build_server(
+        manager,
+        conversations=lambda directory=None, limit=None: [],
+        live_dir=live,
+        repo_config=empty,
+        deliver=Recorder(),
+        read_transcript=lambda sid, directory: seen,
+    )
+    async with Client(srv) as c:
+        sent = await call(c, "message_active_session", session="billing-ab", message="and the docs?")
+        seen += [msg("user", "and the docs?"), msg("assistant", [{"type": "text", "text": "Docs updated."}])]
+        got = await call(c, "wait_for_session", session="billing-ab", after=sent["next_after"], wait_seconds=1)
+    assert sent["next_after"] == len(recent_turns(TRANSCRIPT, None)) - 1
+    assert got["reply"] == "Docs updated."
+
+
 async def test_message_to_an_unknown_session_is_refused(tmp_path, root, live):
     deliver = Recorder()
     _, srv = server_for(tmp_path, root, live, deliver=deliver)
@@ -137,6 +159,76 @@ async def test_read_session_output_uses_the_current_transcript(tmp_path, root, l
     assert seen == [("current-id", str(root / "billing"))]
     assert out["turns"][-1]["text"] == "All 12 tests pass."
     assert out["status"] == "idle"
+
+
+def quiet_bridge(tmp_path, root, live, transcript):
+    """A test bridge with an empty config, reading `transcript` for the idle session."""
+    manager = SessionManager(Store(tmp_path / "b.db"), project_root=root, client_factory=FakeClaude())
+    empty = config.Config(config.Repos(), config.Paths(None, None, None, None), None)
+    return build_server(
+        manager,
+        conversations=lambda directory=None, limit=None: [],
+        live_dir=live,
+        repo_config=empty,
+        deliver=Recorder(),
+        read_transcript=lambda sid, directory: transcript,
+    )
+
+
+def ends_with(text):
+    """TRANSCRIPT, then one more question and `text` as the finished turn's last reply."""
+    return [*TRANSCRIPT, msg("user", "Explain it all"), msg("assistant", [{"type": "text", "text": text}])]
+
+
+FINAL_WORDS = " ".join(f"word{i}" for i in range(400))  # about 3,000 characters, far past max_chars
+
+
+async def test_a_finished_turns_last_reply_comes_back_whole(tmp_path, root, live):
+    before = len(recent_turns(TRANSCRIPT, None)) - 1
+    async with Client(quiet_bridge(tmp_path, root, live, ends_with(FINAL_WORDS))) as c:
+        got = await call(c, "wait_for_session", session="billing-ab", after=before, wait_seconds=1, max_chars=600)
+    assert got["reply_final"] and got["reply"] == FINAL_WORDS
+    assert "reply_cut" not in got
+
+
+async def test_a_finished_turns_last_reply_is_read_whole(tmp_path, root, live):
+    async with Client(quiet_bridge(tmp_path, root, live, ends_with(FINAL_WORDS))) as c:
+        out = await call(c, "read_session_output", session="billing-ab", limit=2, max_chars=600)
+    last = out["turns"][-1]
+    assert (last["text"], last["cut"]) == (FINAL_WORDS, False)
+    assert out["turns"][0]["text"] == "Explain it all"
+
+
+async def test_a_reply_cut_at_the_bound_says_so(tmp_path, root, live):
+    huge = "x" * 50_000
+    before = len(recent_turns(TRANSCRIPT, None)) - 1
+    async with Client(quiet_bridge(tmp_path, root, live, ends_with(huge))) as c:
+        got = await call(c, "wait_for_session", session="billing-ab", after=before, wait_seconds=1)
+        rest = await call(
+            c,
+            "read_session_output",
+            session="billing-ab",
+            turn=got["reply_cut"]["turn"],
+            offset=got["reply_cut"]["next_offset"],
+        )
+    assert got["reply_cut"]["length"] == 50_000 and len(got["reply"]) < 50_000
+    assert got["reply"].endswith("…") and rest["text"].startswith("x")
+
+
+LONGER_THAN_THE_BOUND = "y" * 25_000
+
+
+async def test_a_finished_reply_is_never_cut_below_max_chars(tmp_path, root, live):
+    before = len(recent_turns(TRANSCRIPT, None)) - 1
+    async with Client(quiet_bridge(tmp_path, root, live, ends_with(LONGER_THAN_THE_BOUND))) as c:
+        got = await call(c, "wait_for_session", session="billing-ab", after=before, wait_seconds=1, max_chars=30_000)
+    assert got["reply"] == LONGER_THAN_THE_BOUND and "reply_cut" not in got
+
+
+async def test_a_finished_reply_is_read_at_max_chars_when_that_is_larger(tmp_path, root, live):
+    async with Client(quiet_bridge(tmp_path, root, live, ends_with(LONGER_THAN_THE_BOUND))) as c:
+        out = await call(c, "read_session_output", session="billing-ab", limit=1, max_chars=30_000)
+    assert (out["turns"][-1]["text"], out["turns"][-1]["cut"]) == (LONGER_THAN_THE_BOUND, False)
 
 
 async def test_attaching_backfills_recent_history(tmp_path, root, live):
@@ -275,7 +367,11 @@ def test_clip_cuts_at_a_word_and_marks_the_cut():
 
 
 async def test_read_session_output_is_cut_to_max_chars(tmp_path, root, live):
-    long = [msg("assistant", [{"type": "text", "text": "word " * 400}])]
+    # a turn before the finished turn's last reply; that last reply itself comes back whole
+    long = [
+        msg("assistant", [{"type": "text", "text": "word " * 400}]),
+        msg("assistant", [{"type": "text", "text": "Done."}]),
+    ]
     _, srv = server_for(tmp_path, root, live, read=lambda sid, directory: long)
     async with Client(srv) as c:
         out = await call(c, "read_session_output", session="billing-ab", max_chars=100)

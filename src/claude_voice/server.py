@@ -605,6 +605,27 @@ async def log_requests(ctx, call_next):
 
 BUSY = ("busy", "shell")  # a session's statuses while it works
 ASK_REPEAT_SECONDS = 120  # an ask repeated this soon, while the first still works, is not sent again
+FINAL_REPLY_CHARS = 20_000  # a finished turn's last reply comes back whole up to this; longer says it was cut
+
+
+def final_reply(turn: dict[str, Any], final: bool, size: int) -> tuple[str, dict[str, Any]]:
+    """A reply as wait_for_session gives it: cut to size while the turn goes on, whole up to
+    FINAL_REPLY_CHARS once it has ended, and reply_cut, where to read on, when even that cuts it."""
+    # RULE: a finished turns last reply comes back whole
+    room = FINAL_REPLY_CHARS if final else size
+    # RULE: a finished reply is never cut below max_chars
+    room = max(room, size)
+    last = transcripts.clip(turn["text"], room)
+    # RULE: a reply cut at the bound says so
+    over = final and len(turn["text"]) > room
+    cut = {"length": len(turn["text"]), "turn": turn["index"], "next_offset": len(last) - 1}
+    return last, {"reply_cut": cut} if over else {}
+
+
+def finished_reply_index(status: Any, turns: list[dict[str, Any]]) -> int | None:
+    """The index of an idle session's last reply, the end of its finished turn; None while it works."""
+    done = status == "idle" and bool(turns) and turns[-1]["role"] == "assistant"
+    return turns[-1]["index"] if done else None
 
 
 def wait_time(value: Any) -> float:
@@ -1792,7 +1813,8 @@ def build_server(
         `create_folder=true` first makes the project folder under the root when it does not exist;
         only for a plain name (letters, digits, '.', '_', '-'), never by default.
         Optional: `model` (an alias such as opus or sonnet, or a full name) and `effort` (low, medium,
-        high, xhigh or max); left out, Claude Code's defaults apply."""
+        high, xhigh or max); left out, Claude Code's defaults apply. `app_url` opens the session in
+        the Claude app when it is on Remote Control."""
         checked_model_and_effort(model, effort)
         folder_created = made_folder(project) if create_folder else False
         try:
@@ -1809,6 +1831,7 @@ def build_server(
                 "status": same.get("status") or "idle",
                 "already_running": True,
                 "folder_created": folder_created,
+                "app_url": app_url(same.get("bridgeSessionId")),
             }
         wanted = unused_name((name or "").strip() or f"{path.name}-{secrets.token_hex(2)}")
         started_in, where_note = await start_claude_code(path, wanted, model, effort, start_in, remote_control)
@@ -1824,6 +1847,8 @@ def build_server(
             "status": found.get("status") or "idle",
             "started_in": started_in,
             "folder_created": folder_created,
+            # RULE: a started session carries its app link
+            "app_url": app_url(found.get("bridgeSessionId")),
             **({"note": " ".join(notes)} if notes else {}),
         }
 
@@ -2273,9 +2298,14 @@ def build_server(
         """Claude Code sessions running on this machine now, busy or waiting for input.
         kind: "interactive" is a terminal window the user types in; "bg" is a background or
         remote-controlled session. `number` is the short number the page shows, which any
-        tool taking a session also takes."""
+        tool taking a session also takes. `app_url` opens a Remote Control session in the
+        Claude app, and is null for any other."""
         rows = running()
         numbers = local_numbers([str(r["claude_session_id"]) for r in rows])
+        remote = {str(d.get("sessionId")): d.get("bridgeSessionId") for d in live_sessions()}
+        # RULE: a listed session carries its app link
+        links = {sid: app_url(bridge_id) for sid, bridge_id in remote.items()}
+        rows = [{**r, "app_url": links.get(str(r["claude_session_id"]))} for r in rows]
         # RULE: every list of sessions shows the number the page shows
         return {"sessions": [{**r, "number": numbers.get(str(r["claude_session_id"]))} for r in rows]}
 
@@ -2393,24 +2423,27 @@ def build_server(
     async def message_active_session(session: str, message: str) -> dict[str, Any]:
         """Send a message into a running Claude Code session.
         `session` is a name or id from list_active_sessions; read its answer later with
-        read_session_output. When the session waits on a box, the message is queued,
-        waiting_on says what the box asks, and 'say' is read aloud."""
+        read_session_output, or pass next_after as `after` to wait_for_session. When the session
+        waits on a box, the message is queued, waiting_on says what the box asks, and 'say' is
+        read aloud."""
         target = find_live(session)
         moved = moved_to(target)
         if moved:
             return {"session": target["name"], "delivered": False, "status": "moved", "moved_to": moved}
         sid = str(target["sessionId"])
         budget = repos.budgets.seconds(transcripts.current_client.get())
+        # RULE: a message says where to wait for its reply
+        mark = {"next_after": len(numbered_turns(target)) - 1}
         behind = answers.queued_behind(target, prompt_book, projects_dir)  # a box it waits on, if any
         delivery = asyncio.ensure_future(deliver(address(target), message))
         try:
             out = await asyncio.wait_for(asyncio.shield(delivery), budget)
         except TimeoutError:
             # RULE: a delivery slower than the clients budget is answered as sending
-            return sending_on(sid, str(target["name"]), message, delivery) | behind
+            return sending_on(sid, str(target["name"]), message, delivery) | behind | mark
         if not out.get("delivered"):
             raise ToolError(f"Could not deliver: {out.get('detail') or 'unknown reason'}")
-        return {"session": target["name"], "status": "delivered", "delivered": True, **behind}
+        return {"session": target["name"], "status": "delivered", "delivered": True, **behind, **mark}
 
     def sending_on(sid: str, name: str, message: str, delivery: asyncio.Future[Any]) -> dict[str, Any]:
         """Leave a slow delivery running; it shows on the session's card until Claude Code has sent
@@ -2539,12 +2572,14 @@ def build_server(
         shown = written[:30]
         new = [{**t, "text": transcripts.clip(t["text"], size)} for t in shown]
         left = len(written) - len(shown)
-        last = transcripts.clip(written[-1]["text"], size) if written else ""
+        final = reply_is_final(status, new)
+        last, cut = final_reply(written[-1], final, size) if written else ("", {})
         return {
             "status": status,
             "session": target["name"],
             "reply": last,
-            "reply_final": reply_is_final(status, new),
+            "reply_final": final,
+            **cut,
             "session_ended": ended,
             "turns": new,
             "turns_left": left,
@@ -2569,6 +2604,8 @@ def build_server(
         `latest` holds the newest reply until then. status: "idle" (its turn has ended; reply
         is empty if it wrote nothing), "needs_input", "needs_choice", "still_working" (call
         again), "session_ended" or "moved"; the other fields are as for ask_active_session.
+        Once reply_final is true, reply is the whole last reply, not cut to max_chars; one too
+        long even for that carries reply_cut, with the turn and next_offset to read the rest.
         Includes that session's replies not yet read out, and takes `ack`, as for
         ask_active_session: when you call again, pass the reply_id values you read out."""
         target = find_live(session)
@@ -2780,7 +2817,8 @@ def build_server(
         Pass next_after back as `after` to get only new ones, and read on while turns_left is above
         0; until then `latest` holds the session's newest reply, so say that first when far behind.
         A turn longer than max_chars is cut and says so (cut, length); read it whole with `turn` (its
-        index) and `offset`, page by page via next_offset."""
+        index) and `offset`, page by page via next_offset. An idle session's last reply, the
+        end of its finished turn, is not cut to max_chars."""
         target = find_live(session)
         turns = every = numbered_turns(target)
         size = max(max_chars, 20)
@@ -2809,10 +2847,15 @@ def build_server(
             later = [t for t in turns if t["index"] > after]
             turns = later[: min(max(limit, 1), 30)]
             left = len(later) - len(turns)  # read on with next_after until this is 0
+        last_reply = finished_reply_index(target.get("status"), every)
         for t in turns:
+            # RULE: a finished turns last reply is read whole
+            room = {last_reply: FINAL_REPLY_CHARS}.get(t["index"], size)
+            # RULE: a finished reply is read at max_chars when that is larger
+            room = max(room, size)
             t["length"] = len(t["text"])
-            t["cut"] = t["length"] > size
-            t["text"] = transcripts.clip(t["text"], size)
+            t["cut"] = t["length"] > room
+            t["text"] = transcripts.clip(t["text"], room)
         next_after = turns[-1]["index"] if turns else (after if after is not None else -1)
         out = {
             "session": target["name"],
