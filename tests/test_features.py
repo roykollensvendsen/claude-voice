@@ -26,7 +26,7 @@ from test_worker_start import gap_bridge, looked
 
 from claude_voice import calllog, config, features, mailbox, org, plugins, role_start, role_up, server, transcripts
 from claude_voice.oauth import OAuthProvider
-from claude_voice.serve import stuck_watch
+from claude_voice.serve.watches import stuck_watch
 from claude_voice.server import build_app, build_server
 from claude_voice.sessions import SessionManager
 from claude_voice.store import Store

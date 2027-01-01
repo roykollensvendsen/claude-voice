@@ -7,7 +7,7 @@ import asyncio
 import threading
 from types import SimpleNamespace
 
-from claude_voice.serve import refusal_watch
+from claude_voice.serve.watches import refusal_watch
 
 
 class Watcher:

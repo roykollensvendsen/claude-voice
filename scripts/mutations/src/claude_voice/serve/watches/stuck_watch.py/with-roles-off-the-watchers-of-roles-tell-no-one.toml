@@ -1,5 +1,5 @@
 [[rule]]
 name = "with roles off the watchers of roles tell no one"
-file = "src/claude_voice/serve/stuck_watch.py"
+file = "src/claude_voice/serve/watches/stuck_watch.py"
 find = '^    if roles_off:$'
 replace = '    if False:'
