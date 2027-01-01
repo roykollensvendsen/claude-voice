@@ -11,6 +11,7 @@
 
 [core]
 # Tools no setting switches off.
+# One list for this repository and its forks, as in tool_titles.toml: it may name tools a copy lacks.
 tools = [
     "ask_active_session",
     "ask_forked_session",
