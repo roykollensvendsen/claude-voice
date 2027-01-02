@@ -100,6 +100,7 @@ the bridge says which are missing, with the exact fix, through its
 | `session_recap` | where one session stands, short enough to read aloud |
 | `whats_new` | only what happened since you last asked: finished, failed, waiting for you, or a reply a session sent back to a message; a reply comes back on every call, even the first, until a later call confirms it was read out |
 | `list_replies` | the replies not yet confirmed heard, older ones too, for when `whats_new` says some wait |
+| `guide` | the voice's how-to text again, the same as the server's instructions, for a client that lost them |
 | `fleet_recap` | every session in one call, each with a line on what it is doing |
 | `plugins_status` | every running plugin asked how it is at once, a few seconds each: who answered and how, who failed, and who was too slow; only a status tool the plugin marks read-only is called |
 | `use_read_tool` | a plugin's read-only tool that the call was not given, such as one from a plugin that started later; it never reaches a bridge tool or one that changes anything, and `[voice] dispatcher = false` leaves it out |

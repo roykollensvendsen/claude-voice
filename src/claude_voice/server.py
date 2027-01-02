@@ -1162,11 +1162,13 @@ def build_server(
     across = fleet.Fleet()  # the other machines, filled in once they are started below
     across.numbers = manager.store
     across.publish = api.HUB.publish
+    # Built once: the server's instructions and the guide tool give the voice this same text.
+    how_to = voice_instructions(repos.voice_instructions_file, features.rules_off(repos.features_off))
     mcp = MCPServer(
         "claude-voice",
         title="Claude voice bridge",
         version=running_version,
-        instructions=voice_instructions(repos.voice_instructions_file, features.rules_off(repos.features_off)),
+        instructions=how_to,
         auth_server_provider=oauth,
         auth=auth,
         middleware=[log_requests, fleet.middleware(across)],
@@ -2917,6 +2919,13 @@ def build_server(
             items = sorted(events.bridge_events(manager.store, b) + watcher.feed_after(f or 0), key=lambda e: e["ts"])
         nb, nf = max(b or 0, events.last_bridge_seq(manager.store)), max(f or 0, watcher.last_seq())
         return {"cursor": f"b{nb}.f{nf}", "events": [{k: v for k, v in e.items() if k != "seq"} for e in items]}
+
+    @tool(annotations=READ_ONLY)
+    def guide() -> dict[str, str]:
+        """The voice's how-to text, the same as the server's instructions.
+        Read it for the typical flow, when to wait, and how to answer a question; it only reads."""
+        # RULE: the guide gives the voice the same text as its instructions
+        return {"text": how_to}
 
     @tool(annotations=READ_ONLY)
     def whats_new(cursor: str | None = None, ack: list[int] | None = None) -> dict[str, Any]:

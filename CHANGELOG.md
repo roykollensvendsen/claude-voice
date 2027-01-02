@@ -8,6 +8,8 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A read-only `guide` tool gives the voice its how-to text again at any time (#717).
+  It is the same text as the server's instructions, with the owner's own rules and switched-off parts.
 - When a new app signs up to the bridge while another app is still signed in, the log says so.
   It names the app and where its sign-in returns. Nothing is refused yet: this is the report
   step before the bridge closes sign-up once the owner's app is in (#624).

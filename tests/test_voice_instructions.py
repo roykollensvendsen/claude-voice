@@ -34,6 +34,24 @@ async def said_to_the_voice(tmp_path, repos):
         return c.instructions or ""
 
 
+async def guide_and_instructions(tmp_path, repos):
+    (tmp_path / "home").mkdir(exist_ok=True)
+    manager = SessionManager(Store(tmp_path / "b.db"), project_root=tmp_path / "home", client_factory=FakeClaude())
+    server = build_server(manager, conversations=lambda **k: [], live_dir=tmp_path / "live", repo_config=repos)
+    async with Client(server) as c:
+        got = await c.call_tool("guide", {})
+        return got.structured_content, c.instructions or ""
+
+
+async def test_the_guide_gives_the_voice_the_same_text_as_its_instructions(tmp_path):
+    (tmp_path / "rules.md").write_text(OWN, encoding="utf-8", newline="")
+    repos = settings(tmp_path, "voice_instructions_file = '~/rules.md'\n[features]\noff = ['questions']\n")
+    guide, instructions = await guide_and_instructions(tmp_path, repos)
+    assert guide == {"text": instructions}
+    assert OWN in guide["text"]
+    assert DEFAULT_RULES["answer_questions"] not in guide["text"]
+
+
 async def test_the_owners_own_rules_file_reaches_the_voice(tmp_path):
     (tmp_path / "rules.md").write_text(OWN, encoding="utf-8", newline="")
     repos = settings(tmp_path, "voice_instructions_file = '~/rules.md'\n")

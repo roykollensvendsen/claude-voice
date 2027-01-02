@@ -1,0 +1,5 @@
+[[rule]]
+name = "the guide gives the voice the same text as its instructions"
+file = "src/claude_voice/server.py"
+find = '^        return \{"text": how_to\}$'
+replace = '        return {"text": INSTRUCTIONS}'
